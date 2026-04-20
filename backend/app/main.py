@@ -1,0 +1,22 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from app.routers import auth, input, script, voice
+
+app = FastAPI(title="Clipify API")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(auth.router, prefix="/auth", tags=["Auth"])
+app.include_router(input.router, prefix="/input", tags=["Input"])
+app.include_router(script.router, prefix="/script", tags=["Script"])
+app.include_router(voice.router, prefix="/voice", tags=["Voice"])
+
+@app.get("/")
+def root():
+    return {"message": "Clipify API is running"}

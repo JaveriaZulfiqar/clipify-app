@@ -3,4 +3,4 @@ router = APIRouter()
 
 @router.get("/login")
 def login():
-    return {"message": "Google OAuth login endpoint - Javeria"}
+    return {"message": "Google OAuth login endpoint - Ahsan"}

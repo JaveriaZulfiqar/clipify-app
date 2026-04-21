@@ -2,17 +2,76 @@ import { useState } from "react";
 import { Link } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 
+const API = "http://localhost:8000/input";
+
 const Input = () => {
   const [topic, setTopic] = useState("");
   const [url, setUrl] = useState("");
   const [platform, setPlatform] = useState("YouTube Shorts");
   const [tone, setTone] = useState("Formal");
   const [speed, setSpeed] = useState("1x");
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<null | Record<string, string>>(null);
+  const [error, setError] = useState("");
 
   const inputClass =
     "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary";
   const labelClass = "text-sm font-medium text-foreground mb-2 block";
   const cardClass = "rounded-xl border border-border bg-card p-6";
+
+  const postJSON = async (endpoint: string, data: Record<string, string>) => {
+    const res = await fetch(`${API}/${endpoint}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || "Request failed");
+    }
+    return res.json();
+  };
+
+  const handleGenerate = async () => {
+    setError("");
+    setResult(null);
+
+    if (!topic.trim() && !url.trim()) {
+      setError("Please enter a topic or a URL");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const settings = { platform, tone, speed };
+      const data = topic.trim()
+        ? await postJSON("submit-text", { topic, ...settings })
+        : await postJSON("submit-url", { url, ...settings });
+      setResult(data);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Something went wrong");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleFetch = async () => {
+    if (!url.trim()) {
+      setError("Please enter a URL");
+      return;
+    }
+    setError("");
+    setLoading(true);
+    try {
+      const data = await postJSON("submit-url", { url, platform, tone, speed });
+      setTopic(data.content);
+      setResult(null);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Could not fetch URL");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <DashboardLayout>
@@ -47,8 +106,9 @@ const Input = () => {
             />
             <p className="text-xs text-muted-foreground mt-2 mb-4">We will extract the content automatically</p>
             <button
-              onClick={() => console.log("Fetch URL:", url)}
-              className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+              onClick={handleFetch}
+              disabled={loading}
+              className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
               <Link size={15} />
               Fetch Content
@@ -90,15 +150,43 @@ const Input = () => {
         {/* Action Row */}
         <div className="mt-6">
           <button
-            onClick={() => console.log({ topic, url, platform, tone, speed })}
-            className="w-full rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+            onClick={handleGenerate}
+            disabled={loading}
+            className="w-full rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
           >
-            Generate Script →
+            {loading ? "Processing..." : "Generate Script →"}
           </button>
           <p className="text-xs text-muted-foreground mt-2 text-center">
             Your content will be processed and sent to the Script Engine
           </p>
         </div>
+
+        {/* Error */}
+        {error && (
+          <div className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400">
+            {error}
+          </div>
+        )}
+
+        {/* Result */}
+        {result && (
+          <div className="mt-4 rounded-xl border border-primary/30 bg-primary/10 p-6">
+            <h3 className="text-base font-semibold text-primary mb-3">Content Ready ✓</h3>
+            <p className="text-sm text-foreground mb-4">
+              {result.content.length > 300 ? result.content.slice(0, 300) + "..." : result.content}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {[result.platform, result.tone, result.speed].map((val) => (
+                <span
+                  key={val}
+                  className="rounded-md border border-primary/30 bg-primary/10 px-2 py-1 text-xs text-primary"
+                >
+                  {val}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </DashboardLayout>
   );

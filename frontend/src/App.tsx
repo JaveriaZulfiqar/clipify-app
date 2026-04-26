@@ -7,6 +7,7 @@ import Index from "./pages/Index.tsx";
 import NewProject from "./pages/NewProject.tsx";
 import InputPage from "./pages/Input.tsx";
 import Script from "./pages/Script.tsx";
+import Voice from "./pages/Voice.tsx";
 import NotFound from "./pages/NotFound.tsx";
 
 const queryClient = new QueryClient();
@@ -22,6 +23,7 @@ const App = () => (
           <Route path="/new-project" element={<NewProject />} />
           <Route path="/input" element={<InputPage />} />
           <Route path="/script" element={<Script />} />
+          <Route path="/voice" element={<Voice />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>

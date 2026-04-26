@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Mic, Zap, Download, User, Loader2, FileText, Sliders, Sparkles, CheckCircle2 } from "lucide-react";
+import { Mic, Zap, Download, User, Loader2, FileText, Sliders, Sparkles, CheckCircle2, Music } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 
 const VOICE_NAMES: Record<string, Record<string, string>> = {
@@ -23,14 +23,18 @@ const selectClass =
   "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary";
 
 const Voice = () => {
-  const [script,   setScript]   = useState("");
-  const [tone,     setTone]     = useState("casual");
-  const [gender,   setGender]   = useState("female");
-  const [speed,    setSpeed]    = useState("1");
-  const [format,   setFormat]   = useState("mp3");
-  const [audioUrl, setAudioUrl] = useState("");
-  const [loading,  setLoading]  = useState(false);
-  const [error,    setError]    = useState("");
+  const [script,      setScript]      = useState("");
+  const [tone,        setTone]        = useState("casual");
+  const [gender,      setGender]      = useState("female");
+  const [speed,       setSpeed]       = useState("1");
+  const [pitch,       setPitch]       = useState("normal");
+  const [format,      setFormat]      = useState("mp3");
+  const [bgMusic,     setBgMusic]     = useState(false);
+  const [musicStyle,  setMusicStyle]  = useState("ambient");
+  const [musicVolume, setMusicVolume] = useState(30);
+  const [audioUrl,    setAudioUrl]    = useState("");
+  const [loading,     setLoading]     = useState(false);
+  const [error,       setError]       = useState("");
 
   const voiceName = VOICE_NAMES[tone]?.[gender] ?? "Jenny";
   const wordCount = script.trim().split(/\s+/).filter(Boolean).length;
@@ -43,7 +47,10 @@ const Voice = () => {
       const res = await fetch("http://localhost:8000/voice/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ script, tone, speed, gender, format }),
+        body: JSON.stringify({
+          script, tone, speed, gender, format, pitch,
+          bg_music: bgMusic, music_style: musicStyle, music_volume: musicVolume,
+        }),
       });
       if (!res.ok) throw new Error();
       const blob = await res.blob();
@@ -163,6 +170,15 @@ const Voice = () => {
               </div>
 
               <div>
+                <label className={labelClass}>Pitch</label>
+                <select className={selectClass} value={pitch} onChange={(e) => setPitch(e.target.value)}>
+                  <option value="high">High</option>
+                  <option value="normal">Normal</option>
+                  <option value="low">Low</option>
+                </select>
+              </div>
+
+              <div>
                 <label className={labelClass}>Export Format</label>
                 <div className="flex gap-2">
                   <ToggleBtn value="mp3" current={format} onChange={setFormat}>MP3</ToggleBtn>
@@ -183,6 +199,63 @@ const Voice = () => {
 
             </div>
           </div>
+        </div>
+
+        {/* Background Music Card */}
+        <div className={`${cardClass} mt-6`}>
+          <div className="flex items-center gap-3 mb-4">
+            <div className="rounded-lg bg-primary/10 p-2 text-primary"><Music size={16} /></div>
+            <h2 className="text-base font-semibold text-foreground">Background Music</h2>
+            <span className="rounded-full bg-secondary text-muted-foreground text-xs px-2 py-0.5 ml-2">Optional</span>
+          </div>
+
+          {/* Toggle row */}
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium text-foreground">Enable Background Music</span>
+            <button
+              onClick={() => setBgMusic(!bgMusic)}
+              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors cursor-pointer ${bgMusic ? "bg-primary" : "bg-secondary"}`}
+            >
+              <span className={`inline-block h-4 w-4 rounded-full bg-white transform transition-transform ${bgMusic ? "translate-x-6" : "translate-x-1"}`} />
+            </button>
+          </div>
+
+          {/* Expanded controls */}
+          {bgMusic && (
+            <div className="mt-5 flex flex-col gap-5">
+              <div>
+                <label className={labelClass}>Music Style</label>
+                <select className={selectClass} value={musicStyle} onChange={(e) => setMusicStyle(e.target.value)}>
+                  <option value="ambient">Ambient</option>
+                  <option value="upbeat">Upbeat</option>
+                  <option value="cinematic">Cinematic</option>
+                  <option value="lofi">Lo-Fi</option>
+                </select>
+              </div>
+
+              <div>
+                <div className="flex justify-between mb-2">
+                  <span className="text-sm font-medium text-foreground">Music Volume</span>
+                  <span className="text-sm font-medium text-primary">{musicVolume}%</span>
+                </div>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={musicVolume}
+                  onChange={(e) => setMusicVolume(Number(e.target.value))}
+                  className="w-full h-2 rounded-lg appearance-none cursor-pointer accent-primary"
+                />
+                <p className="text-xs text-muted-foreground mt-1">
+                  Voiceover will always be louder than background music
+                </p>
+              </div>
+
+              <div className="rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-xs text-primary mt-1">
+                🎵 {musicStyle.charAt(0).toUpperCase() + musicStyle.slice(1)} music will be mixed at {musicVolume}% volume
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Generate Button */}
@@ -215,20 +288,21 @@ const Voice = () => {
         {/* Audio Player */}
         {audioUrl && (
           <div className={`${cardClass} mt-6 border-t-2 border-t-primary overflow-hidden`}>
-            {/* Success banner */}
             <div className="bg-primary/10 border-b border-primary/20 px-6 py-3 -mx-6 -mt-6 mb-4 rounded-t-xl flex items-center gap-2">
               <CheckCircle2 size={16} className="text-primary" />
               <span className="text-sm font-medium text-primary">Your voiceover is ready!</span>
             </div>
 
-            {/* Voice info row */}
             <div className="flex items-center gap-4 mb-4">
               <div className="w-12 h-12 rounded-full bg-primary/20 flex items-center justify-center text-primary shrink-0">
                 <Mic size={20} />
               </div>
               <div>
                 <p className="text-sm font-semibold text-foreground">{voiceName}</p>
-                <p className="text-xs text-muted-foreground">{tone} · {speed}x · {format.toUpperCase()}</p>
+                <p className="text-xs text-muted-foreground">
+                  {tone} · {speed}x · {pitch} · {format.toUpperCase()}
+                  {bgMusic ? ` · 🎵 ${musicStyle} ${musicVolume}%` : ""}
+                </p>
               </div>
             </div>
 
@@ -237,26 +311,20 @@ const Voice = () => {
             <div className="flex gap-3 mt-4">
               <button
                 onClick={() => handleDownload("mp3")}
-                className="flex items-center gap-2 rounded-lg bg-gradient-to-r from-primary to-emerald-400 px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity shadow-md shadow-primary/20"
+                className={format === "mp3"
+                  ? "flex items-center gap-2 rounded-lg bg-gradient-to-r from-primary to-emerald-400 px-4 py-2 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/25 hover:opacity-90 transition-opacity"
+                  : "flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm text-foreground hover:bg-secondary transition-colors"}
               >
                 <Download size={14} /> Download MP3
               </button>
-              {format === "wav" ? (
-                <button
-                  onClick={() => handleDownload("wav")}
-                  className="flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm hover:bg-secondary transition-colors"
-                >
-                  <Download size={14} /> Download WAV
-                </button>
-              ) : (
-                <button
-                  disabled
-                  title="Generate in WAV format to enable"
-                  className="flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm opacity-40 cursor-not-allowed"
-                >
-                  <Download size={14} /> Download WAV
-                </button>
-              )}
+              <button
+                onClick={() => handleDownload("wav")}
+                className={format === "wav"
+                  ? "flex items-center gap-2 rounded-lg bg-gradient-to-r from-primary to-emerald-400 px-4 py-2 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/25 hover:opacity-90 transition-opacity"
+                  : "flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm text-foreground hover:bg-secondary transition-colors"}
+              >
+                <Download size={14} /> Download WAV
+              </button>
             </div>
           </div>
         )}

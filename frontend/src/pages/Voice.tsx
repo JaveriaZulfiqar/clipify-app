@@ -1,0 +1,269 @@
+import { useState } from "react";
+import { Mic, Zap, Download, User, Loader2, FileText, Sliders, Sparkles, CheckCircle2 } from "lucide-react";
+import { DashboardLayout } from "@/components/DashboardLayout";
+
+const VOICE_NAMES: Record<string, Record<string, string>> = {
+  formal:    { male: "Guy",    female: "Aria"     },
+  casual:    { male: "Andrew", female: "Jenny"    },
+  energetic: { male: "Eric",   female: "Michelle" },
+};
+
+const VOICE_DESC: Record<string, string> = {
+  Guy:      "Deep, authoritative tone",
+  Aria:     "Clear, professional tone",
+  Andrew:   "Warm, conversational tone",
+  Jenny:    "Friendly, approachable tone",
+  Eric:     "Bold, dynamic tone",
+  Michelle: "Vibrant, energetic tone",
+};
+
+const labelClass = "text-sm font-medium text-foreground mb-2 block";
+const cardClass  = "rounded-xl border border-border bg-card p-6";
+const selectClass =
+  "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary";
+
+const Voice = () => {
+  const [script,   setScript]   = useState("");
+  const [tone,     setTone]     = useState("casual");
+  const [gender,   setGender]   = useState("female");
+  const [speed,    setSpeed]    = useState("1");
+  const [format,   setFormat]   = useState("mp3");
+  const [audioUrl, setAudioUrl] = useState("");
+  const [loading,  setLoading]  = useState(false);
+  const [error,    setError]    = useState("");
+
+  const voiceName = VOICE_NAMES[tone]?.[gender] ?? "Jenny";
+  const wordCount = script.trim().split(/\s+/).filter(Boolean).length;
+
+  const handleGenerate = async () => {
+    if (!script.trim()) { setError("Please enter a script first"); return; }
+    setError("");
+    setLoading(true);
+    try {
+      const res = await fetch("http://localhost:8000/voice/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ script, tone, speed, gender, format }),
+      });
+      if (!res.ok) throw new Error();
+      const blob = await res.blob();
+      setAudioUrl(URL.createObjectURL(blob));
+    } catch {
+      setError("Failed to generate voiceover. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDownload = (ext: string) => {
+    const a = document.createElement("a");
+    a.href = audioUrl;
+    a.download = `clipify-voiceover.${ext}`;
+    a.click();
+  };
+
+  const ToggleBtn = ({
+    value, current, onChange, children,
+  }: { value: string; current: string; onChange: (v: string) => void; children: React.ReactNode }) => (
+    <button
+      onClick={() => onChange(value)}
+      className={`flex-1 flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors
+        ${current === value ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-secondary/80"}`}
+    >
+      {children}
+    </button>
+  );
+
+  return (
+    <DashboardLayout>
+      <div className="mx-auto max-w-7xl px-6 py-8">
+
+        {/* Header */}
+        <div className="relative overflow-hidden mb-8">
+          <div className="absolute -top-4 -left-4 w-24 h-24 bg-primary/20 rounded-full blur-2xl" />
+          <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h1 className="text-3xl font-bold bg-gradient-to-r from-primary to-emerald-300 bg-clip-text text-transparent">
+                Voice Studio
+              </h1>
+              <p className="text-sm text-muted-foreground mt-1">Transform your script into a professional AI voiceover</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { icon: <Mic size={13} />, label: "17 AI Voices" },
+                { icon: <Zap size={13} />, label: "4 Speed Options" },
+                { icon: <Download size={13} />, label: "MP3 & WAV Export" },
+              ].map(({ icon, label }) => (
+                <span key={label} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground hover:border-primary/50 hover:text-primary transition-colors cursor-default">
+                  {icon}{label}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Two-column layout */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+
+          {/* LEFT — Script */}
+          <div className={`${cardClass} border-t-2 border-t-primary/50`}>
+            <div className="flex items-center gap-3 mb-4">
+              <div className="rounded-lg bg-primary/10 p-2 text-primary"><FileText size={16} /></div>
+              <h2 className="text-base font-semibold text-foreground">Your Script</h2>
+            </div>
+            <textarea
+              rows={8}
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+              placeholder="Paste your script here..."
+              value={script}
+              onChange={(e) => setScript(e.target.value)}
+            />
+            <div className="flex justify-between mt-1">
+              <span className="text-xs text-muted-foreground">{wordCount} words</span>
+              <span className="text-xs text-muted-foreground">{script.length} characters</span>
+            </div>
+            <p className="text-xs text-muted-foreground/70 mt-2 italic">
+              💡 Tip: Shorter scripts (under 150 words) produce the best voiceovers
+            </p>
+          </div>
+
+          {/* RIGHT — Voice Configuration */}
+          <div className={`${cardClass} border-t-2 border-t-primary/50 bg-gradient-to-br from-card to-secondary`}>
+            <div className="flex items-center gap-3 mb-4">
+              <div className="rounded-lg bg-primary/10 p-2 text-primary"><Sliders size={16} /></div>
+              <h2 className="text-base font-semibold text-foreground">Voice Configuration</h2>
+            </div>
+            <div className="flex flex-col gap-5">
+
+              <div>
+                <label className={labelClass}>Tone Preset</label>
+                <select className={selectClass} value={tone} onChange={(e) => setTone(e.target.value)}>
+                  <option value="formal">Formal</option>
+                  <option value="casual">Casual</option>
+                  <option value="energetic">Energetic</option>
+                </select>
+              </div>
+
+              <div>
+                <label className={labelClass}>Voice Gender</label>
+                <div className="flex gap-2">
+                  <ToggleBtn value="male" current={gender} onChange={setGender}><User size={14} /> Male</ToggleBtn>
+                  <ToggleBtn value="female" current={gender} onChange={setGender}><User size={14} /> Female</ToggleBtn>
+                </div>
+              </div>
+
+              <div>
+                <label className={labelClass}>Speed</label>
+                <select className={selectClass} value={speed} onChange={(e) => setSpeed(e.target.value)}>
+                  <option value="0.75">0.75x</option>
+                  <option value="1">1x</option>
+                  <option value="1.25">1.25x</option>
+                  <option value="1.5">1.5x</option>
+                </select>
+              </div>
+
+              <div>
+                <label className={labelClass}>Export Format</label>
+                <div className="flex gap-2">
+                  <ToggleBtn value="mp3" current={format} onChange={setFormat}>MP3</ToggleBtn>
+                  <ToggleBtn value="wav" current={format} onChange={setFormat}>WAV</ToggleBtn>
+                </div>
+              </div>
+
+              <div>
+                <label className={labelClass}>Selected Voice</label>
+                <div className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+                    <span className="text-sm text-primary font-medium">{voiceName}</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">{VOICE_DESC[voiceName]}</p>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        {/* Generate Button */}
+        <div className="mt-6">
+          <button
+            onClick={handleGenerate}
+            disabled={loading}
+            className="w-full flex items-center justify-center gap-3 rounded-lg bg-gradient-to-r from-primary to-emerald-400 px-4 py-4 text-base font-semibold text-primary-foreground hover:opacity-90 transition-opacity shadow-lg shadow-primary/25 disabled:opacity-50"
+          >
+            {loading ? (
+              <><Loader2 size={16} className="animate-spin" /> Generating your voiceover...</>
+            ) : (
+              <><Mic size={17} /> Generate Professional Voiceover <Sparkles size={17} /></>
+            )}
+          </button>
+          <div className="flex flex-wrap justify-center gap-6 mt-3">
+            {["🎙️ Microsoft Neural Voices", "⚡ Generated in seconds", "🎵 Studio quality audio"].map((t) => (
+              <span key={t} className="text-xs text-muted-foreground">{t}</span>
+            ))}
+          </div>
+        </div>
+
+        {/* Error */}
+        {error && (
+          <div className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400">
+            {error}
+          </div>
+        )}
+
+        {/* Audio Player */}
+        {audioUrl && (
+          <div className={`${cardClass} mt-6 border-t-2 border-t-primary overflow-hidden`}>
+            {/* Success banner */}
+            <div className="bg-primary/10 border-b border-primary/20 px-6 py-3 -mx-6 -mt-6 mb-4 rounded-t-xl flex items-center gap-2">
+              <CheckCircle2 size={16} className="text-primary" />
+              <span className="text-sm font-medium text-primary">Your voiceover is ready!</span>
+            </div>
+
+            {/* Voice info row */}
+            <div className="flex items-center gap-4 mb-4">
+              <div className="w-12 h-12 rounded-full bg-primary/20 flex items-center justify-center text-primary shrink-0">
+                <Mic size={20} />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-foreground">{voiceName}</p>
+                <p className="text-xs text-muted-foreground">{tone} · {speed}x · {format.toUpperCase()}</p>
+              </div>
+            </div>
+
+            <audio controls className="w-full mt-1" src={audioUrl} />
+
+            <div className="flex gap-3 mt-4">
+              <button
+                onClick={() => handleDownload("mp3")}
+                className="flex items-center gap-2 rounded-lg bg-gradient-to-r from-primary to-emerald-400 px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity shadow-md shadow-primary/20"
+              >
+                <Download size={14} /> Download MP3
+              </button>
+              {format === "wav" ? (
+                <button
+                  onClick={() => handleDownload("wav")}
+                  className="flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm hover:bg-secondary transition-colors"
+                >
+                  <Download size={14} /> Download WAV
+                </button>
+              ) : (
+                <button
+                  disabled
+                  title="Generate in WAV format to enable"
+                  className="flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm opacity-40 cursor-not-allowed"
+                >
+                  <Download size={14} /> Download WAV
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+      </div>
+    </DashboardLayout>
+  );
+};
+
+export default Voice;

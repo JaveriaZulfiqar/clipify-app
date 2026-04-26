@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "lucide-react";
+import { Link, FileText, Globe, Settings2, Monitor, Mic2, Gauge, ArrowRight, CheckCircle2 } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 
 const API = "http://localhost:8000/input";
@@ -35,12 +35,7 @@ const Input = () => {
   const handleGenerate = async () => {
     setError("");
     setResult(null);
-
-    if (!topic.trim() && !url.trim()) {
-      setError("Please enter a topic or a URL");
-      return;
-    }
-
+    if (!topic.trim() && !url.trim()) { setError("Please enter a topic or a URL"); return; }
     setLoading(true);
     try {
       const settings = { platform, tone, speed };
@@ -56,10 +51,7 @@ const Input = () => {
   };
 
   const handleFetch = async () => {
-    if (!url.trim()) {
-      setError("Please enter a URL");
-      return;
-    }
+    if (!url.trim()) { setError("Please enter a URL"); return; }
     setError("");
     setLoading(true);
     try {
@@ -73,29 +65,47 @@ const Input = () => {
     }
   };
 
+  const wordCount = topic.trim().split(/\s+/).filter(Boolean).length;
+
   return (
     <DashboardLayout>
       <div className="mx-auto max-w-7xl px-6 py-8">
-        <h1 className="text-2xl font-semibold tracking-tight">Multimedia Input Ingestion</h1>
-        <p className="text-sm text-muted-foreground mt-1">Provide a source for your short-form video.</p>
 
-        <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
-          {/* Section 1 — Text Input */}
-          <div className={cardClass}>
-            <h2 className="text-base font-semibold text-foreground mb-4">Enter Your Topic</h2>
+        {/* Header */}
+        <div className="relative overflow-hidden mb-8">
+          <div className="absolute -top-4 -left-4 w-24 h-24 bg-primary/20 rounded-full blur-2xl" />
+          <h1 className="relative text-3xl font-bold bg-gradient-to-r from-primary to-emerald-300 bg-clip-text text-transparent">
+            Content Studio
+          </h1>
+          <p className="text-sm text-muted-foreground mt-1">Import your idea or extract content from any URL</p>
+        </div>
+
+        {/* Two top cards */}
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+
+          {/* LEFT — Text Input */}
+          <div className={`${cardClass} border-t-2 border-t-primary/50`}>
+            <div className="flex items-center gap-3 mb-4">
+              <div className="rounded-lg bg-primary/10 p-2 text-primary"><FileText size={16} /></div>
+              <h2 className="text-base font-semibold text-foreground">Enter Your Topic</h2>
+            </div>
             <label className={labelClass}>Video Topic or Script</label>
             <textarea
-              rows={4}
+              rows={6}
               className={inputClass}
               placeholder="Describe your video idea or paste your script topic here..."
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
             />
+            <p className="text-xs text-muted-foreground text-right mt-1">{wordCount} words</p>
           </div>
 
-          {/* Section 2 — URL Input */}
-          <div className={cardClass}>
-            <h2 className="text-base font-semibold text-foreground mb-4">Import from URL</h2>
+          {/* RIGHT — URL Input */}
+          <div className={`${cardClass} border-t-2 border-t-primary/50`}>
+            <div className="flex items-center gap-3 mb-4">
+              <div className="rounded-lg bg-primary/10 p-2 text-primary"><Globe size={16} /></div>
+              <h2 className="text-base font-semibold text-foreground">Import from URL</h2>
+            </div>
             <label className={labelClass}>Article or Blog URL</label>
             <input
               type="text"
@@ -110,17 +120,25 @@ const Input = () => {
               disabled={loading}
               className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
-              <Link size={15} />
-              Fetch Content
+              <Link size={15} /> Fetch Content
             </button>
+            <div className="mt-4 flex flex-col gap-1.5">
+              {["✓ Supports blogs & articles", "✓ Auto-cleans ads and scripts", "✓ Extracts up to 3000 characters"].map((t) => (
+                <span key={t} className="text-xs text-muted-foreground flex items-center gap-1">{t}</span>
+              ))}
+            </div>
           </div>
         </div>
 
         {/* Settings Card */}
-        <div className={`${cardClass} mt-6`}>
-          <h2 className="text-base font-semibold text-foreground mb-4">Production Settings</h2>
+        <div className={`${cardClass} mt-6 bg-gradient-to-br from-card to-secondary`}>
+          <div className="flex items-center gap-3 mb-5">
+            <div className="rounded-lg bg-primary/10 p-2 text-primary"><Settings2 size={16} /></div>
+            <h2 className="text-base font-semibold text-foreground">Production Settings</h2>
+          </div>
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
             <div>
+              <Monitor size={16} className="text-primary mb-2" />
               <label className={labelClass}>Platform</label>
               <select className={inputClass} value={platform} onChange={(e) => setPlatform(e.target.value)}>
                 <option>YouTube Shorts</option>
@@ -128,6 +146,7 @@ const Input = () => {
               </select>
             </div>
             <div>
+              <Mic2 size={16} className="text-primary mb-2" />
               <label className={labelClass}>Tone</label>
               <select className={inputClass} value={tone} onChange={(e) => setTone(e.target.value)}>
                 <option>Formal</option>
@@ -136,6 +155,7 @@ const Input = () => {
               </select>
             </div>
             <div>
+              <Gauge size={16} className="text-primary mb-2" />
               <label className={labelClass}>Speed</label>
               <select className={inputClass} value={speed} onChange={(e) => setSpeed(e.target.value)}>
                 <option>0.75x</option>
@@ -149,12 +169,17 @@ const Input = () => {
 
         {/* Action Row */}
         <div className="mt-6">
+          <div className="flex flex-wrap justify-center gap-3 mb-4">
+            {["⚡ AI-Powered Analysis", "🔗 URL Content Extraction", "🎯 Platform Optimized"].map((t) => (
+              <span key={t} className="rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs text-primary">{t}</span>
+            ))}
+          </div>
           <button
             onClick={handleGenerate}
             disabled={loading}
-            className="w-full rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
+            className="w-full flex items-center justify-center gap-3 rounded-lg bg-gradient-to-r from-primary to-emerald-400 px-4 py-4 text-base font-semibold text-primary-foreground hover:opacity-90 transition-opacity shadow-lg shadow-primary/25 disabled:opacity-50"
           >
-            {loading ? "Processing..." : "Generate Script →"}
+            {loading ? "Processing..." : <><span>Process Content &amp; Generate Script</span><ArrowRight size={18} /></>}
           </button>
           <p className="text-xs text-muted-foreground mt-2 text-center">
             Your content will be processed and sent to the Script Engine
@@ -170,23 +195,31 @@ const Input = () => {
 
         {/* Result */}
         {result && (
-          <div className="mt-4 rounded-xl border border-primary/30 bg-primary/10 p-6">
-            <h3 className="text-base font-semibold text-primary mb-3">Content Ready ✓</h3>
+          <div className="mt-6 rounded-xl border border-primary/30 bg-primary/10 p-6">
+            <div className="flex items-center gap-3 mb-3">
+              <CheckCircle2 size={24} className="text-primary" />
+              <div>
+                <h3 className="text-base font-semibold text-primary">Content Ready ✓</h3>
+                <div className="flex items-center gap-1.5 mt-0.5">
+                  <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+                  <span className="text-xs text-muted-foreground">Ready for Script Generation</span>
+                </div>
+              </div>
+            </div>
             <p className="text-sm text-foreground mb-4">
               {result.content.length > 300 ? result.content.slice(0, 300) + "..." : result.content}
             </p>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 mb-4">
               {[result.platform, result.tone, result.speed].map((val) => (
-                <span
-                  key={val}
-                  className="rounded-md border border-primary/30 bg-primary/10 px-2 py-1 text-xs text-primary"
-                >
-                  {val}
-                </span>
+                <span key={val} className="rounded-md border border-primary/30 bg-primary/10 px-2 py-1 text-xs text-primary">{val}</span>
               ))}
             </div>
+            <button className="flex items-center gap-2 rounded-lg bg-gradient-to-r from-primary to-emerald-400 px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity shadow-md shadow-primary/20">
+              Ready for Script Generation → <ArrowRight size={15} />
+            </button>
           </div>
         )}
+
       </div>
     </DashboardLayout>
   );

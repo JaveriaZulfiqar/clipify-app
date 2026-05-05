@@ -1,6 +1,7 @@
-import { LayoutDashboard, FolderKanban, LayoutTemplate, BarChart3, Settings, Sparkles } from "lucide-react";
+import { LayoutDashboard, FolderKanban, LayoutTemplate, BarChart3, Settings, Sparkles, LogOut } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/context/AuthContext";
 
 const navItems = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard, end: true },
@@ -11,6 +12,7 @@ const navItems = [
 ];
 
 export function AppSidebar() {
+  const { user, logout } = useAuth();
   return (
     <aside className="hidden md:flex w-60 shrink-0 flex-col border-r border-border bg-card">
       {/* Logo */}
@@ -46,13 +48,24 @@ export function AppSidebar() {
       {/* Footer */}
       <div className="border-t border-border p-4">
         <div className="flex items-center gap-3 rounded-lg bg-secondary p-3">
-          <div className="h-8 w-8 rounded-full bg-primary/20 flex items-center justify-center text-sm font-semibold text-primary">
-            J
-          </div>
+          {user?.picture ? (
+            <img src={user.picture} alt={user.name} className="h-8 w-8 rounded-full" />
+          ) : (
+            <div className="h-8 w-8 rounded-full bg-primary/20 flex items-center justify-center text-sm font-semibold text-primary">
+              {user?.name?.charAt(0) ?? "?"}
+            </div>
+          )}
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium truncate">John Doe</p>
-            <p className="text-xs text-muted-foreground truncate">Pro plan</p>
+            <p className="text-sm font-medium truncate">{user?.name ?? "Guest"}</p>
+            <p className="text-xs text-muted-foreground truncate">{user?.email ?? ""}</p>
           </div>
+          <button
+            onClick={logout}
+            className="text-muted-foreground hover:text-foreground transition-colors"
+            title="Logout"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
         </div>
       </div>
     </aside>

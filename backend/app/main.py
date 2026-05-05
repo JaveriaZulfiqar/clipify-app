@@ -1,8 +1,17 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.sessions import SessionMiddleware
 from app.routers import auth, input, script, voice
+import os
+from dotenv import load_dotenv
+load_dotenv()
 
 app = FastAPI(title="Clipify API")
+
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=os.getenv("SECRET_KEY", "clipify_secret_key")
+)
 
 app.add_middleware(
     CORSMiddleware,

@@ -1,14 +1,16 @@
-import { LayoutDashboard, FolderKanban, LayoutTemplate, BarChart3, Settings, Sparkles, LogOut } from "lucide-react";
+import { LayoutDashboard, FolderKanban, LayoutTemplate, BarChart3, Settings, Sparkles, LogOut, FileText, Mic } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 
 const navItems = [
-  { title: "Dashboard", url: "/", icon: LayoutDashboard, end: true },
-  { title: "Projects", url: "/projects", icon: FolderKanban },
-  { title: "Templates", url: "/templates", icon: LayoutTemplate },
-  { title: "Analytics", url: "/analytics", icon: BarChart3 },
-  { title: "Settings", url: "/settings", icon: Settings },
+  { title: "Dashboard",      url: "/",         icon: LayoutDashboard, end: true },
+  { title: "Content Studio", url: "/input",    icon: FileText },
+  { title: "Voice Studio",   url: "/voice",    icon: Mic },
+  { title: "Projects",       url: "/projects", icon: FolderKanban },
+  { title: "Templates",      url: "/templates",icon: LayoutTemplate },
+  { title: "Analytics",      url: "/analytics",icon: BarChart3 },
+  { title: "Settings",       url: "/settings", icon: Settings },
 ];
 
 export function AppSidebar() {

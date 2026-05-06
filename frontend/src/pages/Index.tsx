@@ -1,10 +1,28 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { FileText, Mic, Sparkles, Share2, ChevronRight, Plus, History, SlidersHorizontal, Globe } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { useAuth } from "@/context/AuthContext";
+import { getScriptHistory, getVoiceHistory } from "@/lib/firebase";
 
 const Index = () => {
   const { user } = useAuth();
+  const [scriptHistory,   setScriptHistory]   = useState<any[]>([]);
+  const [voiceHistory,    setVoiceHistory]    = useState<any[]>([]);
+  const [historyLoading,  setHistoryLoading]  = useState(true);
+
+  useEffect(() => {
+    if (user) {
+      const uid = btoa(user.email);
+      Promise.all([getScriptHistory(uid), getVoiceHistory(uid)])
+        .then(([scripts, voices]) => {
+          setScriptHistory(scripts as any[]);
+          setVoiceHistory(voices as any[]);
+        })
+        .catch(console.error)
+        .finally(() => setHistoryLoading(false));
+    }
+  }, [user]);
 
   return (
     <DashboardLayout>
@@ -129,17 +147,46 @@ const Index = () => {
 
         {/* Version History */}
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <History size={18} className="text-foreground" />
+          <div className="flex items-center gap-2 mb-2">
+            <div className="rounded-lg bg-primary/10 p-1.5 text-primary"><History size={16} /></div>
             <h2 className="text-lg font-semibold">Version History</h2>
           </div>
-          <p className="text-xs text-muted-foreground mb-4">Track all your scripts, audio files and projects</p>
-          <div className="rounded-xl border border-dashed border-border bg-card/50 p-8 text-center flex flex-col items-center gap-3">
-            <History size={32} className="text-muted-foreground/40" />
-            <p className="text-sm font-medium text-foreground">No history yet</p>
-            <p className="text-xs text-muted-foreground">Your generated scripts and voiceovers will appear here</p>
-            <span className="rounded-full bg-secondary text-muted-foreground text-xs px-3 py-1">Coming in next sprint</span>
-          </div>
+          <p className="text-sm text-muted-foreground mb-4">Your recent scripts and voiceovers</p>
+
+          {historyLoading ? (
+            <div className="rounded-xl border border-border bg-card p-6 text-center text-sm text-muted-foreground">
+              Loading history...
+            </div>
+          ) : scriptHistory.length === 0 && voiceHistory.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border bg-card/50 p-8 text-center">
+              <History size={32} className="text-muted-foreground mx-auto mb-3" />
+              <p className="text-sm font-medium">No history yet</p>
+              <p className="text-xs text-muted-foreground mt-1">Your generated scripts and voiceovers will appear here</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {scriptHistory.slice(0, 3).map((item: any) => (
+                <div key={item.id} className="rounded-xl border border-border bg-card p-4 hover:border-primary/30 transition-colors">
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className="rounded-full bg-primary/10 text-primary text-xs px-2 py-0.5">Script</span>
+                    <span className="text-xs text-muted-foreground">{new Date(item.createdAt).toLocaleDateString()}</span>
+                  </div>
+                  <p className="text-sm font-medium truncate">{item.topic}</p>
+                  <p className="text-xs text-muted-foreground mt-1">{item.word_count} words · {item.style} · {item.platform}</p>
+                </div>
+              ))}
+              {voiceHistory.slice(0, 3).map((item: any) => (
+                <div key={item.id} className="rounded-xl border border-border bg-card p-4 hover:border-primary/30 transition-colors">
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className="rounded-full bg-primary/10 text-primary text-xs px-2 py-0.5">Voiceover</span>
+                    <span className="text-xs text-muted-foreground">{new Date(item.createdAt).toLocaleDateString()}</span>
+                  </div>
+                  <p className="text-sm font-medium truncate">{item.script.slice(0, 60)}...</p>
+                  <p className="text-xs text-muted-foreground mt-1">{item.tone} · {item.gender} · {item.format.toUpperCase()}</p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* User Preferences */}

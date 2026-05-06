@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { Mic, Zap, Download, User, Loader2, FileText, Sliders, Sparkles, CheckCircle2, Music } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
+import { saveVoiceToHistory } from "@/lib/firebase";
+import { useAuth } from "@/context/AuthContext";
 
 const VOICE_NAMES: Record<string, Record<string, string>> = {
   formal:    { male: "Guy",    female: "Aria"     },
@@ -23,6 +25,7 @@ const selectClass =
   "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary";
 
 const Voice = () => {
+  const { user } = useAuth();
   const [script,      setScript]      = useState("");
   const [tone,        setTone]        = useState("casual");
   const [gender,      setGender]      = useState("female");
@@ -65,6 +68,11 @@ const Voice = () => {
       if (!res.ok) throw new Error();
       const blob = await res.blob();
       setAudioUrl(URL.createObjectURL(blob));
+      if (user) {
+        saveVoiceToHistory(btoa(user.email), {
+          script, tone, gender, speed, pitch, format,
+        }).catch(console.error);
+      }
     } catch {
       setError("Failed to generate voiceover. Please try again.");
     } finally {

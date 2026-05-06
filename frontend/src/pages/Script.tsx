@@ -2,6 +2,8 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Sparkles, Zap, FileText, Monitor, Loader2, Copy, Check } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
+import { saveScriptToHistory } from "@/lib/firebase";
+import { useAuth } from "@/context/AuthContext";
 
 const labelClass  = "text-sm font-medium text-foreground mb-2 block";
 const cardClass   = "rounded-xl border border-border bg-card p-6";
@@ -11,6 +13,7 @@ type Result = { script: string; hooks: string[]; word_count: number; estimated_d
 
 const Script = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [topic,        setTopic]        = useState("");
 
   useEffect(() => {
@@ -48,8 +51,19 @@ const Script = () => {
         const err = await res.json();
         throw new Error(err.detail || "Request failed");
       }
-      setResult(await res.json());
+      const scriptData = await res.json();
+      setResult(scriptData);
       setSelectedHook(0);
+      if (user) {
+        saveScriptToHistory(btoa(user.email), {
+          topic,
+          script: scriptData.script,
+          hooks: scriptData.hooks,
+          style,
+          platform,
+          word_count: scriptData.word_count,
+        }).catch(console.error);
+      }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Something went wrong");
     } finally {

@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { FileText, Mic, Sparkles, Share2, ChevronRight, Plus, History, SlidersHorizontal, Globe } from "lucide-react";
+import { FileText, Mic, Sparkles, Plus, History, SlidersHorizontal, Globe, BarChart3, ArrowRight } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { useAuth } from "@/context/AuthContext";
 import { getScriptHistory, getVoiceHistory } from "@/lib/firebase";
 
 const Index = () => {
   const { user } = useAuth();
-  const [scriptHistory,   setScriptHistory]   = useState<any[]>([]);
-  const [voiceHistory,    setVoiceHistory]    = useState<any[]>([]);
-  const [historyLoading,  setHistoryLoading]  = useState(true);
+  const [scriptHistory,  setScriptHistory]  = useState<any[]>([]);
+  const [voiceHistory,   setVoiceHistory]   = useState<any[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
 
   useEffect(() => {
     if (user) {
@@ -24,202 +24,188 @@ const Index = () => {
     }
   }, [user]);
 
+  const getTimeOfDay = () => {
+    const h = new Date().getHours();
+    if (h < 12) return "morning";
+    if (h < 17) return "afternoon";
+    return "evening";
+  };
+
   return (
     <DashboardLayout>
-      <div className="mx-auto max-w-7xl px-6 py-8 space-y-8">
+      <div className="min-h-screen mx-auto max-w-7xl px-6 py-8 space-y-8">
 
-        {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-bold">
-              Welcome back, {user?.name?.split(" ")[0] ?? "Creator"} 👋
-            </h1>
-            <p className="text-muted-foreground mt-1">Ready to create your next viral video?</p>
+        {/* HERO HEADER */}
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-card via-card to-primary/5 border border-border p-8">
+          <div className="absolute top-0 right-0 w-64 h-64 bg-primary/5 rounded-full blur-3xl pointer-events-none" />
+          <div className="relative flex flex-wrap items-start justify-between gap-6">
+            <div>
+              <h1 className="text-4xl font-bold">
+                Good {getTimeOfDay()},<br />
+                <span className="text-primary">{user?.name?.split(" ")[0] ?? "Creator"}</span>
+              </h1>
+              <p className="text-muted-foreground mt-2 text-lg">What are we creating today?</p>
+              <div className="flex gap-3 mt-4 flex-wrap">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1 text-xs text-muted-foreground">
+                  <Sparkles size={11} /> {scriptHistory.length} Scripts Generated
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1 text-xs text-muted-foreground">
+                  <Mic size={11} /> {voiceHistory.length} Voiceovers Made
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1 text-xs text-muted-foreground">
+                  <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" /> Pipeline Active
+                </span>
+              </div>
+            </div>
+            <div className="flex flex-col items-center gap-3">
+              {user?.picture ? (
+                <img src={user.picture} alt={user.name} className="w-16 h-16 rounded-2xl border-2 border-primary/30 object-cover" />
+              ) : (
+                <div className="w-16 h-16 rounded-2xl border-2 border-primary/30 bg-primary/10 flex items-center justify-center text-2xl font-bold text-primary">
+                  {user?.name?.charAt(0) ?? "?"}
+                </div>
+              )}
+              <Link
+                to="/input"
+                className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+              >
+                <Plus size={14} /> New Project
+              </Link>
+            </div>
           </div>
-          <Link
-            to="/input"
-            className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
-          >
-            <Plus className="h-4 w-4" /> New Project
-          </Link>
         </div>
 
-        {/* Quick Action Cards */}
+        {/* MODULE CARDS */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* Content Studio */}
-          <div className="rounded-2xl border border-border bg-card p-6 hover:border-primary/30 transition-colors border-t-2 border-t-primary flex flex-col gap-4">
-            <div className="flex items-center gap-3">
-              <div className="rounded-lg bg-primary/10 p-2 text-primary"><FileText size={18} /></div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-base font-semibold">Content Studio</h2>
-                  <span className="rounded-full bg-primary/10 border border-primary/20 px-2 py-0.5 text-xs text-primary">Module 2</span>
-                </div>
-                <p className="text-xs text-muted-foreground mt-0.5">Start by entering your topic or importing content from any URL</p>
+          {[
+            { step: "01", icon: FileText, title: "Content Studio",  badge: "Module 2", desc: "Start by entering your topic or importing content from any URL", to: "/input"  },
+            { step: "02", icon: Sparkles, title: "Script Engine",   badge: "Module 3", desc: "Generate AI-powered scripts with hook variations using Llama 3.3", to: "/script" },
+            { step: "03", icon: Mic,      title: "Voice Studio",    badge: "Module 4", desc: "Generate professional AI voiceovers with background music",       to: "/voice"  },
+          ].map(({ step, icon: Icon, title, badge, desc, to }) => (
+            <div key={step} className="group relative overflow-hidden rounded-2xl border border-border bg-card p-6 hover:border-primary/40 transition-all hover:shadow-lg hover:shadow-primary/5">
+              <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-2xl pointer-events-none" />
+              <span className="absolute top-4 right-4 text-xs text-muted-foreground/50 font-mono">{step}</span>
+              <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary mb-4 group-hover:bg-primary/20 transition-colors">
+                <Icon size={22} />
               </div>
-            </div>
-            <Link to="/input" className="mt-auto w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors text-center">
-              Open Content Studio →
-            </Link>
-          </div>
-
-          {/* Script Engine */}
-          <div className="rounded-2xl border border-border bg-card p-6 hover:border-primary/30 transition-colors border-t-2 border-t-primary flex flex-col gap-4">
-            <div className="flex items-center gap-3">
-              <div className="rounded-lg bg-primary/10 p-2 text-primary"><Sparkles size={18} /></div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-base font-semibold">Script Engine</h2>
-                  <span className="rounded-full bg-primary/10 border border-primary/20 px-2 py-0.5 text-xs text-primary">Module 3</span>
-                </div>
-                <p className="text-xs text-muted-foreground mt-0.5">Generate AI-powered scripts with hook variations using Gemini</p>
+              <div className="flex items-center gap-2 mb-1">
+                <h2 className="text-lg font-semibold">{title}</h2>
+                <span className="rounded-full bg-primary/10 border border-primary/20 px-2 py-0.5 text-xs text-primary">{badge}</span>
               </div>
+              <p className="text-sm text-muted-foreground leading-relaxed mb-6">{desc}</p>
+              <Link to={to} className="flex items-center gap-2 text-sm font-medium text-primary group-hover:gap-3 transition-all">
+                Open <ArrowRight size={14} />
+              </Link>
             </div>
-            <Link to="/script" className="mt-auto w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors text-center">
-              Open Script Engine →
-            </Link>
-          </div>
-
-          {/* Voice Studio */}
-          <div className="rounded-2xl border border-border bg-card p-6 hover:border-primary/30 transition-colors border-t-2 border-t-primary flex flex-col gap-4">
-            <div className="flex items-center gap-3">
-              <div className="rounded-lg bg-primary/10 p-2 text-primary"><Mic size={18} /></div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-base font-semibold">Voice Studio</h2>
-                  <span className="rounded-full bg-primary/10 border border-primary/20 px-2 py-0.5 text-xs text-primary">Module 4</span>
-                </div>
-                <p className="text-xs text-muted-foreground mt-0.5">Generate professional AI voiceovers with background music</p>
-              </div>
-            </div>
-            <Link to="/voice" className="mt-auto w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors text-center">
-              Open Voice Studio →
-            </Link>
-          </div>
+          ))}
         </div>
 
-        {/* Pipeline */}
-        <div>
-          <h2 className="text-lg font-semibold mb-4">Your Creation Pipeline</h2>
-          <div className="flex items-center gap-2">
-            {[
-              { icon: FileText, label: "Input Content",   status: "M2 — Ready", ready: true  },
-              { icon: Sparkles, label: "Generate Script", status: "M3 — Ready", ready: true  },
-              { icon: Mic,      label: "Voice Production",status: "M4 — Ready", ready: true  },
-              { icon: Share2,   label: "Publish",         status: "M9 — Coming Soon", ready: false },
-            ].map(({ icon: Icon, label, status, ready }, i) => (
-              <div key={label} className="flex items-center gap-2 flex-1">
-                <div className={`rounded-xl border p-4 text-center flex-1 ${ready ? "border-primary/30 bg-primary/5" : "border-border bg-card"}`}>
-                  <Icon size={18} className={`mx-auto mb-2 ${ready ? "text-primary" : "text-muted-foreground"}`} />
-                  <p className={`text-xs font-medium ${ready ? "text-foreground" : "text-muted-foreground"}`}>{label}</p>
-                  <p className={`text-xs mt-0.5 ${ready ? "text-primary" : "text-muted-foreground"}`}>{status}</p>
-                </div>
-                {i < 3 && <ChevronRight size={16} className="text-muted-foreground shrink-0" />}
+        {/* TWO-COLUMN LAYOUT */}
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+
+          {/* LEFT — Recent Activity */}
+          <div className="lg:col-span-3 rounded-2xl border border-border bg-card overflow-hidden">
+            <div className="flex items-center justify-between p-6 border-b border-border">
+              <div className="flex items-center gap-3">
+                <div className="rounded-lg bg-primary/10 p-1.5 text-primary"><History size={16} /></div>
+                <h2 className="text-base font-semibold">Recent Activity</h2>
               </div>
-            ))}
+              <span className="text-xs text-muted-foreground">{scriptHistory.length + voiceHistory.length} total</span>
+            </div>
+            <div className="p-6">
+              {historyLoading ? (
+                <p className="text-sm text-muted-foreground text-center py-8">Loading history...</p>
+              ) : scriptHistory.length === 0 && voiceHistory.length === 0 ? (
+                <div className="text-center py-12">
+                  <History size={32} className="text-muted-foreground/30 mx-auto mb-3" />
+                  <p className="text-sm font-medium">No history yet</p>
+                  <p className="text-xs text-muted-foreground mt-1">Your generated scripts and voiceovers will appear here</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {scriptHistory.slice(0, 3).map((item: any) => (
+                    <div key={item.id} className="group flex items-center gap-4 rounded-xl border border-border hover:border-l-primary border-l-2 border-l-transparent bg-card p-4 hover:border-primary/20 transition-colors">
+                      <div className="rounded-lg bg-primary/10 p-2 text-primary shrink-0"><Sparkles size={14} /></div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-0.5">
+                          <span className="rounded-full bg-primary/10 text-primary text-xs px-2 py-0.5">Script</span>
+                          <span className="text-xs text-muted-foreground">{new Date(item.createdAt).toLocaleDateString()}</span>
+                        </div>
+                        <p className="text-sm font-medium truncate">{item.topic}</p>
+                        <p className="text-xs text-muted-foreground">{item.word_count} words · {item.style} · {item.platform}</p>
+                      </div>
+                      <ArrowRight size={14} className="text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                    </div>
+                  ))}
+                  {voiceHistory.slice(0, 3).map((item: any) => (
+                    <div key={item.id} className="group flex items-center gap-4 rounded-xl border border-border hover:border-l-primary border-l-2 border-l-transparent bg-card p-4 hover:border-primary/20 transition-colors">
+                      <div className="rounded-lg bg-primary/10 p-2 text-primary shrink-0"><Mic size={14} /></div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-0.5">
+                          <span className="rounded-full bg-primary/10 text-primary text-xs px-2 py-0.5">Voiceover</span>
+                          <span className="text-xs text-muted-foreground">{new Date(item.createdAt).toLocaleDateString()}</span>
+                        </div>
+                        <p className="text-sm font-medium truncate">{item.script.slice(0, 60)}...</p>
+                        <p className="text-xs text-muted-foreground">{item.tone} · {item.gender} · {item.format.toUpperCase()}</p>
+                      </div>
+                      <ArrowRight size={14} className="text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
 
-        {/* Status Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="rounded-xl border border-border bg-card p-4">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="w-2 h-2 rounded-full bg-primary" />
-              <p className="text-sm font-medium">3 Modules Ready</p>
-            </div>
-            <p className="text-xs text-muted-foreground">Input + Script + Voice complete</p>
-          </div>
-          <div className="rounded-xl border border-border bg-card p-4">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="w-2 h-2 rounded-full bg-yellow-400" />
-              <p className="text-sm font-medium">Integration Pending</p>
-            </div>
-            <p className="text-xs text-muted-foreground">Connect all 4 modules on Apr 28</p>
-          </div>
-          <div className="rounded-xl border border-border bg-card p-4">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="w-2 h-2 rounded-full bg-blue-400" />
-              <p className="text-sm font-medium">Integration Day</p>
-            </div>
-            <p className="text-xs text-muted-foreground">April 28 — Connect all modules</p>
-          </div>
-        </div>
+          {/* RIGHT COLUMN */}
+          <div className="lg:col-span-2 flex flex-col gap-6">
 
-        {/* Version History */}
-        <div>
-          <div className="flex items-center gap-2 mb-2">
-            <div className="rounded-lg bg-primary/10 p-1.5 text-primary"><History size={16} /></div>
-            <h2 className="text-lg font-semibold">Version History</h2>
-          </div>
-          <p className="text-sm text-muted-foreground mb-4">Your recent scripts and voiceovers</p>
-
-          {historyLoading ? (
-            <div className="rounded-xl border border-border bg-card p-6 text-center text-sm text-muted-foreground">
-              Loading history...
-            </div>
-          ) : scriptHistory.length === 0 && voiceHistory.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border bg-card/50 p-8 text-center">
-              <History size={32} className="text-muted-foreground mx-auto mb-3" />
-              <p className="text-sm font-medium">No history yet</p>
-              <p className="text-xs text-muted-foreground mt-1">Your generated scripts and voiceovers will appear here</p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {scriptHistory.slice(0, 3).map((item: any) => (
-                <div key={item.id} className="rounded-xl border border-border bg-card p-4 hover:border-primary/30 transition-colors">
-                  <div className="flex items-center gap-2 mb-2">
-                    <span className="rounded-full bg-primary/10 text-primary text-xs px-2 py-0.5">Script</span>
-                    <span className="text-xs text-muted-foreground">{new Date(item.createdAt).toLocaleDateString()}</span>
+            {/* Quick Stats */}
+            <div className="rounded-2xl border border-border bg-card p-6">
+              <div className="flex items-center gap-2 mb-4">
+                <div className="rounded-lg bg-primary/10 p-1.5 text-primary"><BarChart3 size={16} /></div>
+                <h2 className="text-base font-semibold">Your Stats</h2>
+              </div>
+              <div className="space-y-0">
+                {[
+                  { label: "Scripts Generated",  value: String(scriptHistory.length) },
+                  { label: "Voiceovers Created",  value: String(voiceHistory.length)  },
+                  { label: "Pipeline Status",     value: "Active", green: true         },
+                  { label: "Account",             value: user?.email?.split("@")[0] ?? "—", truncate: true },
+                ].map(({ label, value, green, truncate }) => (
+                  <div key={label} className="flex items-center justify-between py-2.5 border-b border-border last:border-0">
+                    <span className="text-sm text-muted-foreground">{label}</span>
+                    <span className={`text-sm font-medium ${green ? "text-primary" : "text-foreground"} ${truncate ? "truncate max-w-[120px]" : ""}`}>{value}</span>
                   </div>
-                  <p className="text-sm font-medium truncate">{item.topic}</p>
-                  <p className="text-xs text-muted-foreground mt-1">{item.word_count} words · {item.style} · {item.platform}</p>
-                </div>
-              ))}
-              {voiceHistory.slice(0, 3).map((item: any) => (
-                <div key={item.id} className="rounded-xl border border-border bg-card p-4 hover:border-primary/30 transition-colors">
-                  <div className="flex items-center gap-2 mb-2">
-                    <span className="rounded-full bg-primary/10 text-primary text-xs px-2 py-0.5">Voiceover</span>
-                    <span className="text-xs text-muted-foreground">{new Date(item.createdAt).toLocaleDateString()}</span>
-                  </div>
-                  <p className="text-sm font-medium truncate">{item.script.slice(0, 60)}...</p>
-                  <p className="text-xs text-muted-foreground mt-1">{item.tone} · {item.gender} · {item.format.toUpperCase()}</p>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          )}
-        </div>
 
-        {/* User Preferences */}
-        <div>
-          <div className="flex items-center gap-2 mb-4">
-            <SlidersHorizontal size={18} className="text-foreground" />
-            <h2 className="text-lg font-semibold">Your Preferences</h2>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="rounded-xl border border-border bg-card p-4 flex items-center gap-3">
-              <div className="rounded-lg bg-primary/10 p-2 text-primary shrink-0"><Globe size={16} /></div>
-              <div className="flex-1 min-w-0">
-                <p className="text-xs text-muted-foreground">Language</p>
-                <p className="text-sm font-medium text-primary">English</p>
+            {/* Preferences */}
+            <div className="rounded-2xl border border-border bg-card p-6">
+              <div className="flex items-center gap-2 mb-4">
+                <div className="rounded-lg bg-primary/10 p-1.5 text-primary"><SlidersHorizontal size={16} /></div>
+                <h2 className="text-base font-semibold">Preferences</h2>
               </div>
-              <button className="text-xs text-primary hover:underline shrink-0">Change</button>
-            </div>
-            <div className="rounded-xl border border-border bg-card p-4 flex items-center gap-3">
-              <div className="rounded-lg bg-primary/10 p-2 text-primary shrink-0"><FileText size={16} /></div>
-              <div className="flex-1 min-w-0">
-                <p className="text-xs text-muted-foreground">Script Style</p>
-                <p className="text-sm font-medium text-primary">Storytelling</p>
+              <div className="space-y-0">
+                {[
+                  { icon: Globe,     label: "Language",     value: "English"              },
+                  { icon: FileText,  label: "Script Style", value: "Storytelling"         },
+                  { icon: Mic,       label: "Voice",        value: "Jenny (Casual Female)" },
+                ].map(({ icon: Icon, label, value }) => (
+                  <div key={label} className="flex items-center justify-between py-3 border-b border-border last:border-0">
+                    <div className="flex items-center gap-2">
+                      <Icon size={14} className="text-muted-foreground" />
+                      <span className="text-sm text-muted-foreground">{label}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium text-primary">{value}</span>
+                      <button className="text-xs text-muted-foreground hover:text-primary transition-colors">Edit</button>
+                    </div>
+                  </div>
+                ))}
               </div>
-              <button className="text-xs text-primary hover:underline shrink-0">Change</button>
             </div>
-            <div className="rounded-xl border border-border bg-card p-4 flex items-center gap-3">
-              <div className="rounded-lg bg-primary/10 p-2 text-primary shrink-0"><Mic size={16} /></div>
-              <div className="flex-1 min-w-0">
-                <p className="text-xs text-muted-foreground">Voice</p>
-                <p className="text-sm font-medium text-primary truncate">Jenny (Casual Female)</p>
-              </div>
-              <button className="text-xs text-primary hover:underline shrink-0">Change</button>
-            </div>
+
           </div>
         </div>
 

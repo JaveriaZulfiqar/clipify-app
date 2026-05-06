@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Link, FileText, Globe, Settings2, Monitor, Mic2, Gauge, ArrowRight, CheckCircle2 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Link, FileText, Globe, Settings2, Monitor, Mic2, Gauge, ArrowRight, CheckCircle2, Sparkles } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 
 const API = "http://localhost:8000/input";
@@ -65,6 +66,7 @@ const Input = () => {
     }
   };
 
+  const navigate = useNavigate();
   const wordCount = topic.trim().split(/\s+/).filter(Boolean).length;
 
   return (
@@ -78,6 +80,14 @@ const Input = () => {
             Content Studio
           </h1>
           <p className="text-sm text-muted-foreground mt-1">Import your idea or extract content from any URL</p>
+          {topic.trim() && (
+            <button
+              onClick={() => { localStorage.setItem("clipify_topic", topic); navigate("/script"); }}
+              className="text-xs text-primary hover:underline flex items-center gap-1 mt-1"
+            >
+              <Sparkles size={12} /> Continue to Script Engine →
+            </button>
+          )}
         </div>
 
         {/* Two top cards */}
@@ -214,8 +224,16 @@ const Input = () => {
                 <span key={val} className="rounded-md border border-primary/30 bg-primary/10 px-2 py-1 text-xs text-primary">{val}</span>
               ))}
             </div>
-            <button className="flex items-center gap-2 rounded-lg bg-gradient-to-r from-primary to-emerald-400 px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity shadow-md shadow-primary/20">
-              Ready for Script Generation → <ArrowRight size={15} />
+            <button
+              onClick={() => {
+                localStorage.setItem("clipify_topic", result.content);
+                localStorage.setItem("clipify_platform", result.platform);
+                localStorage.setItem("clipify_tone", result.tone);
+                navigate("/script");
+              }}
+              className="mt-4 w-full flex items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-primary to-emerald-400 px-4 py-3 text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity shadow-lg shadow-primary/25"
+            >
+              <Sparkles size={16} /> Send to Script Engine →
             </button>
           </div>
         )}

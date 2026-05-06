@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Mic, Zap, Download, User, Loader2, FileText, Sliders, Sparkles, CheckCircle2, Music } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 
@@ -35,6 +35,16 @@ const Voice = () => {
   const [audioUrl,    setAudioUrl]    = useState("");
   const [loading,     setLoading]     = useState(false);
   const [error,       setError]       = useState("");
+
+  useEffect(() => {
+    const savedScript = localStorage.getItem("clipify_script");
+    const savedHook   = localStorage.getItem("clipify_selected_hook");
+    if (savedScript) {
+      setScript(savedHook ? savedHook + "\n\n" + savedScript : savedScript);
+      localStorage.removeItem("clipify_script");
+      localStorage.removeItem("clipify_selected_hook");
+    }
+  }, []);
 
   const voiceName = VOICE_NAMES[tone]?.[gender] ?? "Jenny";
   const wordCount = script.trim().split(/\s+/).filter(Boolean).length;

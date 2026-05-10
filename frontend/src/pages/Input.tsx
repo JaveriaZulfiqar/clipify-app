@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Link, FileText, Globe, Settings2, Monitor, Mic2, Gauge, ArrowRight, CheckCircle2, Sparkles } from "lucide-react";
+import { Link, FileText, Globe, Settings2, Monitor, Mic2, Gauge, ArrowRight, CheckCircle2, Sparkles, TrendingUp, Hash, Loader2 } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 
 const API = "http://localhost:8000/input";
+type TrendingTopic = { title: string; hashtags: string[] };
 
 const Input = () => {
   const [topic, setTopic] = useState("");
@@ -14,6 +15,27 @@ const Input = () => {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<null | Record<string, string>>(null);
   const [error, setError] = useState("");
+  const [trendingTopics, setTrendingTopics] = useState<TrendingTopic[]>([]);
+  const [trendLoading, setTrendLoading]     = useState(false);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    if (!topic.trim() || topic.trim().length < 3) { setTrendingTopics([]); return; }
+    debounceRef.current = setTimeout(async () => {
+      setTrendLoading(true);
+      try {
+        const platformVal = platform === "YouTube Shorts" ? "youtube" : "facebook";
+        const res = await fetch("http://localhost:8000/script/trending", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query: topic.trim(), platform: platformVal }),
+        });
+        if (res.ok) setTrendingTopics(await res.json());
+      } catch { /* silent fail */ }
+      finally { setTrendLoading(false); }
+    }, 600);
+  }, [topic, platform]);
 
   const inputClass =
     "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary";
@@ -107,7 +129,40 @@ const Input = () => {
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
             />
-            <p className="text-xs text-muted-foreground text-right mt-1">{wordCount} words</p>
+            <div className="flex items-center justify-between mt-1">
+              <span className="text-xs text-muted-foreground">{wordCount} words</span>
+              {trendLoading && (
+                <span className="flex items-center gap-1 text-xs text-primary">
+                  <Loader2 size={11} className="animate-spin" /> Fetching trends...
+                </span>
+              )}
+            </div>
+            {trendingTopics.length > 0 && (
+              <div className="mt-3">
+                <div className="flex items-center gap-1.5 mb-2">
+                  <TrendingUp size={12} className="text-primary" />
+                  <span className="text-xs font-medium text-primary">Trending suggestions — click to use</span>
+                </div>
+                <div className="flex flex-col gap-2 max-h-48 overflow-y-auto pr-1">
+                  {trendingTopics.map((t, i) => (
+                    <button
+                      key={i}
+                      onClick={() => { setTopic(t.title); setTrendingTopics([]); }}
+                      className="text-left rounded-lg border border-border bg-background hover:border-primary/50 hover:bg-primary/5 px-3 py-2 transition-colors group"
+                    >
+                      <p className="text-xs font-medium text-foreground group-hover:text-primary transition-colors">{t.title}</p>
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        {t.hashtags.slice(0, 3).map((tag) => (
+                          <span key={tag} className="inline-flex items-center gap-0.5 rounded-full bg-primary/10 px-1.5 py-0.5 text-xs text-primary">
+                            <Hash size={8} />{tag.replace("#", "")}
+                          </span>
+                        ))}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* RIGHT — URL Input */}

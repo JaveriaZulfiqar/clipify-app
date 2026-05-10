@@ -281,12 +281,12 @@ const Voice = () => {
           <button
             onClick={handleGenerate}
             disabled={loading}
-            className="w-full flex items-center justify-center gap-3 rounded-lg bg-gradient-to-r from-primary to-emerald-400 px-4 py-4 text-base font-semibold text-primary-foreground hover:opacity-90 transition-opacity shadow-lg shadow-primary/25 disabled:opacity-50"
+            className="relative w-full overflow-hidden flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-md shadow-primary/30 hover:brightness-110 hover:shadow-primary/50 active:scale-[0.99] transition-all disabled:opacity-50 before:absolute before:inset-0 before:bg-gradient-to-b before:from-white/15 before:to-transparent before:pointer-events-none"
           >
             {loading ? (
-              <><Loader2 size={16} className="animate-spin" /> Generating your voiceover...</>
+              <><Loader2 size={14} className="animate-spin" /> Generating voiceover…</>
             ) : (
-              <><Mic size={17} /> Generate Professional Voiceover <Sparkles size={17} /></>
+              <><Mic size={14} /> Generate Professional Voiceover <Sparkles size={14} /></>
             )}
           </button>
           <div className="flex flex-wrap justify-center gap-6 mt-3">
@@ -330,18 +330,18 @@ const Voice = () => {
               <button
                 onClick={() => handleDownload("mp3")}
                 className={format === "mp3"
-                  ? "flex items-center gap-2 rounded-lg bg-gradient-to-r from-primary to-emerald-400 px-4 py-2 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/25 hover:opacity-90 transition-opacity"
-                  : "flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm text-foreground hover:bg-secondary transition-colors"}
+                  ? "relative overflow-hidden flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-md shadow-primary/30 hover:brightness-110 active:scale-95 transition-all before:absolute before:inset-0 before:bg-gradient-to-b before:from-white/15 before:to-transparent before:pointer-events-none"
+                  : "flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-xs text-foreground hover:bg-secondary active:scale-95 transition-all"}
               >
-                <Download size={14} /> Download MP3
+                <Download size={13} /> Download MP3
               </button>
               <button
                 onClick={() => handleDownload("wav")}
                 className={format === "wav"
-                  ? "flex items-center gap-2 rounded-lg bg-gradient-to-r from-primary to-emerald-400 px-4 py-2 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/25 hover:opacity-90 transition-opacity"
-                  : "flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm text-foreground hover:bg-secondary transition-colors"}
+                  ? "relative overflow-hidden flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-md shadow-primary/30 hover:brightness-110 active:scale-95 transition-all before:absolute before:inset-0 before:bg-gradient-to-b before:from-white/15 before:to-transparent before:pointer-events-none"
+                  : "flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-xs text-foreground hover:bg-secondary active:scale-95 transition-all"}
               >
-                <Download size={14} /> Download WAV
+                <Download size={13} /> Download WAV
               </button>
             </div>
           </div>

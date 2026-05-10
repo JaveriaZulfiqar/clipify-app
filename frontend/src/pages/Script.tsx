@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Sparkles, Zap, FileText, Monitor, Loader2, Copy, Check } from "lucide-react";
+import { Sparkles, Zap, FileText, Monitor, Loader2, Copy, Check, Wand2 } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { saveScriptToHistory } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
@@ -31,11 +31,12 @@ const Script = () => {
   const [style,        setStyle]        = useState("storytelling");
   const [tone,         setTone]         = useState("casual");
   const [duration,     setDuration]     = useState("60");
-  const [loading,      setLoading]      = useState(false);
-  const [error,        setError]        = useState("");
-  const [result,       setResult]       = useState<null | Result>(null);
-  const [selectedHook, setSelectedHook] = useState(0);
-  const [copied,       setCopied]       = useState(false);
+  const [loading,        setLoading]        = useState(false);
+  const [error,          setError]          = useState("");
+  const [result,         setResult]         = useState<null | Result>(null);
+  const [selectedHook,   setSelectedHook]   = useState(0);
+  const [copied,         setCopied]         = useState(false);
+  const [userPrompt,     setUserPrompt]     = useState("");
 
   const generate = async () => {
     if (!topic.trim()) { setError("Please enter a topic first"); return; }
@@ -45,7 +46,7 @@ const Script = () => {
       const res = await fetch("http://localhost:8000/script/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ topic, platform, style, tone, duration }),
+        body: JSON.stringify({ topic, platform, style, tone, duration, user_prompt: userPrompt, current_script: result?.script ?? "" }),
       });
       if (!res.ok) {
         const err = await res.json();
@@ -176,6 +177,29 @@ const Script = () => {
                   <option value="90">90s</option>
                 </select>
               </div>
+              <div>
+                <label className={labelClass}>
+                  <span className="flex items-center gap-1.5">
+                    <Wand2 size={13} className="text-primary" />
+                    {result ? "Enhance Instructions" : "Custom Instructions"}
+                    <span className="text-muted-foreground font-normal">(optional)</span>
+                  </span>
+                </label>
+                <textarea
+                  rows={3}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                  placeholder={result
+                    ? "e.g. Make it funnier, add a CTA at the end, mention a discount code..."
+                    : "e.g. Include a joke, start with a question, mention Pakistan..."}
+                  value={userPrompt}
+                  onChange={(e) => setUserPrompt(e.target.value)}
+                />
+                {result && (
+                  <p className="text-xs text-primary/70 mt-1 flex items-center gap-1">
+                    <Wand2 size={10} /> Click Generate to enhance the existing script with your instructions
+                  </p>
+                )}
+              </div>
             </div>
           </div>
 
@@ -243,11 +267,15 @@ const Script = () => {
           <button
             onClick={generate}
             disabled={loading}
-            className="w-full flex items-center justify-center gap-3 rounded-lg bg-gradient-to-r from-primary to-emerald-400 px-4 py-4 text-base font-semibold text-primary-foreground hover:opacity-90 transition-opacity shadow-lg shadow-primary/25 disabled:opacity-50"
+            className="relative w-full overflow-hidden flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-md shadow-primary/30 hover:brightness-110 hover:shadow-primary/50 active:scale-[0.99] transition-all disabled:opacity-50 before:absolute before:inset-0 before:bg-gradient-to-b before:from-white/15 before:to-transparent before:pointer-events-none"
           >
             {loading
-              ? <><Loader2 size={16} className="animate-spin" /> Generating your script...</>
-              : "Generate Script with AI ✨"}
+              ? <><Loader2 size={14} className="animate-spin" /> {result ? "Enhancing…" : "Generating…"}</>
+              : result && userPrompt.trim()
+                ? <><Wand2 size={14} /> Enhance Script with AI ✨</>
+                : result
+                ? <>Regenerate Script ✨</>
+                : <><Sparkles size={14} /> Generate Script with AI ✨</>}
           </button>
           <div className="flex flex-wrap justify-center gap-6 mt-3">
             {["✨ Powered by Gemini AI", "⚡ Generated in seconds", "🎯 Platform optimized"].map((t) => (
@@ -270,14 +298,14 @@ const Script = () => {
                 localStorage.setItem("clipify_selected_hook", result.hooks[selectedHook]);
                 navigate("/voice");
               }}
-              className="flex items-center gap-2 rounded-lg bg-gradient-to-r from-primary to-emerald-400 px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity shadow-md shadow-primary/20"
+              className="relative overflow-hidden flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-md shadow-primary/30 hover:brightness-110 active:scale-95 transition-all before:absolute before:inset-0 before:bg-gradient-to-b before:from-white/15 before:to-transparent before:pointer-events-none"
             >
               Send to Voice Studio →
             </button>
             <span className="text-xs text-muted-foreground">Script ready · {result.word_count} words</span>
             <button
               onClick={generate}
-              className="flex items-center gap-2 rounded-lg border border-border bg-card px-5 py-2.5 text-sm font-medium text-foreground hover:bg-secondary transition-colors"
+              className="flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-xs font-medium text-foreground hover:bg-secondary active:scale-95 transition-all"
             >
               Regenerate
             </button>

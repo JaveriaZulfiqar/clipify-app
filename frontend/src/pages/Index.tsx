@@ -1,9 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Link } from "react-router-dom";
 import { FileText, Mic, Sparkles, Plus, History, SlidersHorizontal, Globe, BarChart3, ArrowRight } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { useAuth } from "@/context/AuthContext";
 import { getScriptHistory, getVoiceHistory } from "@/lib/firebase";
+
+const STARS = Array.from({ length: 28 }, (_, i) => ({
+  id: i,
+  top:  `${Math.random() * 100}%`,
+  left: `${Math.random() * 100}%`,
+  size: Math.random() * 2 + 1,
+  delay: `${Math.random() * 4}s`,
+  duration: `${2 + Math.random() * 3}s`,
+}));
 
 const Index = () => {
   const { user } = useAuth();
@@ -26,9 +35,10 @@ const Index = () => {
 
   const getTimeOfDay = () => {
     const h = new Date().getHours();
-    if (h < 12) return "morning";
-    if (h < 17) return "afternoon";
-    return "evening";
+    if (h >= 5 && h < 12) return { prefix: "Good", label: "Morning" };
+    if (h >= 12 && h < 17) return { prefix: "Good", label: "Afternoon" };
+    if (h >= 17 && h < 21) return { prefix: "Good", label: "Evening" };
+    return { prefix: "Hello", label: "Night Owl" };
   };
 
   return (
@@ -36,12 +46,29 @@ const Index = () => {
       <div className="min-h-screen mx-auto max-w-7xl px-6 py-8 space-y-8">
 
         {/* HERO HEADER */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-card via-card to-primary/5 border border-border p-8">
-          <div className="absolute top-0 right-0 w-64 h-64 bg-primary/5 rounded-full blur-3xl pointer-events-none" />
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-card via-card to-primary/5 border border-primary/20 p-8 shadow-lg shadow-primary/5">
+          {/* ambient glows */}
+          <div className="absolute top-0 right-0 w-72 h-72 bg-primary/8 rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute bottom-0 left-0 w-48 h-48 bg-primary/5 rounded-full blur-2xl pointer-events-none" />
+          {/* shiny stars */}
+          {STARS.map((s) => (
+            <span
+              key={s.id}
+              className="absolute rounded-full bg-primary animate-pulse pointer-events-none"
+              style={{
+                top: s.top, left: s.left,
+                width: s.size, height: s.size,
+                animationDelay: s.delay,
+                animationDuration: s.duration,
+                opacity: 0.55,
+                boxShadow: `0 0 ${s.size * 3}px ${s.size}px hsl(38 92% 50% / 0.6)`,
+              }}
+            />
+          ))}
           <div className="relative flex flex-wrap items-start justify-between gap-6">
             <div>
               <h1 className="text-4xl font-bold">
-                Good {getTimeOfDay()},<br />
+                {getTimeOfDay().prefix} {getTimeOfDay().label}<br />
                 <span className="text-primary">{user?.name?.split(" ")[0] ?? "Creator"}</span>
               </h1>
               <p className="text-muted-foreground mt-2 text-lg">What are we creating today?</p>
@@ -67,9 +94,9 @@ const Index = () => {
               )}
               <Link
                 to="/input"
-                className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+                className="relative inline-flex items-center gap-1.5 overflow-hidden rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-md shadow-primary/40 hover:brightness-110 hover:shadow-primary/60 active:scale-95 transition-all before:absolute before:inset-0 before:bg-gradient-to-b before:from-white/15 before:to-transparent before:pointer-events-none"
               >
-                <Plus size={14} /> New Project
+                <Plus size={13} /> New Project
               </Link>
             </div>
           </div>

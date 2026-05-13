@@ -8,3 +8,5 @@ dist/
 .DS_Store
 *.db
 *.sqlite3
+backend/outputs/
+backend/clipify_voice_output.*

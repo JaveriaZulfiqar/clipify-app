@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Link, FileText, Globe, Settings2, Monitor, Mic2, Gauge, ArrowRight, CheckCircle2, Sparkles, TrendingUp, Hash, Loader2 } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 
-const API = "http://localhost:8000/input";
+const API = "http://3.108.221.173.nip.io:8000/input";
 type TrendingTopic = { title: string; hashtags: string[] };
 
 const Input = () => {
@@ -26,7 +26,7 @@ const Input = () => {
       setTrendLoading(true);
       try {
         const platformVal = platform === "YouTube Shorts" ? "youtube" : "facebook";
-        const res = await fetch("http://localhost:8000/script/trending", {
+        const res = await fetch("http://3.108.221.173.nip.io:8000/script/trending", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ query: topic.trim(), platform: platformVal }),

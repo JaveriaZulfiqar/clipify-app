@@ -43,7 +43,7 @@ const Script = () => {
     setError("");
     setLoading(true);
     try {
-      const res = await fetch("http://localhost:8000/script/generate", {
+      const res = await fetch("http://3.108.221.173.nip.io:8000/script/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ topic, platform, style, tone, duration, user_prompt: userPrompt, current_script: result?.script ?? "" }),

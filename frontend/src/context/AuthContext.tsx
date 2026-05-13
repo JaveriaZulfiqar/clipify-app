@@ -30,7 +30,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const fetchUser = async (t: string) => {
     try {
-      const res = await fetch("http://localhost:8000/auth/me", {
+      const res = await fetch("http://3.108.221.173.nip.io:8000/auth/me", {
         headers: { Authorization: `Bearer ${t}` },
       });
       if (res.ok) {

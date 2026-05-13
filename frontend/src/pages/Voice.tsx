@@ -57,7 +57,7 @@ const Voice = () => {
     setError("");
     setLoading(true);
     try {
-      const res = await fetch("http://localhost:8000/voice/generate", {
+      const res = await fetch("http://3.108.221.173.nip.io:8000/voice/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

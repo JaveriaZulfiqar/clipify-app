@@ -278,7 +278,7 @@ const Script = () => {
                 : <><Sparkles size={14} /> Generate Script with AI ✨</>}
           </button>
           <div className="flex flex-wrap justify-center gap-6 mt-3">
-            {["✨ Powered by Gemini AI", "⚡ Generated in seconds", "🎯 Platform optimized"].map((t) => (
+            {["✨ Powered by Llama 3.3 70B", "⚡ Generated in seconds", "🎯 Platform optimized"].map((t) => (
               <span key={t} className="text-xs text-muted-foreground">{t}</span>
             ))}
           </div>

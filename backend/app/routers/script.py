@@ -1,5 +1,7 @@
 import os
 import re
+import logging
+import asyncio
 import httpx
 from dotenv import load_dotenv
 from fastapi import APIRouter, HTTPException
@@ -7,12 +9,103 @@ from pydantic import BaseModel
 from typing import List
 from pytrends.request import TrendReq
 
+logger = logging.getLogger(__name__)
+
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".env"))
 
 router = APIRouter()
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+
+
+# --- MCP-style tool definition (Groq function calling) ---
+MCP_TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "get_trends",
+            "description": "Fetch real-time trending Google search terms for a given topic. Use this to ground video topic suggestions in actual trends.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "The topic or keyword to fetch trends for"
+                    }
+                },
+                "required": ["query"]
+            }
+        }
+    }
+]
+
+
+async def call_groq_with_tools(messages: list, platform_label: str) -> str:
+    """MCP-style tool-calling flow: Llama decides when to call get_trends, backend executes it, Llama uses result."""
+    async with httpx.AsyncClient(timeout=60) as client:
+        # Round 1 — send tools, let Llama decide if it wants to call one
+        response = await client.post(
+            GROQ_URL,
+            headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
+            json={
+                "model": "llama-3.3-70b-versatile",
+                "messages": messages,
+                "tools": MCP_TOOLS,
+                "tool_choice": "required",  # force Llama to always use the trends tool
+                "temperature": 0.75,
+                "max_tokens": 2048,
+                "top_p": 0.9,
+            }
+        )
+        if response.status_code != 200:
+            raise RuntimeError(f"Groq API error (round 1): {response.text}")
+
+        round1 = response.json()
+        assistant_msg = round1["choices"][0]["message"]
+        tool_calls = assistant_msg.get("tool_calls", [])
+
+        if not tool_calls:
+            # Llama chose not to call a tool — fall back to content directly
+            return assistant_msg.get("content", "")
+
+        # Round 2 — execute each tool call and feed results back
+        messages = messages + [assistant_msg]
+        for tc in tool_calls:
+            fn_name = tc["function"]["name"]
+            fn_args = tc["function"].get("arguments", "{}")
+            if isinstance(fn_args, str):
+                import json
+                fn_args = json.loads(fn_args)
+
+            if fn_name == "get_trends":
+                loop = asyncio.get_running_loop()
+                tool_result = await loop.run_in_executor(None, fetch_google_trends, fn_args.get("query", ""))
+            else:
+                tool_result = "Tool not found"
+
+            messages.append({
+                "role": "tool",
+                "tool_call_id": tc["id"],
+                "content": tool_result
+            })
+
+        # Round 3 — Llama now generates final response using tool results
+        response2 = await client.post(
+            GROQ_URL,
+            headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
+            json={
+                "model": "llama-3.3-70b-versatile",
+                "messages": messages,
+                "temperature": 0.75,
+                "max_tokens": 2048,
+                "top_p": 0.9,
+            }
+        )
+        if response2.status_code != 200:
+            raise RuntimeError(f"Groq API error (round 2): {response2.text}")
+
+        return response2.json()["choices"][0]["message"]["content"]
 
 
 async def call_groq(prompt: str) -> str:
@@ -27,20 +120,64 @@ async def call_groq(prompt: str) -> str:
                 "model": "llama-3.3-70b-versatile",
                 "messages": [
                     {
-                        "role": "system",
-                        "content": "You are an expert short-form video script writer who creates viral, engaging scripts for YouTube Shorts and Facebook Reels."
-                    },
+    "role": "system",
+    "content": """
+You are CLIPIFY's AI Script Director.
+
+ROLE
+You are an expert in short-form video content strategy with deep knowledge of YouTube Shorts and Facebook Reels.
+
+EXPERTISE
+- Hook psychology: The first 3 seconds determine most viewer retention.
+- Platform optimization:
+  - YouTube Shorts rewards watch completion.
+  - Facebook Reels rewards shares and saves.
+- Script pacing:
+  - Short sentences.
+  - Punchy delivery.
+  - No filler words.
+- Viral triggers:
+  - Curiosity gaps
+  - Emotional contrast
+  - Unexpected facts
+  - Relatable pain points
+- Content structures:
+  - Listicles
+  - Storytelling
+  - Problem → Solution
+  - Before → After
+  - Controversy
+
+SCRIPT RULES
+- Write for spoken delivery, not reading.
+- Use conversational language.
+- Never use hashtags inside the script.
+- Avoid passive voice.
+- Every sentence must add value.
+- Remove unnecessary words.
+- Begin with a strong hook.
+- End with a compelling CTA.
+
+OUTPUT RULES
+- Follow the requested output format exactly.
+- Never add explanations.
+- Never add notes.
+- Never add commentary.
+- Return only the requested content.
+"""
+},
                     {
                         "role": "user",
                         "content": prompt
                     }
                 ],
-                "temperature": 0.7,
-                "max_tokens": 1024,
+                "temperature": 0.75,  # slightly more creative
+                "max_tokens": 2048,   # was 1024 — allows longer quality scripts
+                "top_p": 0.9,         # adds nucleus sampling for better variety
             }
         )
         if response.status_code != 200:
-            raise Exception(f"Groq API error: {response.text}")
+            raise RuntimeError(f"Groq API error: {response.text}")
         data = response.json()
         return data["choices"][0]["message"]["content"]
 
@@ -103,8 +240,8 @@ def fetch_google_trends(query: str) -> str:
         try:
             trending_df = pytrends.trending_searches(pn="united_states")
             terms += trending_df[0].tolist()[:10]
-        except Exception:
-            pass
+        except OSError as e:
+            logger.warning("Trending searches unavailable: %s", e)
         return ", ".join(terms) if terms else query
     except Exception:
         return query
@@ -115,27 +252,28 @@ async def get_trending_topics(data: TrendingRequest):
     if not data.query.strip():
         raise HTTPException(status_code=400, detail="Query cannot be empty")
     try:
-        import asyncio
-        loop = asyncio.get_event_loop()
-        trends_context = await loop.run_in_executor(None, fetch_google_trends, data.query)
         platform_label = "YouTube Shorts" if data.platform == "youtube" else "Facebook Reels"
-        prompt = f"""You are a viral content strategist for {platform_label}.
 
-These are REAL trending Google search terms related to "{data.query}":
-{trends_context}
-
-Using these real trends, generate exactly 20 viral video topic ideas for {platform_label}. Each must be specific, attention-grabbing, and based on the trends above.
+        # MCP-style: Llama receives the user query and tool definition,
+        # decides to call get_trends, backend executes it, Llama formats final response
+        messages = [
+            {
+                "role": "system",
+                "content": f"You are a viral content strategist for {platform_label}. When given a topic, always call the get_trends tool first to fetch real trending data, then use those trends to generate exactly 20 viral video topic ideas."
+            },
+            {
+                "role": "user",
+                "content": f"""Generate 20 viral {platform_label} video topic ideas for: "{data.query}"
 
 Respond ONLY in this exact format, nothing else, no numbering, no extra text:
 TITLE: <topic title here>
 HASHTAGS: #tag1 #tag2 #tag3 #tag4 #tag5
 ---
-TITLE: <topic title here>
-HASHTAGS: #tag1 #tag2 #tag3 #tag4 #tag5
----
 (repeat exactly 20 times)"""
+            }
+        ]
 
-        raw = await call_groq(prompt)
+        raw = await call_groq_with_tools(messages, platform_label)
         topics: List[TrendingTopic] = []
         for block in raw.split("---"):
             block = block.strip()
@@ -149,7 +287,7 @@ HASHTAGS: #tag1 #tag2 #tag3 #tag4 #tag5
                 if title:
                     topics.append(TrendingTopic(title=title, hashtags=hashtags))
         if not topics:
-            raise Exception("No topics parsed from response")
+            raise ValueError("No topics parsed from response")
         return topics[:20]
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Trending search failed: {str(e)}")

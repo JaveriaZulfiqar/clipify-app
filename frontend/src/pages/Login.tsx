@@ -42,14 +42,14 @@ const Login = () => {
 
         {/* Floating crystals */}
         <div className="absolute top-32 left-16 w-3 h-3 rounded-full bg-primary/40 animate-pulse" style={{animationDelay: '0s'}} />
-        <div className="absolute top-48 left-32 w-1.5 h-1.5 rounded-full bg-emerald-400/30 animate-pulse" style={{animationDelay: '0.5s'}} />
+        <div className="absolute top-48 left-32 w-1.5 h-1.5 rounded-full bg-primary/30 animate-pulse" style={{animationDelay: '0.5s'}} />
         <div className="absolute top-24 right-24 w-2 h-2 rounded-full bg-primary/50 animate-pulse" style={{animationDelay: '1s'}} />
-        <div className="absolute top-64 right-16 w-1 h-1 rounded-full bg-emerald-300/40 animate-pulse" style={{animationDelay: '1.5s'}} />
+        <div className="absolute top-64 right-16 w-1 h-1 rounded-full bg-primary/40 animate-pulse" style={{animationDelay: '1.5s'}} />
         <div className="absolute bottom-48 left-24 w-2.5 h-2.5 rounded-full bg-primary/30 animate-pulse" style={{animationDelay: '0.75s'}} />
-        <div className="absolute bottom-32 right-32 w-1.5 h-1.5 rounded-full bg-emerald-400/50 animate-pulse" style={{animationDelay: '0.25s'}} />
+        <div className="absolute bottom-32 right-32 w-1.5 h-1.5 rounded-full bg-primary/50 animate-pulse" style={{animationDelay: '0.25s'}} />
         {/* Small diamond shapes */}
         <div className="absolute top-40 left-1/4 w-2 h-2 bg-primary/20 rotate-45 animate-pulse" style={{animationDelay: '1.2s'}} />
-        <div className="absolute top-72 right-1/4 w-1.5 h-1.5 bg-emerald-400/25 rotate-45 animate-pulse" style={{animationDelay: '0.8s'}} />
+        <div className="absolute top-72 right-1/4 w-1.5 h-1.5 bg-primary/25 rotate-45 animate-pulse" style={{animationDelay: '0.8s'}} />
         <div className="absolute bottom-40 left-1/3 w-2 h-2 bg-primary/15 rotate-45 animate-pulse" style={{animationDelay: '1.8s'}} />
 
         <div className="relative flex flex-col items-center max-w-5xl mx-auto">

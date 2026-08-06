@@ -1,6 +1,6 @@
 import os
 import httpx
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import RedirectResponse, JSONResponse
@@ -30,7 +30,7 @@ oauth.register(
 
 def create_access_token(data: dict) -> str:
     to_encode = data.copy()
-    expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     to_encode.update({"exp": expire})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
@@ -45,7 +45,7 @@ def verify_token(token: str) -> dict:
 
 @router.get("/login")
 async def login(request: Request):
-    redirect_uri = "http://localhost:8000/auth/callback"
+    redirect_uri = os.getenv("AUTH_CALLBACK_URL", "http://localhost:8000/auth/callback")
     return await oauth.google.authorize_redirect(request, redirect_uri)
 
 
@@ -64,7 +64,7 @@ async def callback(request: Request):
             "picture": user_info.get("picture", ""),
         })
 
-        frontend_url = f"http://localhost:8080/auth/success?token={access_token}"
+        frontend_url = f"{os.getenv('FRONTEND_URL', 'http://localhost:8080')}/auth/success?token={access_token}"
         return RedirectResponse(url=frontend_url)
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"OAuth callback failed: {str(e)}")

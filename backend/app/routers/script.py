@@ -1,5 +1,6 @@
 import os
 import re
+import json
 import logging
 import asyncio
 import httpx
@@ -7,7 +8,6 @@ from dotenv import load_dotenv
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from typing import List
-from pytrends.request import TrendReq
 
 logger = logging.getLogger(__name__)
 
@@ -19,93 +19,123 @@ GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 
-# --- MCP-style tool definition (Groq function calling) ---
-MCP_TOOLS = [
-    {
+MCP_SERVER_PATH = os.path.join(os.path.dirname(__file__), "..", "mcp_server.py")
+
+
+async def _call_mcp_tool(tool_name: str, arguments: dict) -> str:
+    """
+    Call a tool on the real MCP server via stdio subprocess.
+    To swap to Claude: replace this function body with an Anthropic client call.
+    The MCP server (mcp_server.py) stays completely untouched.
+    """
+    python = os.path.join(os.path.dirname(__file__), "..", "..", "..", "venv", "bin", "python")
+    if not os.path.exists(python):
+        python = "python3"
+
+    proc = await asyncio.create_subprocess_exec(
+        python, os.path.abspath(MCP_SERVER_PATH),
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
+
+    # MCP initialize handshake (initialize → initialized notification → tool call)
+    init_req   = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2024-11-05",
+        "capabilities": {},
+        "clientInfo": {"name": "clipify-script", "version": "1.0"},
+    }}
+    init_notif = {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}}
+    tool_req   = {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                  "params": {"name": tool_name, "arguments": arguments}}
+
+    payload = (json.dumps(init_req) + "\n" +
+               json.dumps(init_notif) + "\n" +
+               json.dumps(tool_req) + "\n").encode()
+    try:
+        proc.stdin.write(payload)
+        await proc.stdin.drain()
+        # Do NOT close stdin — closing it sends EOF which shuts the server down
+        # before the async tool call (Groq HTTP) completes.
+        # Instead, read stdout line-by-line until we get id=2 response, then kill.
+
+        async def read_result():
+            async for raw_line in proc.stdout:
+                line = raw_line.decode().strip()
+                if not line:
+                    continue
+                try:
+                    msg = json.loads(line)
+                    if msg.get("id") == 2:
+                        if "result" in msg:
+                            content = msg["result"].get("content", [])
+                            return content[0]["text"] if content else ""
+                        return ""  # error response
+                except json.JSONDecodeError:
+                    continue
+            return ""
+
+        result = await asyncio.wait_for(read_result(), timeout=40)
+        return result
+    except asyncio.TimeoutError:
+        raise RuntimeError("MCP server timed out")
+    finally:
+        proc.kill()
+        await proc.wait()
+
+
+async def call_groq_with_mcp(messages: list, platform_label: str) -> str:
+    """3-round flow: Groq decides tool → MCP server executes → Groq formats final response."""
+    MCP_TOOLS = [{
         "type": "function",
         "function": {
             "name": "get_trends",
-            "description": "Fetch real-time trending Google search terms for a given topic. Use this to ground video topic suggestions in actual trends.",
+            "description": "Fetch real-time trending Google/YouTube search terms for a topic.",
             "parameters": {
                 "type": "object",
-                "properties": {
-                    "query": {
-                        "type": "string",
-                        "description": "The topic or keyword to fetch trends for"
-                    }
-                },
-                "required": ["query"]
-            }
-        }
-    }
-]
+                "properties": {"query": {"type": "string"}},
+                "required": ["query"],
+            },
+        },
+    }]
 
-
-async def call_groq_with_tools(messages: list, platform_label: str) -> str:
-    """MCP-style tool-calling flow: Llama decides when to call get_trends, backend executes it, Llama uses result."""
     async with httpx.AsyncClient(timeout=60) as client:
-        # Round 1 — send tools, let Llama decide if it wants to call one
-        response = await client.post(
+        # Round 1 — Groq decides which tool to call
+        r1 = await client.post(
             GROQ_URL,
             headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
-            json={
-                "model": "llama-3.3-70b-versatile",
-                "messages": messages,
-                "tools": MCP_TOOLS,
-                "tool_choice": "required",  # force Llama to always use the trends tool
-                "temperature": 0.75,
-                "max_tokens": 2048,
-                "top_p": 0.9,
-            }
+            json={"model": "llama-3.3-70b-versatile", "messages": messages,
+                  "tools": MCP_TOOLS, "tool_choice": "required",
+                  "temperature": 0.75, "max_tokens": 2048, "top_p": 0.9},
         )
-        if response.status_code != 200:
-            raise RuntimeError(f"Groq API error (round 1): {response.text}")
+        if r1.status_code != 200:
+            raise RuntimeError(f"Groq error (round 1): {r1.text}")
 
-        round1 = response.json()
-        assistant_msg = round1["choices"][0]["message"]
+        assistant_msg = r1.json()["choices"][0]["message"]
         tool_calls = assistant_msg.get("tool_calls", [])
-
         if not tool_calls:
-            # Llama chose not to call a tool — fall back to content directly
             return assistant_msg.get("content", "")
 
-        # Round 2 — execute each tool call and feed results back
+        # Round 2 — execute tool calls via real MCP server
         messages = messages + [assistant_msg]
         for tc in tool_calls:
             fn_name = tc["function"]["name"]
             fn_args = tc["function"].get("arguments", "{}")
             if isinstance(fn_args, str):
-                import json
                 fn_args = json.loads(fn_args)
+            tool_result = await _call_mcp_tool(fn_name, fn_args)
+            messages.append({"role": "tool", "tool_call_id": tc["id"], "content": tool_result})
 
-            if fn_name == "get_trends":
-                loop = asyncio.get_running_loop()
-                tool_result = await loop.run_in_executor(None, fetch_google_trends, fn_args.get("query", ""))
-            else:
-                tool_result = "Tool not found"
-
-            messages.append({
-                "role": "tool",
-                "tool_call_id": tc["id"],
-                "content": tool_result
-            })
-
-        # Round 3 — Llama now generates final response using tool results
-        response2 = await client.post(
+        # Round 3 — Groq formats final response using tool results
+        r2 = await client.post(
             GROQ_URL,
             headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
-            json={
-                "model": "llama-3.3-70b-versatile",
-                "messages": messages,
-                "temperature": 0.75,
-                "max_tokens": 2048,
-                "top_p": 0.9,
-            }
+            json={"model": "llama-3.3-70b-versatile", "messages": messages,
+                  "temperature": 0.75, "max_tokens": 2048, "top_p": 0.9},
         )
-        if response2.status_code != 200:
-            raise RuntimeError(f"Groq API error (round 2): {response2.text}")
-
-        return response2.json()["choices"][0]["message"]["content"]
+        if r2.status_code != 200:
+            raise RuntimeError(f"Groq error (round 3): {r2.text}")
+        return r2.json()["choices"][0]["message"]["content"]
 
 
 async def call_groq(prompt: str) -> str:
@@ -222,31 +252,6 @@ class TrendingTopic(BaseModel):
     hashtags: List[str]
 
 
-def fetch_google_trends(query: str) -> str:
-    try:
-        pytrends = TrendReq(hl="en-US", tz=360, timeout=(10, 25))
-        # Related queries for the user's topic
-        pytrends.build_payload([query], cat=0, timeframe="now 7-d", geo="", gprop="youtube")
-        related = pytrends.related_queries()
-        terms = []
-        if query in related:
-            top_df = related[query].get("top")
-            rising_df = related[query].get("rising")
-            if top_df is not None and not top_df.empty:
-                terms += top_df["query"].tolist()[:10]
-            if rising_df is not None and not rising_df.empty:
-                terms += rising_df["query"].tolist()[:10]
-        # Also fetch real-time trending searches
-        try:
-            trending_df = pytrends.trending_searches(pn="united_states")
-            terms += trending_df[0].tolist()[:10]
-        except OSError as e:
-            logger.warning("Trending searches unavailable: %s", e)
-        return ", ".join(terms) if terms else query
-    except Exception:
-        return query
-
-
 @router.post("/trending", response_model=List[TrendingTopic])
 async def get_trending_topics(data: TrendingRequest):
     if not data.query.strip():
@@ -273,7 +278,7 @@ HASHTAGS: #tag1 #tag2 #tag3 #tag4 #tag5
             }
         ]
 
-        raw = await call_groq_with_tools(messages, platform_label)
+        raw = await call_groq_with_mcp(messages, platform_label)
         topics: List[TrendingTopic] = []
         for block in raw.split("---"):
             block = block.strip()

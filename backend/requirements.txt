@@ -10,3 +10,5 @@ edge-tts==7.2.8
 itsdangerous==2.2.0
 python-multipart==0.0.18
 pytrends==4.9.2
+mcp==2.0.0
+starlette==0.37.2

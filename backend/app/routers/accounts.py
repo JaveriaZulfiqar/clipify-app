@@ -1,0 +1,261 @@
+"""Linked YouTube/Facebook account management.
+
+Connecting an account from an already-authenticated session needs a top-level
+browser redirect to Google/Facebook, which can't carry an Authorization header.
+Instead of putting the raw JWT in a URL (logs/referrers), the authenticated
+POST /accounts/{platform}/connect call mints a short-lived, single-use "link
+ticket" in Redis mapping ticket -> user_id; only that opaque ticket goes in
+the redirect URL. The ticket is exchanged for the user id once, server-side,
+before handing off to the provider's OAuth screen.
+
+YouTube reuses the existing GOOGLE_CLIENT_ID/SECRET (same Google Cloud
+project as login) with an incremental read-only scope — no new external app
+needed, but the new redirect URI below must be added to that OAuth client's
+allowed redirect URIs in Google Cloud Console.
+
+Facebook has no credentials configured yet in this codebase. The endpoints
+are fully implemented but return a clear "not configured" error until
+FACEBOOK_APP_ID/FACEBOOK_APP_SECRET are set (Phase 4 adds these when
+publish-scope Facebook integration is built) — this is a real external
+dependency (a Facebook Developer App must exist), not something that can be
+faked into working.
+"""
+import os
+import uuid
+
+import httpx
+import redis as redis_lib
+from authlib.integrations.starlette_client import OAuth
+from dotenv import load_dotenv
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import RedirectResponse
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.dependencies import get_current_user
+from app.models import User, Account
+
+load_dotenv(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".env"))
+
+router = APIRouter()
+
+GOOGLE_CLIENT_ID     = os.getenv("GOOGLE_CLIENT_ID")
+GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET")
+FACEBOOK_APP_ID      = os.getenv("FACEBOOK_APP_ID")
+FACEBOOK_APP_SECRET  = os.getenv("FACEBOOK_APP_SECRET")
+BACKEND_BASE_URL     = os.getenv("BACKEND_BASE_URL", "http://localhost:8000")
+FRONTEND_URL         = os.getenv("FRONTEND_URL", "http://localhost:8080")
+REDIS_URL            = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+
+redis_client = redis_lib.from_url(REDIS_URL, decode_responses=True)
+LINK_TICKET_TTL = 300  # seconds
+
+oauth = OAuth()
+oauth.register(
+    name="google_youtube",
+    client_id=GOOGLE_CLIENT_ID,
+    client_secret=GOOGLE_CLIENT_SECRET,
+    server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
+    client_kwargs={"scope": "openid email https://www.googleapis.com/auth/youtube.readonly"},
+)
+
+FACEBOOK_CONFIGURED = bool(FACEBOOK_APP_ID and FACEBOOK_APP_SECRET)
+if FACEBOOK_CONFIGURED:
+    oauth.register(
+        name="facebook",
+        client_id=FACEBOOK_APP_ID,
+        client_secret=FACEBOOK_APP_SECRET,
+        access_token_url="https://graph.facebook.com/oauth/access_token",
+        authorize_url="https://www.facebook.com/dialog/oauth",
+        api_base_url="https://graph.facebook.com/",
+        client_kwargs={"scope": "public_profile,pages_show_list"},
+    )
+
+
+class AccountResponse(BaseModel):
+    id: uuid.UUID
+    platform: str
+    external_page_id: str
+    display_name: str | None
+    scopes: str | None
+
+    class Config:
+        from_attributes = True
+
+
+class ConnectResponse(BaseModel):
+    redirect_url: str
+
+
+@router.get("/health")
+def health_check():
+    return {"status": "ok", "module": "accounts"}
+
+
+@router.get("", response_model=list[AccountResponse])
+def list_accounts(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return db.query(Account).filter(Account.user_id == user.id).all()
+
+
+@router.delete("/{account_id}")
+def delete_account(account_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    account = db.query(Account).filter(Account.id == account_id).first()
+    if account is None:
+        raise HTTPException(status_code=404, detail="Account not found")
+    if account.user_id != user.id:
+        raise HTTPException(status_code=403, detail="Not your account")
+    db.delete(account)
+    db.commit()
+    return {"status": "disconnected"}
+
+
+@router.post("/{platform}/connect", response_model=ConnectResponse)
+def start_connect(platform: str, user: User = Depends(get_current_user)):
+    if platform not in ("youtube", "facebook"):
+        raise HTTPException(status_code=400, detail="Unsupported platform")
+    if platform == "facebook" and not FACEBOOK_CONFIGURED:
+        raise HTTPException(
+            status_code=501,
+            detail="Facebook is not configured yet — FACEBOOK_APP_ID/FACEBOOK_APP_SECRET are unset. "
+                   "A Facebook Developer App must be created first.",
+        )
+
+    ticket = str(uuid.uuid4())
+    redis_client.set(f"link_ticket:{ticket}", str(user.id), ex=LINK_TICKET_TTL)
+    return ConnectResponse(redirect_url=f"{BACKEND_BASE_URL}/accounts/{platform}/redirect?ticket={ticket}")
+
+
+def _consume_ticket(ticket: str) -> str:
+    key = f"link_ticket:{ticket}"
+    user_id = redis_client.get(key)
+    if not user_id:
+        raise HTTPException(status_code=400, detail="Link ticket expired or invalid — please try connecting again")
+    redis_client.delete(key)
+    return user_id
+
+
+@router.get("/youtube/redirect")
+async def youtube_redirect(request: Request, ticket: str):
+    user_id = _consume_ticket(ticket)
+    request.session["linking_user_id"] = user_id
+    redirect_uri = f"{BACKEND_BASE_URL}/accounts/youtube/callback"
+    return await oauth.google_youtube.authorize_redirect(request, redirect_uri)
+
+
+@router.get("/youtube/callback")
+async def youtube_callback(request: Request, db: Session = Depends(get_db)):
+    user_id = request.session.pop("linking_user_id", None)
+    if not user_id:
+        raise HTTPException(status_code=400, detail="No pending YouTube connection for this session")
+    user = db.query(User).filter(User.id == user_id).first()
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    try:
+        token = await oauth.google_youtube.authorize_access_token(request)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"YouTube OAuth failed: {str(e)}")
+
+    access_token = token["access_token"]
+    async with httpx.AsyncClient(timeout=15) as client:
+        resp = await client.get(
+            "https://www.googleapis.com/youtube/v3/channels",
+            params={"part": "snippet", "mine": "true"},
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+    if resp.status_code != 200:
+        raise HTTPException(status_code=400, detail=f"Could not fetch YouTube channels: {resp.text}")
+
+    channels = resp.json().get("items", [])
+    if not channels:
+        raise HTTPException(status_code=400, detail="No YouTube channel found on this Google account")
+
+    for ch in channels:
+        existing = db.query(Account).filter(
+            Account.user_id == user.id,
+            Account.platform == "youtube",
+            Account.external_page_id == ch["id"],
+        ).first()
+        display_name = ch.get("snippet", {}).get("title", "YouTube Channel")
+        if existing:
+            existing.display_name = display_name
+            existing.access_token = access_token
+            existing.refresh_token = token.get("refresh_token", existing.refresh_token)
+            existing.scopes = "youtube.readonly"
+        else:
+            db.add(Account(
+                user_id=user.id,
+                platform="youtube",
+                external_page_id=ch["id"],
+                display_name=display_name,
+                scopes="youtube.readonly",
+                access_token=access_token,
+                refresh_token=token.get("refresh_token"),
+            ))
+    db.commit()
+
+    return RedirectResponse(url=f"{FRONTEND_URL}/accounts?connected=youtube")
+
+
+@router.get("/facebook/redirect")
+async def facebook_redirect(request: Request, ticket: str):
+    if not FACEBOOK_CONFIGURED:
+        raise HTTPException(status_code=501, detail="Facebook is not configured yet")
+    user_id = _consume_ticket(ticket)
+    request.session["linking_user_id"] = user_id
+    redirect_uri = f"{BACKEND_BASE_URL}/accounts/facebook/callback"
+    return await oauth.facebook.authorize_redirect(request, redirect_uri)
+
+
+@router.get("/facebook/callback")
+async def facebook_callback(request: Request, db: Session = Depends(get_db)):
+    if not FACEBOOK_CONFIGURED:
+        raise HTTPException(status_code=501, detail="Facebook is not configured yet")
+    user_id = request.session.pop("linking_user_id", None)
+    if not user_id:
+        raise HTTPException(status_code=400, detail="No pending Facebook connection for this session")
+    user = db.query(User).filter(User.id == user_id).first()
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    try:
+        token = await oauth.facebook.authorize_access_token(request)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Facebook OAuth failed: {str(e)}")
+
+    access_token = token["access_token"]
+    async with httpx.AsyncClient(timeout=15) as client:
+        resp = await client.get(
+            "https://graph.facebook.com/v18.0/me/accounts",
+            params={"access_token": access_token},
+        )
+    if resp.status_code != 200:
+        raise HTTPException(status_code=400, detail=f"Could not fetch Facebook pages: {resp.text}")
+
+    pages = resp.json().get("data", [])
+    if not pages:
+        raise HTTPException(status_code=400, detail="No Facebook Pages found for this account")
+
+    for page in pages:
+        existing = db.query(Account).filter(
+            Account.user_id == user.id,
+            Account.platform == "facebook",
+            Account.external_page_id == page["id"],
+        ).first()
+        if existing:
+            existing.display_name = page.get("name", existing.display_name)
+            existing.access_token = page.get("access_token", access_token)
+            existing.scopes = "pages_show_list"
+        else:
+            db.add(Account(
+                user_id=user.id,
+                platform="facebook",
+                external_page_id=page["id"],
+                display_name=page.get("name", "Facebook Page"),
+                scopes="pages_show_list",
+                access_token=page.get("access_token", access_token),
+            ))
+    db.commit()
+
+    return RedirectResponse(url=f"{FRONTEND_URL}/accounts?connected=facebook")

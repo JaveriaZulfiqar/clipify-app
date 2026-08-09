@@ -3,6 +3,8 @@ import { Mic, Zap, Download, User, Loader2, FileText, Sliders, Sparkles, CheckCi
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { saveVoiceToHistory } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
+import { apiFetchBlob } from "@/lib/apiClient";
+import { getCurrentProject, updateCurrentProject } from "@/lib/projectStore";
 
 const VOICE_NAMES: Record<string, Record<string, string>> = {
   formal:    { male: "Guy",    female: "Aria"     },
@@ -40,12 +42,13 @@ const Voice = () => {
   const [error,       setError]       = useState("");
 
   useEffect(() => {
-    const savedScript = localStorage.getItem("clipify_script");
-    const savedHook   = localStorage.getItem("clipify_selected_hook");
-    if (savedScript) {
-      setScript(savedHook ? savedHook + "\n\n" + savedScript : savedScript);
-      localStorage.removeItem("clipify_script");
-      localStorage.removeItem("clipify_selected_hook");
+    const project = getCurrentProject();
+    if (project?.script) {
+      setScript(project.selectedHook ? project.selectedHook + "\n\n" + project.script : project.script);
+      // Consumed by this stage — clear so a later "start new project" isn't
+      // polluted by a stale script/hook, while keeping topic/platform/tone
+      // around in case the user navigates back.
+      updateCurrentProject({ script: undefined, selectedHook: undefined });
     }
   }, []);
 
@@ -57,16 +60,15 @@ const Voice = () => {
     setError("");
     setLoading(true);
     try {
-      const res = await fetch("http://3.108.221.173.nip.io:8000/voice/generate", {
+      const projectId = getCurrentProject()?.projectId;
+      const blob = await apiFetchBlob("/voice/generate", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           script, tone, speed, gender, format, pitch,
           bg_music: bgMusic, music_style: musicStyle, music_volume: musicVolume,
+          ...(projectId ? { project_id: projectId } : {}),
         }),
       });
-      if (!res.ok) throw new Error();
-      const blob = await res.blob();
       setAudioUrl(URL.createObjectURL(blob));
       if (user) {
         saveVoiceToHistory(btoa(user.email), {

@@ -1,0 +1,108 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-clipify}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-clipify}
+      POSTGRES_DB: ${POSTGRES_DB:-clipify}
+    ports:
+      - "5432:5432"
+    volumes:
+      - clipify_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-clipify}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-clipify}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-clipify123}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - clipify_minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: ./backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-clipify}:${POSTGRES_PASSWORD:-clipify}@postgres:5432/${POSTGRES_DB:-clipify}
+      REDIS_URL: redis://redis:6379/0
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_PUBLIC_ENDPOINT_URL: http://localhost:9000
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-clipify}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-clipify123}
+      S3_BUCKET_NAME: ${S3_BUCKET_NAME:-clipify-artifacts}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    command: >
+      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    volumes:
+      - ./backend:/app
+      - clipify_hf_cache:/root/.cache/huggingface
+
+  worker:
+    build: ./backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-clipify}:${POSTGRES_PASSWORD:-clipify}@postgres:5432/${POSTGRES_DB:-clipify}
+      REDIS_URL: redis://redis:6379/0
+      S3_ENDPOINT_URL: http://minio:9000
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-clipify}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-clipify123}
+      S3_BUCKET_NAME: ${S3_BUCKET_NAME:-clipify-artifacts}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    # concurrency=1: the Phase 2 load test showed video assembly (Whisper +
+    # MoviePy + FFmpeg) is memory-hungry enough to cause severe slowdowns
+    # (swapping) under constrained RAM — running renders one at a time per
+    # worker avoids oversubscribing memory. Scale by adding worker replicas
+    # (each with its own memory budget) rather than raising this number.
+    command: celery -A app.celery_app worker --loglevel=info --concurrency=1
+    volumes:
+      - ./backend:/app
+      - clipify_hf_cache:/root/.cache/huggingface
+
+volumes:
+  clipify_postgres_data:
+  clipify_minio_data:
+  clipify_hf_cache:

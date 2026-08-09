@@ -4,6 +4,8 @@ import { Sparkles, Zap, FileText, Monitor, Loader2, Copy, Check, Wand2 } from "l
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { saveScriptToHistory } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
+import { apiFetch } from "@/lib/apiClient";
+import { getCurrentProject, updateCurrentProject } from "@/lib/projectStore";
 
 const labelClass  = "text-sm font-medium text-foreground mb-2 block";
 const cardClass   = "rounded-xl border border-border bg-card p-6";
@@ -17,14 +19,13 @@ const Script = () => {
   const [topic,        setTopic]        = useState("");
 
   useEffect(() => {
-    const savedTopic    = localStorage.getItem("clipify_topic");
-    const savedPlatform = localStorage.getItem("clipify_platform");
-    const savedTone     = localStorage.getItem("clipify_tone");
-    if (savedTopic)    setTopic(savedTopic);
-    if (savedPlatform) setPlatform(savedPlatform === "YouTube Shorts" ? "youtube" : "facebook");
-    if (savedTone) {
+    const project = getCurrentProject();
+    if (!project) return;
+    if (project.topic) setTopic(project.topic);
+    if (project.platform) setPlatform(project.platform === "YouTube Shorts" ? "youtube" : "facebook");
+    if (project.tone) {
       const toneMap: Record<string, string> = { "Formal": "formal", "Casual": "casual", "Energetic": "energetic" };
-      setTone(toneMap[savedTone] ?? savedTone);
+      setTone(toneMap[project.tone] ?? project.tone);
     }
   }, []);
   const [platform,     setPlatform]     = useState("youtube");
@@ -43,16 +44,14 @@ const Script = () => {
     setError("");
     setLoading(true);
     try {
-      const res = await fetch("http://3.108.221.173.nip.io:8000/script/generate", {
+      const projectId = getCurrentProject()?.projectId;
+      const scriptData = await apiFetch<Result>("/script/generate", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ topic, platform, style, tone, duration, user_prompt: userPrompt, current_script: result?.script ?? "" }),
+        body: JSON.stringify({
+          topic, platform, style, tone, duration, user_prompt: userPrompt, current_script: result?.script ?? "",
+          ...(projectId ? { project_id: projectId } : {}),
+        }),
       });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.detail || "Request failed");
-      }
-      const scriptData = await res.json();
       setResult(scriptData);
       setSelectedHook(0);
       if (user) {
@@ -294,8 +293,7 @@ const Script = () => {
           <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-4">
             <button
               onClick={() => {
-                localStorage.setItem("clipify_script", result.script);
-                localStorage.setItem("clipify_selected_hook", result.hooks[selectedHook]);
+                updateCurrentProject({ script: result.script, selectedHook: result.hooks[selectedHook] });
                 navigate("/voice");
               }}
               className="relative overflow-hidden flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-md shadow-primary/30 hover:brightness-110 active:scale-95 transition-all before:absolute before:inset-0 before:bg-gradient-to-b before:from-white/15 before:to-transparent before:pointer-events-none"

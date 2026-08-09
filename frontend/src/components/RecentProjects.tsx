@@ -1,40 +1,48 @@
 import { useState } from "react";
-import { Play, MoreHorizontal, Clock } from "lucide-react";
+import { Link } from "react-router-dom";
+import { History, ArrowRight, FolderOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type ProjectStatus = "Published" | "Drafts" | "Rendering";
-
-interface Project {
+export interface ProjectSummary {
   id: string;
   title: string;
-  status: ProjectStatus;
-  duration: string;
-  updated: string;
-  thumb: string; // gradient hue
+  platform: string;
+  updated_at: string;
+  job_id: string | null;
+  current_stage: string | null;
+  status: string | null;
 }
 
-const projects: Project[] = [
-  { id: "1", title: "Summer launch teaser", status: "Published", duration: "00:42", updated: "2h ago", thumb: "from-emerald-500/40 to-green-700/40" },
-  { id: "2", title: "Podcast highlight #12", status: "Drafts", duration: "01:15", updated: "5h ago", thumb: "from-teal-500/40 to-emerald-800/40" },
-  { id: "3", title: "Product walkthrough", status: "Rendering", duration: "02:08", updated: "Just now", thumb: "from-lime-500/30 to-green-700/40" },
-  { id: "4", title: "Customer testimonial", status: "Published", duration: "00:58", updated: "1d ago", thumb: "from-emerald-600/40 to-teal-800/40" },
-  { id: "5", title: "Behind the scenes", status: "Drafts", duration: "00:35", updated: "2d ago", thumb: "from-green-500/30 to-emerald-900/40" },
-  { id: "6", title: "Tutorial: AI clips", status: "Published", duration: "03:22", updated: "3d ago", thumb: "from-emerald-400/40 to-green-800/40" },
-];
-
-const tabs = ["All", "Published", "Drafts", "Rendering"] as const;
+const tabs = ["All", "In Progress", "Complete", "Failed"] as const;
 type Tab = typeof tabs[number];
 
-const statusBadge: Record<ProjectStatus, string> = {
-  Published: "bg-primary/15 text-primary",
-  Drafts: "bg-muted text-muted-foreground",
-  Rendering: "bg-status-warning/15 text-status-warning",
+function tabForStatus(status: string | null): Tab {
+  if (status === "complete") return "Complete";
+  if (status === "failed") return "Failed";
+  return "In Progress";
+}
+
+const statusBadge: Record<Tab, string> = {
+  All: "",
+  "In Progress": "bg-status-warning/15 text-status-warning",
+  Complete: "bg-primary/15 text-primary",
+  Failed: "bg-red-500/15 text-red-400",
 };
 
-export function RecentProjects() {
+const platformLabel: Record<string, string> = {
+  youtube: "YouTube Shorts",
+  facebook: "Facebook Reels",
+};
+
+interface RecentProjectsProps {
+  projects: ProjectSummary[];
+  loading?: boolean;
+}
+
+export function RecentProjects({ projects, loading }: RecentProjectsProps) {
   const [active, setActive] = useState<Tab>("All");
 
-  const filtered = projects.filter((p) => active === "All" || p.status === active);
+  const filtered = projects.filter((p) => active === "All" || tabForStatus(p.status) === active);
 
   return (
     <section>
@@ -59,49 +67,55 @@ export function RecentProjects() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-        {filtered.map((p) => (
-          <div
-            key={p.id}
-            className="group rounded-xl border border-border bg-card overflow-hidden hover:border-primary/40 transition-colors"
-          >
-            <div className={cn("relative aspect-video bg-gradient-to-br", p.thumb)}>
-              <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-background/40">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                  <Play className="h-5 w-5 ml-0.5" fill="currentColor" />
+      {loading ? (
+        <p className="text-sm text-muted-foreground text-center py-12">Loading projects…</p>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          {filtered.map((p) => {
+            const tab = tabForStatus(p.status);
+            return (
+              <div
+                key={p.id}
+                className="group rounded-xl border border-border bg-card overflow-hidden hover:border-primary/40 transition-colors p-4 flex flex-col gap-3"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-medium truncate">{p.title}</h3>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {platformLabel[p.platform] ?? p.platform} · {new Date(p.updated_at).toLocaleDateString()}
+                    </p>
+                  </div>
+                  <FolderOpen className="h-4 w-4 text-muted-foreground shrink-0" />
                 </div>
-              </div>
-              <div className="absolute bottom-2 right-2 flex items-center gap-1 rounded-md bg-background/70 backdrop-blur px-2 py-1 text-[10px] font-medium">
-                <Clock className="h-3 w-3" />
-                {p.duration}
-              </div>
-            </div>
 
-            <div className="p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <h3 className="text-sm font-medium truncate">{p.title}</h3>
-                  <p className="text-xs text-muted-foreground mt-1">{p.updated}</p>
+                <div className="flex items-center gap-2">
+                  <span className={cn("inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-medium", statusBadge[tab])}>
+                    {tab}
+                  </span>
+                  {p.current_stage && (
+                    <span className="inline-flex items-center rounded-md bg-secondary px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                      {p.current_stage}
+                    </span>
+                  )}
                 </div>
-                <button className="text-muted-foreground hover:text-foreground">
-                  <MoreHorizontal className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="mt-3">
-                <span className={cn("inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-medium", statusBadge[p.status])}>
-                  {p.status}
-                </span>
-              </div>
-            </div>
-          </div>
-        ))}
 
-        {filtered.length === 0 && (
-          <div className="col-span-full rounded-xl border border-dashed border-border p-12 text-center text-sm text-muted-foreground">
-            No projects in {active}.
-          </div>
-        )}
-      </div>
+                <Link
+                  to={`/projects/${p.id}/versions`}
+                  className="mt-1 flex items-center gap-1.5 text-xs font-medium text-primary group-hover:gap-2.5 transition-all"
+                >
+                  <History size={12} /> Version history <ArrowRight size={12} />
+                </Link>
+              </div>
+            );
+          })}
+
+          {filtered.length === 0 && (
+            <div className="col-span-full rounded-xl border border-dashed border-border p-12 text-center text-sm text-muted-foreground">
+              No projects in {active}.
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }

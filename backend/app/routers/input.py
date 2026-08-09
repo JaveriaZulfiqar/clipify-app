@@ -1,7 +1,10 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 import httpx
 from bs4 import BeautifulSoup
+
+from app.dependencies import get_current_user
+from app.models import User
 
 router = APIRouter()
 
@@ -31,7 +34,7 @@ def test_endpoint():
 
 
 @router.post("/submit-text")
-def submit_text(request: TextInputRequest):
+def submit_text(request: TextInputRequest, user: User = Depends(get_current_user)):
     if not request.topic.strip():
         raise HTTPException(status_code=400, detail="Topic cannot be empty")
     
@@ -46,7 +49,7 @@ def submit_text(request: TextInputRequest):
 
 
 @router.post("/submit-url")
-async def submit_url(request: URLInputRequest):
+async def submit_url(request: URLInputRequest, user: User = Depends(get_current_user)):
     if not request.url.strip():
         raise HTTPException(status_code=400, detail="URL cannot be empty")
     

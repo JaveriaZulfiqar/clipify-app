@@ -2,8 +2,9 @@ import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Link, FileText, Globe, Settings2, Monitor, Mic2, Gauge, ArrowRight, CheckCircle2, Sparkles, TrendingUp, Hash, Loader2 } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
+import { apiFetch } from "@/lib/apiClient";
+import { startNewProject } from "@/lib/projectStore";
 
-const API = "http://3.108.221.173.nip.io:8000/input";
 type TrendingTopic = { title: string; hashtags: string[] };
 
 const Input = () => {
@@ -26,12 +27,11 @@ const Input = () => {
       setTrendLoading(true);
       try {
         const platformVal = platform === "YouTube Shorts" ? "youtube" : "facebook";
-        const res = await fetch("http://3.108.221.173.nip.io:8000/script/trending", {
+        const topics = await apiFetch<TrendingTopic[]>("/script/trending", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ query: topic.trim(), platform: platformVal }),
         });
-        if (res.ok) setTrendingTopics(await res.json());
+        setTrendingTopics(topics);
       } catch { /* silent fail */ }
       finally { setTrendLoading(false); }
     }, 600);
@@ -42,18 +42,11 @@ const Input = () => {
   const labelClass = "text-sm font-medium text-foreground mb-2 block";
   const cardClass = "rounded-xl border border-border bg-card p-6";
 
-  const postJSON = async (endpoint: string, data: Record<string, string>) => {
-    const res = await fetch(`${API}/${endpoint}`, {
+  const postJSON = (endpoint: string, data: Record<string, string>) =>
+    apiFetch<Record<string, string>>(`/input/${endpoint}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
     });
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.detail || "Request failed");
-    }
-    return res.json();
-  };
 
   const handleGenerate = async () => {
     setError("");
@@ -104,7 +97,7 @@ const Input = () => {
           <p className="text-sm text-muted-foreground mt-1">Import your idea or extract content from any URL</p>
           {topic.trim() && (
             <button
-              onClick={() => { localStorage.setItem("clipify_topic", topic); navigate("/script"); }}
+              onClick={() => { startNewProject({ topic }); navigate("/script"); }}
               className="text-xs text-primary hover:underline flex items-center gap-1 mt-1"
             >
               <Sparkles size={12} /> Continue to Script Engine →
@@ -281,9 +274,12 @@ const Input = () => {
             </div>
             <button
               onClick={() => {
-                localStorage.setItem("clipify_topic", result.content);
-                localStorage.setItem("clipify_platform", result.platform);
-                localStorage.setItem("clipify_tone", result.tone);
+                startNewProject({
+                  topic: result.content,
+                  platform: result.platform,
+                  tone: result.tone,
+                  speed: result.speed,
+                });
                 navigate("/script");
               }}
               className="mt-4 w-full flex items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-primary to-emerald-400 px-4 py-3 text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity shadow-lg shadow-primary/25"

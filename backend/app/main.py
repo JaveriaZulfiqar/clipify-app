@@ -1,12 +1,18 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
-from app.routers import auth, input, script, voice
+from app.routers import auth, input, script, voice, projects, accounts, preferences, video
+from app.services import storage
 import os
 from dotenv import load_dotenv
 load_dotenv()
 
 app = FastAPI(title="Clipify API")
+
+
+@app.on_event("startup")
+def on_startup():
+    storage.ensure_bucket()
 
 app.add_middleware(
     SessionMiddleware,
@@ -31,6 +37,10 @@ app.include_router(auth.router, prefix="/auth", tags=["Auth"])
 app.include_router(input.router, prefix="/input", tags=["Input"])
 app.include_router(script.router, prefix="/script", tags=["Script"])
 app.include_router(voice.router, prefix="/voice", tags=["Voice"])
+app.include_router(projects.router, prefix="/projects", tags=["Projects"])
+app.include_router(accounts.router, prefix="/accounts", tags=["Accounts"])
+app.include_router(preferences.router, prefix="/preferences", tags=["Preferences"])
+app.include_router(video.router, prefix="/video", tags=["Video"])
 
 @app.get("/")
 def root():

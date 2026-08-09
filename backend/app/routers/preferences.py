@@ -1,0 +1,58 @@
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.dependencies import get_current_user
+from app.models import User, Preference
+
+router = APIRouter()
+
+
+class PreferenceResponse(BaseModel):
+    language: str | None
+    default_style: str | None
+    default_voice: str | None
+
+    class Config:
+        from_attributes = True
+
+
+class PreferenceUpdateRequest(BaseModel):
+    language: str | None = None
+    default_style: str | None = None
+    default_voice: str | None = None
+
+
+def _get_or_create(db: Session, user: User) -> Preference:
+    pref = db.query(Preference).filter(Preference.user_id == user.id).first()
+    if pref is None:
+        pref = Preference(user_id=user.id)
+        db.add(pref)
+        db.commit()
+        db.refresh(pref)
+    return pref
+
+
+@router.get("/health")
+def health_check():
+    return {"status": "ok", "module": "preferences"}
+
+
+@router.get("", response_model=PreferenceResponse)
+def get_preferences(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return _get_or_create(db, user)
+
+
+@router.put("", response_model=PreferenceResponse)
+def update_preferences(
+    data: PreferenceUpdateRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    pref = _get_or_create(db, user)
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(pref, field, value)
+    db.commit()
+    db.refresh(pref)
+    return pref

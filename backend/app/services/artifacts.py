@@ -1,0 +1,67 @@
+"""Shared helper for writing versioned Artifact rows from script/voice/video
+generation endpoints. One place that knows how a project's active PipelineJob
+is found and how version numbers increment, so script.py, voice.py, and the
+future video.py don't each reimplement it slightly differently.
+"""
+import uuid
+
+from sqlalchemy.orm import Session
+
+from app.models import Project, PipelineJob, Artifact, ArtifactType, PipelineStage, PipelineStatus, User
+
+
+def get_owned_project(db: Session, project_id: uuid.UUID, user: User) -> Project | None:
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if project is None or project.user_id != user.id:
+        return None
+    return project
+
+
+def get_or_create_job(db: Session, project: Project) -> PipelineJob:
+    job = (
+        db.query(PipelineJob)
+        .filter(PipelineJob.project_id == project.id)
+        .order_by(PipelineJob.created_at.desc())
+        .first()
+    )
+    if job is None:
+        job = PipelineJob(project_id=project.id, current_stage=PipelineStage.input, status=PipelineStatus.pending)
+        db.add(job)
+        db.flush()
+    return job
+
+
+def _next_version_number(db: Session, job_id: uuid.UUID, stage: str) -> int:
+    last = (
+        db.query(Artifact)
+        .filter(Artifact.job_id == job_id, Artifact.stage == stage)
+        .order_by(Artifact.version_number.desc())
+        .first()
+    )
+    return (last.version_number + 1) if last else 1
+
+
+def save_artifact(
+    db: Session,
+    job: PipelineJob,
+    stage: str,
+    artifact_type: ArtifactType,
+    storage_url: str,
+    metadata: dict | None = None,
+) -> Artifact:
+    version = _next_version_number(db, job.id, stage)
+    artifact = Artifact(
+        job_id=job.id,
+        stage=stage,
+        type=artifact_type,
+        version_number=version,
+        storage_url=storage_url,
+        metadata_json=metadata,
+    )
+    db.add(artifact)
+    if stage in PipelineStage.__members__:
+        job.current_stage = PipelineStage(stage)
+    job.status = PipelineStatus.running
+    db.commit()
+    db.refresh(artifact)
+    return artifact

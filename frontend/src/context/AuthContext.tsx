@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import { apiUrl } from "@/lib/apiClient";
 
 interface User {
   name: string;
@@ -12,6 +13,7 @@ interface AuthContextType {
   login: (token: string) => void;
   logout: () => void;
   isAuthenticated: boolean;
+  isLoading: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -19,18 +21,25 @@ const AuthContext = createContext<AuthContextType | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
+  // Starts true so ProtectedRoute can wait for the initial token check
+  // instead of redirecting to /login before localStorage has even been read
+  // (that redirect used to fire on every first render/page refresh,
+  // regardless of whether a valid token existed).
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     const savedToken = localStorage.getItem("clipify_token");
     if (savedToken) {
       setToken(savedToken);
       fetchUser(savedToken);
+    } else {
+      setIsLoading(false);
     }
   }, []);
 
   const fetchUser = async (t: string) => {
     try {
-      const res = await fetch("http://3.108.221.173.nip.io:8000/auth/me", {
+      const res = await fetch(apiUrl("/auth/me"), {
         headers: { Authorization: `Bearer ${t}` },
       });
       if (res.ok) {
@@ -41,6 +50,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     } catch {
       logout();
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -57,7 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, login, logout, isAuthenticated: !!token }}>
+    <AuthContext.Provider value={{ user, token, login, logout, isAuthenticated: !!token, isLoading }}>
       {children}
     </AuthContext.Provider>
   );

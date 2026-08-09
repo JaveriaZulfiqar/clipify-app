@@ -1,13 +1,22 @@
 import os
 import re
 import json
+import io
+import uuid
 import logging
 import asyncio
 import httpx
 from dotenv import load_dotenv
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from typing import List
+from sqlalchemy.orm import Session
+
+from app.dependencies import get_current_user
+from app.database import get_db
+from app.models import User, ArtifactType
+from app.services import storage
+from app.services.artifacts import get_owned_project, get_or_create_job, save_artifact
 
 logger = logging.getLogger(__name__)
 
@@ -221,6 +230,7 @@ class ScriptRequest(BaseModel):
     duration:    str = "60"
     user_prompt: str = ""
     current_script: str = ""
+    project_id:  str | None = None
 
 
 class ScriptResponse(BaseModel):
@@ -253,7 +263,7 @@ class TrendingTopic(BaseModel):
 
 
 @router.post("/trending", response_model=List[TrendingTopic])
-async def get_trending_topics(data: TrendingRequest):
+async def get_trending_topics(data: TrendingRequest, user: User = Depends(get_current_user)):
     if not data.query.strip():
         raise HTTPException(status_code=400, detail="Query cannot be empty")
     try:
@@ -299,7 +309,11 @@ HASHTAGS: #tag1 #tag2 #tag3 #tag4 #tag5
 
 
 @router.post("/generate", response_model=ScriptResponse)
-async def generate_script(data: ScriptRequest):
+async def generate_script(
+    data: ScriptRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
     if not data.topic.strip():
         raise HTTPException(status_code=400, detail="Topic cannot be empty")
 
@@ -381,6 +395,26 @@ HOOK_3:
         word_count = len(script.split())
         estimated_duration = f"{word_count * 3 // 60}m {word_count * 3 % 60}s"
 
+        if data.project_id:
+            try:
+                project_uuid = uuid.UUID(data.project_id)
+            except ValueError:
+                raise HTTPException(status_code=400, detail="Invalid project_id")
+            project = get_owned_project(db, project_uuid, user)
+            if project is None:
+                raise HTTPException(status_code=404, detail="Project not found")
+            job = get_or_create_job(db, project)
+            storage.ensure_bucket()
+            key = f"script/{user.id}/{job.id}/{uuid.uuid4()}.txt"
+            storage_url = storage.upload_fileobj(io.BytesIO(script.encode()), key, content_type="text/plain")
+            save_artifact(db, job, "script", ArtifactType.script, storage_url, metadata={
+                "topic": data.topic,
+                "style": data.style,
+                "platform": data.platform,
+                "word_count": word_count,
+                "hooks": hooks,
+            })
+
         return ScriptResponse(
             script=script,
             hooks=hooks,
@@ -390,5 +424,7 @@ HOOK_3:
             estimated_duration=estimated_duration,
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Script generation failed: {str(e)}")

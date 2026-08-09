@@ -1,7 +1,8 @@
 import { Sparkles, Mic, FileText, Play, ChevronDown, ArrowRight, Check } from "lucide-react";
+import { apiUrl } from "@/lib/apiClient";
 
 const handleGoogleSignIn = () => {
-  window.location.href = "http://3.108.221.173.nip.io:8000/auth/login";
+  window.location.href = apiUrl("/auth/login");
 };
 
 const Login = () => {

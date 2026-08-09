@@ -4,6 +4,17 @@ import { FileText, Mic, Sparkles, Plus, History, SlidersHorizontal, Globe, BarCh
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { useAuth } from "@/context/AuthContext";
 import { getScriptHistory, getVoiceHistory } from "@/lib/firebase";
+import { apiFetch } from "@/lib/apiClient";
+import { PreferencesDialog, type Preferences } from "@/components/PreferencesDialog";
+
+const VOICE_DISPLAY: Record<string, string> = {
+  "formal-male": "Guy (Formal Male)",
+  "formal-female": "Aria (Formal Female)",
+  "casual-male": "Andrew (Casual Male)",
+  "casual-female": "Jenny (Casual Female)",
+  "energetic-male": "Eric (Energetic Male)",
+  "energetic-female": "Michelle (Energetic Female)",
+};
 
 const STARS = Array.from({ length: 28 }, (_, i) => ({
   id: i,
@@ -19,6 +30,8 @@ const Index = () => {
   const [scriptHistory,  setScriptHistory]  = useState<any[]>([]);
   const [voiceHistory,   setVoiceHistory]   = useState<any[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
+  const [preferences, setPreferences] = useState<Preferences>({ language: "English", default_style: "storytelling", default_voice: "casual-female" });
+  const [prefsOpen, setPrefsOpen] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -31,6 +44,7 @@ const Index = () => {
         .catch(console.error)
         .finally(() => setHistoryLoading(false));
     }
+    apiFetch<Preferences>("/preferences").then(setPreferences).catch(console.error);
   }, [user]);
 
   const getTimeOfDay = () => {
@@ -215,9 +229,11 @@ const Index = () => {
               </div>
               <div className="space-y-0">
                 {[
-                  { icon: Globe,     label: "Language",     value: "English"              },
-                  { icon: FileText,  label: "Script Style", value: "Storytelling"         },
-                  { icon: Mic,       label: "Voice",        value: "Jenny (Casual Female)" },
+                  { icon: Globe,     label: "Language",     value: preferences.language ?? "English" },
+                  { icon: FileText,  label: "Script Style", value: preferences.default_style
+                      ? preferences.default_style.charAt(0).toUpperCase() + preferences.default_style.slice(1)
+                      : "Storytelling" },
+                  { icon: Mic,       label: "Voice",        value: VOICE_DISPLAY[preferences.default_voice ?? ""] ?? "Jenny (Casual Female)" },
                 ].map(({ icon: Icon, label, value }) => (
                   <div key={label} className="flex items-center justify-between py-3 border-b border-border last:border-0">
                     <div className="flex items-center gap-2">
@@ -226,7 +242,7 @@ const Index = () => {
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-medium text-primary">{value}</span>
-                      <button className="text-xs text-muted-foreground hover:text-primary transition-colors">Edit</button>
+                      <button onClick={() => setPrefsOpen(true)} className="text-xs text-muted-foreground hover:text-primary transition-colors">Edit</button>
                     </div>
                   </div>
                 ))}
@@ -237,6 +253,13 @@ const Index = () => {
         </div>
 
       </div>
+
+      <PreferencesDialog
+        open={prefsOpen}
+        onOpenChange={setPrefsOpen}
+        preferences={preferences}
+        onSaved={setPreferences}
+      />
     </DashboardLayout>
   );
 };

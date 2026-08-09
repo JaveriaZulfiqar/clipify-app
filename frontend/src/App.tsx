@@ -10,6 +10,10 @@ import NewProject from "./pages/NewProject.tsx";
 import InputPage from "./pages/Input.tsx";
 import Script from "./pages/Script.tsx";
 import Voice from "./pages/Voice.tsx";
+import Video from "./pages/Video.tsx";
+import Projects from "./pages/Projects.tsx";
+import ProjectVersions from "./pages/ProjectVersions.tsx";
+import Accounts from "./pages/Accounts.tsx";
 import Login from "./pages/Login.tsx";
 import AuthSuccess from "./pages/AuthSuccess.tsx";
 import NotFound from "./pages/NotFound.tsx";
@@ -31,6 +35,10 @@ const App = () => (
             <Route path="/input" element={<ProtectedRoute><InputPage /></ProtectedRoute>} />
             <Route path="/script" element={<ProtectedRoute><Script /></ProtectedRoute>} />
             <Route path="/voice" element={<ProtectedRoute><Voice /></ProtectedRoute>} />
+            <Route path="/video" element={<ProtectedRoute><Video /></ProtectedRoute>} />
+            <Route path="/projects" element={<ProtectedRoute><Projects /></ProtectedRoute>} />
+            <Route path="/projects/:projectId/versions" element={<ProtectedRoute><ProjectVersions /></ProtectedRoute>} />
+            <Route path="/accounts" element={<ProtectedRoute><Accounts /></ProtectedRoute>} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>

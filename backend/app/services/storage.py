@@ -21,10 +21,23 @@ S3_PUBLIC_ENDPOINT_URL = os.getenv("S3_PUBLIC_ENDPOINT_URL", S3_ENDPOINT_URL)
 AWS_REGION = os.getenv("AWS_REGION", "us-east-1")
 
 
-def _client(endpoint_url: str | None = S3_ENDPOINT_URL):
+def _resolve_endpoint(explicit: str | None) -> str:
+    if explicit:
+        return explicit
+    if S3_ENDPOINT_URL:
+        return S3_ENDPOINT_URL
+    # Real AWS S3 — an explicit regional endpoint, not boto3's ambient
+    # resolution. A real deploy hit SignatureDoesNotMatch on presigned URLs
+    # because boto3 resolved the legacy global s3.amazonaws.com endpoint
+    # while signing for this region's credential scope; forcing the
+    # regional host here keeps signing and the request URL consistent.
+    return f"https://s3.{AWS_REGION}.amazonaws.com"
+
+
+def _client(endpoint_url: str | None = None):
     return boto3.client(
         "s3",
-        endpoint_url=endpoint_url,
+        endpoint_url=_resolve_endpoint(endpoint_url),
         aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
         aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
         region_name=AWS_REGION,

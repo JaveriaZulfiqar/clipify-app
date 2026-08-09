@@ -27,6 +27,8 @@ app.add_middleware(
         "http://localhost:3000",
         "http://3.108.221.173.nip.io",
         "http://3.108.221.173.nip.io:8080",
+        "http://15.206.209.101",
+        "http://15.206.209.101:8080",
     ],
     allow_credentials=True,
     allow_methods=["*"],

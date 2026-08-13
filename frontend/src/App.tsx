@@ -7,6 +7,7 @@ import { AuthProvider } from "./context/AuthContext";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import Index from "./pages/Index.tsx";
 import NewProject from "./pages/NewProject.tsx";
+import Pipeline from "./pages/Pipeline.tsx";
 import InputPage from "./pages/Input.tsx";
 import Script from "./pages/Script.tsx";
 import Voice from "./pages/Voice.tsx";
@@ -32,6 +33,7 @@ const App = () => (
             <Route path="/auth/success" element={<AuthSuccess />} />
             <Route path="/" element={<ProtectedRoute><Index /></ProtectedRoute>} />
             <Route path="/new-project" element={<ProtectedRoute><NewProject /></ProtectedRoute>} />
+            <Route path="/pipeline/:projectId" element={<ProtectedRoute><Pipeline /></ProtectedRoute>} />
             <Route path="/input" element={<ProtectedRoute><InputPage /></ProtectedRoute>} />
             <Route path="/script" element={<ProtectedRoute><Script /></ProtectedRoute>} />
             <Route path="/voice" element={<ProtectedRoute><Voice /></ProtectedRoute>} />

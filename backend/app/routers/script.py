@@ -27,6 +27,22 @@ router = APIRouter()
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 
+# Conversational speech runs ~150 words/minute (~2.5 words/sec) — this is what
+# both the word-count target sent to the LLM and the estimated_duration shown
+# back to the user are anchored to. Previously this used a ~20 wpm assumption
+# (duration // 3), which under-sized scripts by roughly 7-8x: a "60 second"
+# request produced a script that actually read aloud in ~8 seconds.
+WORDS_PER_SECOND = 2.5
+
+
+def target_word_count(duration_seconds: str) -> int:
+    return max(1, round(int(duration_seconds) * WORDS_PER_SECOND))
+
+
+def estimate_duration_label(word_count: int) -> str:
+    total_seconds = round(word_count / WORDS_PER_SECOND)
+    return f"{total_seconds // 60}m {total_seconds % 60}s"
+
 
 MCP_SERVER_PATH = os.path.join(os.path.dirname(__file__), "..", "mcp_server.py")
 
@@ -331,7 +347,9 @@ async def generate_script(
                 f"{enhance_instructions}\n\n"
                 f"Requirements:\n"
                 f"1. Keep the same topic, style ({data.style}), tone ({data.tone}), and platform ({platform_label})\n"
-                f"2. Apply the user instructions while keeping it under {data.duration} seconds when read aloud\n"
+                f"2. CRITICAL LENGTH REQUIREMENT: the script MUST be at least {target_word_count(data.duration)} words "
+                f"long so it fills the full {data.duration} seconds at natural spoken pace (~2.5 words/second) — "
+                f"do not undershoot this, add supporting detail if needed\n"
                 f"3. Make it more engaging and shareable\n\n"
                 f"Also generate exactly 3 alternative opening hooks.\n\n"
                 f"Respond in this EXACT format and nothing else:\n"
@@ -352,7 +370,11 @@ Requirements:
 1. Write a complete, engaging script optimized for {data.platform}
 2. The script should be {data.tone} in tone
 3. Style: {data.style} format
-4. Keep it under {data.duration} seconds when read aloud (approximately {int(data.duration)//3} words)
+4. CRITICAL LENGTH REQUIREMENT: the script MUST be at least {target_word_count(data.duration)} words long
+   (natural spoken pace is ~2.5 words/second, so {target_word_count(data.duration)} words fills the full
+   {data.duration} seconds). Do NOT undershoot this — a short, punchy script that's too brief fails the
+   requirement even if it sounds good. Add supporting detail, examples, or elaboration on each point as
+   needed to reach the target length, while staying tight and free of filler words.
 5. Make it attention-grabbing and shareable
 {f"6. Additional instructions from user: {data.user_prompt}" if data.user_prompt.strip() else ""}
 
@@ -393,7 +415,7 @@ HOOK_3:
 
         hooks = [hook1, hook2, hook3]
         word_count = len(script.split())
-        estimated_duration = f"{word_count * 3 // 60}m {word_count * 3 % 60}s"
+        estimated_duration = estimate_duration_label(word_count)
 
         if data.project_id:
             try:
@@ -413,6 +435,8 @@ HOOK_3:
                 "platform": data.platform,
                 "word_count": word_count,
                 "hooks": hooks,
+                "feedback": data.user_prompt or None,
+                "is_enhance": is_enhance,
             })
 
         return ScriptResponse(

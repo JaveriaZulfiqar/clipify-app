@@ -5,6 +5,7 @@ future video.py don't each reimplement it slightly differently.
 """
 import uuid
 
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.models import Project, PipelineJob, Artifact, ArtifactType, PipelineStage, PipelineStatus, User
@@ -15,6 +16,16 @@ def get_owned_project(db: Session, project_id: uuid.UUID, user: User) -> Project
     if project is None or project.user_id != user.id:
         return None
     return project
+
+
+def get_owned_job(db: Session, job_id: uuid.UUID, user: User) -> PipelineJob:
+    job = db.query(PipelineJob).filter(PipelineJob.id == job_id).first()
+    if job is None:
+        raise HTTPException(status_code=404, detail="Pipeline job not found")
+    project = get_owned_project(db, job.project_id, user)
+    if project is None:
+        raise HTTPException(status_code=403, detail="Not your project")
+    return job
 
 
 def get_or_create_job(db: Session, project: Project) -> PipelineJob:

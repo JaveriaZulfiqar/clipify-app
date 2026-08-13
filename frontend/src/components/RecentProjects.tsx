@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { History, ArrowRight, FolderOpen } from "lucide-react";
+import { History, ArrowRight, FolderOpen, Workflow } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface ProjectSummary {
@@ -99,12 +99,20 @@ export function RecentProjects({ projects, loading }: RecentProjectsProps) {
                   )}
                 </div>
 
-                <Link
-                  to={`/projects/${p.id}/versions`}
-                  className="mt-1 flex items-center gap-1.5 text-xs font-medium text-primary group-hover:gap-2.5 transition-all"
-                >
-                  <History size={12} /> Version history <ArrowRight size={12} />
-                </Link>
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  <Link
+                    to={`/pipeline/${p.id}`}
+                    className="flex items-center gap-1.5 text-xs font-medium text-primary group-hover:gap-2.5 transition-all"
+                  >
+                    <Workflow size={12} /> Continue pipeline <ArrowRight size={12} />
+                  </Link>
+                  <Link
+                    to={`/projects/${p.id}/versions`}
+                    className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    <History size={12} /> Versions
+                  </Link>
+                </div>
               </div>
             );
           })}

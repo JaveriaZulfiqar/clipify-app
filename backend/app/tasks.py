@@ -88,6 +88,7 @@ def assemble_video(
 
         save_artifact(db, job, "assembly", ArtifactType.video, storage_url, metadata={
             "style": style, "platform": platform, "scene_count": len(scenes), "word_count": len(words),
+            "brightness": brightness, "contrast": contrast, "saturation": saturation, "zoom": zoom,
         })
         # save_artifact() defaults job.status to "running" (it's a generic
         # per-stage helper) — this task is the terminal step of the merged

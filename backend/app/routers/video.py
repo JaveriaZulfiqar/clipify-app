@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models import User, PipelineJob, Artifact, ArtifactType
-from app.services.artifacts import get_owned_project, get_or_create_job
+from app.models import User, Artifact, ArtifactType
+from app.services.artifacts import get_owned_project, get_or_create_job, get_owned_job
 from app.tasks import assemble_video
 
 router = APIRouter()
@@ -32,16 +32,6 @@ class VideoStatusResponse(BaseModel):
     job_id: str
     status: str
     current_stage: str
-
-
-def _get_owned_job(db: Session, job_id: uuid.UUID, user: User) -> PipelineJob:
-    job = db.query(PipelineJob).filter(PipelineJob.id == job_id).first()
-    if job is None:
-        raise HTTPException(status_code=404, detail="Video job not found")
-    project = get_owned_project(db, job.project_id, user)
-    if project is None:
-        raise HTTPException(status_code=403, detail="Not your project")
-    return job
 
 
 @router.get("/health")
@@ -103,5 +93,5 @@ def assemble(
 
 @router.get("/{job_id}/status", response_model=VideoStatusResponse)
 def get_status(job_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    job = _get_owned_job(db, job_id, user)
+    job = get_owned_job(db, job_id, user)
     return VideoStatusResponse(job_id=str(job.id), status=job.status.value, current_stage=job.current_stage.value)

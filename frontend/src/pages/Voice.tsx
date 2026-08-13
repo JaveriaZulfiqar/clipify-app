@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { Mic, Zap, Download, User, Loader2, FileText, Sliders, Sparkles, CheckCircle2, Music } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Mic, Zap, Download, User, Loader2, FileText, Sliders, Sparkles, CheckCircle2, Music, Film } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { saveVoiceToHistory } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
@@ -28,6 +29,7 @@ const selectClass =
 
 const Voice = () => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [script,      setScript]      = useState("");
   const [tone,        setTone]        = useState("casual");
   const [gender,      setGender]      = useState("female");
@@ -346,6 +348,18 @@ const Voice = () => {
                 <Download size={13} /> Download WAV
               </button>
             </div>
+
+            {getCurrentProject()?.projectId && (
+              <div className="mt-4 pt-4 border-t border-border flex items-center justify-between gap-4">
+                <span className="text-xs text-muted-foreground">Voiceover saved to this project</span>
+                <button
+                  onClick={() => navigate("/video")}
+                  className="relative overflow-hidden flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-md shadow-primary/30 hover:brightness-110 active:scale-95 transition-all before:absolute before:inset-0 before:bg-gradient-to-b before:from-white/15 before:to-transparent before:pointer-events-none"
+                >
+                  <Film size={13} /> Continue to Video Assembly →
+                </button>
+              </div>
+            )}
           </div>
         )}
 

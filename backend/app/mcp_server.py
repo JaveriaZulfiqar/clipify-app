@@ -25,11 +25,18 @@ mcp = MCPServer("clipify-mcp")
 
 # ── helpers ───────────────────────────────────────────────────────────────────
 
+# Google Trends country targeting — previously hardcoded to "united_states"
+# for the daily-trending list and unset (worldwide) for related-queries,
+# so results were never actually localized to Clipify's own market.
+TRENDS_GEO = os.getenv("TRENDS_GEO", "PK")               # pytrends `geo=` code (ISO 3166-1 alpha-2)
+TRENDS_PN = os.getenv("TRENDS_PN", "pakistan")            # pytrends `pn=` name for trending_searches
+
+
 def _fetch_trends(query: str) -> str:
     try:
         from pytrends.request import TrendReq
         pt = TrendReq(hl="en-US", tz=360, timeout=(10, 25))
-        pt.build_payload([query], timeframe="now 7-d", gprop="youtube")
+        pt.build_payload([query], timeframe="now 7-d", gprop="youtube", geo=TRENDS_GEO)
         related = pt.related_queries()
         terms = []
         if query in related:
@@ -40,7 +47,7 @@ def _fetch_trends(query: str) -> str:
             if rising is not None and not rising.empty:
                 terms += rising["query"].tolist()[:10]
         try:
-            trending = pt.trending_searches(pn="united_states")
+            trending = pt.trending_searches(pn=TRENDS_PN)
             terms += trending[0].tolist()[:10]
         except OSError:
             pass

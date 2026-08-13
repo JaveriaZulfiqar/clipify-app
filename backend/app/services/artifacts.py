@@ -70,9 +70,13 @@ def save_artifact(
         metadata_json=metadata,
     )
     db.add(artifact)
+    # Auxiliary artifacts (export variants, etc.) aren't a PipelineStage —
+    # they're produced after the pipeline is already "done" and shouldn't
+    # flip status back to "running", which is what unconditionally setting
+    # it here used to do for every artifact regardless of stage.
     if stage in PipelineStage.__members__:
         job.current_stage = PipelineStage(stage)
-    job.status = PipelineStatus.running
+        job.status = PipelineStatus.running
     db.commit()
     db.refresh(artifact)
     return artifact

@@ -19,4 +19,5 @@ class Account(Base):
     scopes = Column(String, nullable=True)
     access_token = Column(String, nullable=True)
     refresh_token = Column(String, nullable=True)
+    token_expires_at = Column(DateTime(timezone=True), nullable=True)
     connected_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))

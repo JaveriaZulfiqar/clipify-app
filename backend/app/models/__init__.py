@@ -5,6 +5,8 @@ from app.models.artifact import Artifact, ArtifactType
 from app.models.preference import Preference
 from app.models.account import Account
 from app.models.token_blocklist import TokenBlocklist
+from app.models.publish_job import PublishJob, PublishStatus  # noqa: F401 (also imported by tasks.py)
+from app.models.video_metrics import VideoMetrics
 
 __all__ = [
     "User",
@@ -17,4 +19,7 @@ __all__ = [
     "Preference",
     "Account",
     "TokenBlocklist",
+    "PublishJob",
+    "PublishStatus",
+    "VideoMetrics",
 ]

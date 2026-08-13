@@ -22,6 +22,7 @@ faked into working.
 """
 import os
 import uuid
+from datetime import datetime, timezone
 
 import httpx
 import redis as redis_lib
@@ -52,12 +53,23 @@ redis_client = redis_lib.from_url(REDIS_URL, decode_responses=True)
 LINK_TICKET_TTL = 300  # seconds
 
 oauth = OAuth()
+# Incremental scopes on the same Google Cloud client used for login — Phase 1
+# added youtube.readonly (list channels); Phase 4 adds youtube.upload
+# (publish) and yt-analytics.readonly (Phase 5's stats pull) at once, so a
+# user who connects now only has to go through Google's consent screen once
+# rather than a second re-consent flow later just for analytics.
+YOUTUBE_SCOPES = (
+    "openid email "
+    "https://www.googleapis.com/auth/youtube.readonly "
+    "https://www.googleapis.com/auth/youtube.upload "
+    "https://www.googleapis.com/auth/yt-analytics.readonly"
+)
 oauth.register(
     name="google_youtube",
     client_id=GOOGLE_CLIENT_ID,
     client_secret=GOOGLE_CLIENT_SECRET,
     server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
-    client_kwargs={"scope": "openid email https://www.googleapis.com/auth/youtube.readonly"},
+    client_kwargs={"scope": YOUTUBE_SCOPES, "access_type": "offline", "prompt": "consent"},
 )
 
 FACEBOOK_CONFIGURED = bool(FACEBOOK_APP_ID and FACEBOOK_APP_SECRET)
@@ -158,6 +170,7 @@ async def youtube_callback(request: Request, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail=f"YouTube OAuth failed: {str(e)}")
 
     access_token = token["access_token"]
+    expires_at = datetime.fromtimestamp(token["expires_at"], tz=timezone.utc) if token.get("expires_at") else None
     async with httpx.AsyncClient(timeout=15) as client:
         resp = await client.get(
             "https://www.googleapis.com/youtube/v3/channels",
@@ -181,17 +194,22 @@ async def youtube_callback(request: Request, db: Session = Depends(get_db)):
         if existing:
             existing.display_name = display_name
             existing.access_token = access_token
-            existing.refresh_token = token.get("refresh_token", existing.refresh_token)
-            existing.scopes = "youtube.readonly"
+            # Google only returns a refresh_token on first consent (or when
+            # forced via prompt=consent) — don't overwrite a previously
+            # stored one with a missing value on a routine re-auth.
+            existing.refresh_token = token.get("refresh_token") or existing.refresh_token
+            existing.token_expires_at = expires_at
+            existing.scopes = YOUTUBE_SCOPES
         else:
             db.add(Account(
                 user_id=user.id,
                 platform="youtube",
                 external_page_id=ch["id"],
                 display_name=display_name,
-                scopes="youtube.readonly",
+                scopes=YOUTUBE_SCOPES,
                 access_token=access_token,
                 refresh_token=token.get("refresh_token"),
+                token_expires_at=expires_at,
             ))
     db.commit()
 

@@ -30,6 +30,12 @@ export async function apiFetch<T = unknown>(path: string, options: RequestInit =
     ...options,
     headers: {
       "Content-Type": "application/json",
+      // Explicit (not just fetch's implicit default) because nginx routes on
+      // this — a real browser navigation sends "text/html,...", every call
+      // through this client sends "application/json", so the backend gets
+      // every API call regardless of path without a router-name whitelist
+      // that goes stale each time a new router is added (bit twice already).
+      "Accept": "application/json",
       ...authHeaders(),
       ...(options.headers || {}),
     },
@@ -47,6 +53,7 @@ export async function apiFetchBlob(path: string, options: RequestInit = {}): Pro
     ...options,
     headers: {
       "Content-Type": "application/json",
+      "Accept": "application/json",
       ...authHeaders(),
       ...(options.headers || {}),
     },

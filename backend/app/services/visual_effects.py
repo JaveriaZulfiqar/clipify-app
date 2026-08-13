@@ -14,6 +14,14 @@ ASPECT_RATIO_FILTERS = {
     "facebook": "crop=ih*9/16:ih,scale=1080:1920",
 }
 
+# Export variants (Module 9) — cross-posting formats beyond the default
+# vertical Shorts/Reels crop.
+EXPORT_ASPECT_FILTERS = {
+    "9:16": "crop=ih*9/16:ih,scale=1080:1920",
+    "1:1": "crop=ih:ih,scale=1080:1080",
+    "16:9": "crop=iw:iw*9/16,scale=1920:1080",
+}
+
 
 def build_visual_filter(
     platform: str,
@@ -36,6 +44,20 @@ def build_visual_filter(
         filters.append(f"zoompan=z='min(zoom+0.0006,1.08)':d=1:s=1080x1920:fps={fps}")
     filters += [eq, sharpen]
     return ",".join(filters)
+
+
+def build_watermark_filter(text: str = "Made with Clipify") -> str:
+    """Simple text-overlay watermark (Phase 4 publish toggle) — bottom-right,
+    semi-transparent. A text overlay rather than a logo image since there's
+    no brand asset shipped yet; swapping to an image overlay later is a
+    drop-in change at the call site (this returns a drawtext filter string
+    to append to the -vf chain, same shape as build_caption_filter's output).
+    """
+    escaped = text.replace(":", "\\:").replace("'", "\\'")
+    return (
+        f"drawtext=text='{escaped}':fontsize=18:fontcolor=white@0.65:"
+        "x=w-tw-24:y=h-th-24:box=1:boxcolor=black@0.35:boxborderw=6"
+    )
 
 
 def build_caption_filter(srt_path: str) -> str:

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Sparkles, Zap, FileText, Monitor, Loader2, Copy, Check, Wand2 } from "lucide-react";
+import { Sparkles, Zap, FileText, Monitor, Loader2, Copy, Check, Wand2, Gauge } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { saveScriptToHistory } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
@@ -38,6 +38,23 @@ const Script = () => {
   const [selectedHook,   setSelectedHook]   = useState(0);
   const [copied,         setCopied]         = useState(false);
   const [userPrompt,     setUserPrompt]     = useState("");
+  const [hookScores,     setHookScores]     = useState<Record<number, number>>({});
+  const [scoringHook,    setScoringHook]    = useState<number | null>(null);
+
+  const scoreHook = async (i: number, hook: string) => {
+    setScoringHook(i);
+    try {
+      const res = await apiFetch<{ score: number }>("/analytics/hook-score", {
+        method: "POST",
+        body: JSON.stringify({ topic, hook }),
+      });
+      setHookScores((prev) => ({ ...prev, [i]: res.score }));
+    } catch {
+      // Non-critical — leave unscored rather than surfacing an error banner
+    } finally {
+      setScoringHook(null);
+    }
+  };
 
   const generate = async () => {
     if (!topic.trim()) { setError("Please enter a topic first"); return; }
@@ -251,9 +268,24 @@ const Script = () => {
                   onClick={() => setSelectedHook(i)}
                   className={`rounded-xl border p-4 cursor-pointer transition-colors ${selectedHook === i ? "border-primary bg-primary/5" : "border-border bg-card hover:border-primary/50"}`}
                 >
-                  <span className="inline-block rounded-full bg-primary/10 border border-primary/20 px-2 py-0.5 text-xs text-primary mb-3">
-                    Hook {i + 1}
-                  </span>
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="inline-block rounded-full bg-primary/10 border border-primary/20 px-2 py-0.5 text-xs text-primary">
+                      Hook {i + 1}
+                    </span>
+                    {hookScores[i] !== undefined ? (
+                      <span className="flex items-center gap-1 text-xs font-semibold tabular-nums text-primary">
+                        <Gauge size={12} /> {Math.round(hookScores[i])}
+                      </span>
+                    ) : (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); scoreHook(i, hook); }}
+                        disabled={scoringHook === i}
+                        className="flex items-center gap-1 text-xs text-muted-foreground hover:text-primary transition-colors"
+                      >
+                        {scoringHook === i ? <Loader2 size={11} className="animate-spin" /> : <Gauge size={11} />} Score
+                      </button>
+                    )}
+                  </div>
                   <p className="text-sm leading-relaxed text-foreground">{hook}</p>
                 </div>
               ))}

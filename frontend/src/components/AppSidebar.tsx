@@ -1,4 +1,4 @@
-import { LayoutDashboard, Sparkles, LogOut, FileText, Mic, Film, FolderOpen, Link2 } from "lucide-react";
+import { LayoutDashboard, Sparkles, LogOut, FileText, Mic, Film, FolderOpen, Link2, Crop, Send, BarChart3 } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
@@ -9,6 +9,9 @@ const navItems = [
   { title: "Script Engine",  url: "/script",   icon: Sparkles },
   { title: "Voice Studio",   url: "/voice",    icon: Mic },
   { title: "Video Assembly", url: "/video",    icon: Film },
+  { title: "Export",         url: "/export",   icon: Crop },
+  { title: "Publish",        url: "/publish",  icon: Send },
+  { title: "Analytics",      url: "/analytics", icon: BarChart3 },
   { title: "Projects",       url: "/projects", icon: FolderOpen },
   { title: "Accounts",       url: "/accounts", icon: Link2 },
 ];

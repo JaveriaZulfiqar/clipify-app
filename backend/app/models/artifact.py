@@ -10,6 +10,7 @@ class ArtifactType(str, enum.Enum):
     script = "script"
     voice = "voice"
     video = "video"
+    thumbnail = "thumbnail"
 
 
 class Artifact(Base):

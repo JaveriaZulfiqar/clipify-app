@@ -15,6 +15,9 @@ import Video from "./pages/Video.tsx";
 import Projects from "./pages/Projects.tsx";
 import ProjectVersions from "./pages/ProjectVersions.tsx";
 import Accounts from "./pages/Accounts.tsx";
+import Export from "./pages/Export.tsx";
+import Publish from "./pages/Publish.tsx";
+import Analytics from "./pages/Analytics.tsx";
 import Login from "./pages/Login.tsx";
 import AuthSuccess from "./pages/AuthSuccess.tsx";
 import NotFound from "./pages/NotFound.tsx";
@@ -41,6 +44,9 @@ const App = () => (
             <Route path="/projects" element={<ProtectedRoute><Projects /></ProtectedRoute>} />
             <Route path="/projects/:projectId/versions" element={<ProtectedRoute><ProjectVersions /></ProtectedRoute>} />
             <Route path="/accounts" element={<ProtectedRoute><Accounts /></ProtectedRoute>} />
+            <Route path="/export" element={<ProtectedRoute><Export /></ProtectedRoute>} />
+            <Route path="/publish" element={<ProtectedRoute><Publish /></ProtectedRoute>} />
+            <Route path="/analytics" element={<ProtectedRoute><Analytics /></ProtectedRoute>} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>

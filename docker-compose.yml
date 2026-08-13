@@ -97,7 +97,10 @@ services:
     # (swapping) under constrained RAM — running renders one at a time per
     # worker avoids oversubscribing memory. Scale by adding worker replicas
     # (each with its own memory budget) rather than raising this number.
-    command: celery -A app.celery_app worker --loglevel=info --concurrency=1
+    # -B embeds the Beat scheduler (Phase 5's hourly stats poll) in this same
+    # process rather than a separate beat container — not worth the extra
+    # container at this scale for one lightweight recurring task.
+    command: celery -A app.celery_app worker -B --loglevel=info --concurrency=1
     volumes:
       - ./backend:/app
       - clipify_hf_cache:/root/.cache/huggingface

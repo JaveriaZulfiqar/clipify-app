@@ -72,7 +72,10 @@ def _stage_state(db: Session, job_id: uuid.UUID, stage: str) -> StageState:
     artifact_type = STAGE_ARTIFACT_TYPE[stage]
     artifacts = (
         db.query(Artifact)
-        .filter(Artifact.job_id == job_id, Artifact.type == artifact_type)
+        # Both filters matter: "assembly" and "export" artifacts share
+        # ArtifactType.video, so type alone would pull export variants into
+        # this stage's view too.
+        .filter(Artifact.job_id == job_id, Artifact.type == artifact_type, Artifact.stage == stage)
         .order_by(Artifact.version_number.desc())
         .all()
     )

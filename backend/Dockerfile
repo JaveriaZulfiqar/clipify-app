@@ -10,7 +10,10 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# --timeout/--retries: PyPI has been intermittently slow to serve large
+# wheels (google-api-python-client's dependency tree) from this network —
+# pip's 15s default timeout was killing the build mid-download.
+RUN pip install --no-cache-dir --timeout=120 --retries=8 -r requirements.txt
 
 COPY . .
 

@@ -220,12 +220,26 @@ const Video = () => {
         {videoUrl && (
           <div className={`${cardClass} mt-6 border-t-2 border-t-primary`}>
             <video controls className="w-full rounded-lg max-h-[70vh]" src={videoUrl} />
-            <button
-              onClick={handleDownload}
-              className="mt-4 flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:brightness-110 active:scale-95 transition-all"
-            >
-              <Download size={13} /> Download MP4
-            </button>
+            <div className="flex flex-wrap gap-3 mt-4">
+              <button
+                onClick={handleDownload}
+                className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:brightness-110 active:scale-95 transition-all"
+              >
+                <Download size={13} /> Download MP4
+              </button>
+              <Link
+                to="/export"
+                className="flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-xs text-foreground hover:bg-secondary active:scale-95 transition-all"
+              >
+                Export other formats →
+              </Link>
+              <Link
+                to="/publish"
+                className="flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-xs text-foreground hover:bg-secondary active:scale-95 transition-all"
+              >
+                Publish →
+              </Link>
+            </div>
           </div>
         )}
       </div>

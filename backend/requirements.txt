@@ -23,3 +23,7 @@ boto3==1.43.67
 # Phase 2 — video assembly pipeline
 faster-whisper
 moviepy
+
+# Phase 4 — publishing
+google-api-python-client==2.184.0
+google-auth==2.42.1

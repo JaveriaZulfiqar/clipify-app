@@ -16,7 +16,12 @@ def on_startup():
 
 app.add_middleware(
     SessionMiddleware,
-    secret_key=os.getenv("SECRET_KEY", "clipify_secret_key")
+    secret_key=os.getenv("SECRET_KEY", "clipify_secret_key"),
+    # The deployed app is HTTPS-only, so there's no reason for this cookie
+    # to ever go out over plain HTTP — forcing Secure removes any ambiguity
+    # in how browsers treat a SameSite=Lax cookie without it across the
+    # redirect round-trip through Google's OAuth consent screen.
+    https_only=os.getenv("AUTH_CALLBACK_URL", "").startswith("https://"),
 )
 
 app.add_middleware(

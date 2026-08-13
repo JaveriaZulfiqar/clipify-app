@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
-import { apiUrl } from "@/lib/apiClient";
+import { apiFetch } from "@/lib/apiClient";
 
 interface User {
   name: string;
@@ -31,23 +31,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const savedToken = localStorage.getItem("clipify_token");
     if (savedToken) {
       setToken(savedToken);
-      fetchUser(savedToken);
+      fetchUser();
     } else {
       setIsLoading(false);
     }
   }, []);
 
-  const fetchUser = async (t: string) => {
+  // apiFetch (not raw fetch) — it reads the token from localStorage itself
+  // and always sends Accept: application/json, which nginx's routing now
+  // depends on to tell an API call apart from a real page navigation. A raw
+  // fetch() here was the actual cause of the "reconnect logs me out" bug:
+  // it got the SPA's HTML back instead of JSON, which threw inside the
+  // try/catch below and triggered logout().
+  const fetchUser = async () => {
     try {
-      const res = await fetch(apiUrl("/auth/me"), {
-        headers: { Authorization: `Bearer ${t}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setUser(data);
-      } else {
-        logout();
-      }
+      const data = await apiFetch<User>("/auth/me");
+      setUser(data);
     } catch {
       logout();
     } finally {
@@ -58,7 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = (t: string) => {
     localStorage.setItem("clipify_token", t);
     setToken(t);
-    fetchUser(t);
+    fetchUser();
   };
 
   const logout = () => {

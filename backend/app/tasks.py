@@ -75,7 +75,7 @@ def assemble_video(
         scenes = plan_scenes(words, style)
 
         raw_path = str(work_dir / "raw.mp4")
-        assemble_scenes(scenes, voice_path, raw_path)
+        assemble_scenes(scenes, voice_path, raw_path, work_dir=str(work_dir))
 
         srt_path = str(work_dir / "captions.srt")
         Path(srt_path).write_text(words_to_srt(words))

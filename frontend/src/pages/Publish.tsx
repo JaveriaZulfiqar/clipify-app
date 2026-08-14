@@ -45,7 +45,26 @@ const Publish = () => {
         if (accs.length > 0) setAccountId(accs[0].id);
       })
       .catch(() => { /* silent — publish button below explains no accounts */ });
+
+    // Restore this project's most recent publish attempt on load — without
+    // this, navigating away (e.g. to Export) and back always showed a blank
+    // form with no sign a publish had even been tried, let alone that it
+    // failed and why. A still-in-progress attempt resumes polling too.
+    if (project?.projectId) {
+      apiFetch<PublishStatusResponse[]>(`/publish/project/${project.projectId}`)
+        .then((jobs) => {
+          const latest = jobs[0];
+          if (!latest) return;
+          setStatus(latest);
+          if (latest.status === "pending" || latest.status === "uploading") {
+            pollRef.current = setInterval(() => pollStatus(latest.publish_job_id), 4000);
+          }
+        })
+        .catch(() => { /* no prior publish history — fine, fresh form */ });
+    }
+
     return () => { if (pollRef.current) clearInterval(pollRef.current); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const pollStatus = async (jobId: string) => {

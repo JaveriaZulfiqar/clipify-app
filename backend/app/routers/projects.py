@@ -1,8 +1,9 @@
+import mimetypes
 import uuid
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import RedirectResponse
+from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -155,5 +156,11 @@ def download_artifact(
     if artifact is None:
         raise HTTPException(status_code=404, detail="Artifact not found")
     key = storage.key_from_storage_url(artifact.storage_url)
-    url = storage.presigned_url(key, expires_in=3600)
-    return RedirectResponse(url=url)
+    data = storage.download_bytes(key)
+    filename = key.rsplit("/", 1)[-1]
+    media_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+    return Response(
+        content=data,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

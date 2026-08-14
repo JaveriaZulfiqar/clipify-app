@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Link, FileText, Globe, Settings2, Monitor, Mic2, Gauge, ArrowRight, CheckCircle2, Sparkles, TrendingUp, Hash, Loader2 } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { apiFetch } from "@/lib/apiClient";
-import { updateCurrentProject } from "@/lib/projectStore";
+import { updateCurrentProject, ensureProjectId } from "@/lib/projectStore";
 
 type TrendingTopic = { title: string; hashtags: string[] };
 
@@ -97,7 +97,11 @@ const Input = () => {
           <p className="text-sm text-muted-foreground mt-1">Import your idea or extract content from any URL</p>
           {topic.trim() && (
             <button
-              onClick={() => { updateCurrentProject({ topic }); navigate("/script"); }}
+              onClick={async () => {
+                try { await ensureProjectId(topic, platform); } catch { /* proceed without a saved project */ }
+                updateCurrentProject({ topic });
+                navigate("/script");
+              }}
               className="text-xs text-primary hover:underline flex items-center gap-1 mt-1"
             >
               <Sparkles size={12} /> Continue to Script Engine →
@@ -273,7 +277,8 @@ const Input = () => {
               ))}
             </div>
             <button
-              onClick={() => {
+              onClick={async () => {
+                try { await ensureProjectId(result.content, result.platform); } catch { /* proceed without a saved project */ }
                 updateCurrentProject({
                   topic: result.content,
                   platform: result.platform,

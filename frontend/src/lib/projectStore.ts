@@ -12,6 +12,8 @@
 // history. It stays undefined for the standalone Input/Script/Voice flow
 // (no project created), which remains fully usable without one.
 
+import { apiFetch } from "./apiClient";
+
 export interface CurrentProject {
   localId: string;
   projectId?: string;
@@ -59,4 +61,26 @@ export function updateCurrentProject(patch: Partial<CurrentProject>): CurrentPro
 
 export function clearCurrentProject(): void {
   localStorage.removeItem(STORAGE_KEY);
+}
+
+/** Returns the current project's id, creating a real backend Project first if
+ * one doesn't exist yet. Every entry point into the pipeline (Content Studio,
+ * or Script/Voice Engine reached directly via the sidebar, skipping Content
+ * Studio) calls this before generating — so a project always exists by the
+ * time a later stage needs to gate a "Continue" button or attach an Artifact,
+ * regardless of which page the user started from. Previously only
+ * NewProject.tsx's explicit form created one, so the sidebar's direct links
+ * silently ran the whole pipeline with no project attached. */
+export async function ensureProjectId(defaultTitle: string, platformLabel?: string): Promise<string> {
+  const existing = load();
+  if (existing?.projectId) return existing.projectId;
+
+  const platform = platformLabel === "Facebook Reels" ? "facebook" : "youtube";
+  const title = defaultTitle.trim().slice(0, 120) || "Untitled Project";
+  const project = await apiFetch<{ id: string; title: string; platform: string }>("/projects", {
+    method: "POST",
+    body: JSON.stringify({ title, platform }),
+  });
+  updateCurrentProject({ projectId: project.id });
+  return project.id;
 }

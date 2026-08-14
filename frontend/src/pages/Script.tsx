@@ -5,7 +5,7 @@ import { DashboardLayout } from "@/components/DashboardLayout";
 import { saveScriptToHistory } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/apiClient";
-import { getCurrentProject, updateCurrentProject } from "@/lib/projectStore";
+import { getCurrentProject, updateCurrentProject, ensureProjectId } from "@/lib/projectStore";
 
 const labelClass  = "text-sm font-medium text-foreground mb-2 block";
 const cardClass   = "rounded-xl border border-border bg-card p-6";
@@ -61,6 +61,15 @@ const Script = () => {
     setError("");
     setLoading(true);
     try {
+      // Reaching Script Engine directly via the sidebar (skipping Content
+      // Studio) means no project has been created yet — create one now so
+      // this generation gets saved and Voice Studio's Continue button (gated
+      // on projectId) isn't silently broken downstream.
+      if (!getCurrentProject()?.projectId) {
+        try {
+          await ensureProjectId(topic, platform === "youtube" ? "YouTube Shorts" : "Facebook Reels");
+        } catch { /* non-critical — generation still works without a saved project */ }
+      }
       const projectId = getCurrentProject()?.projectId;
       const scriptData = await apiFetch<Result>("/script/generate", {
         method: "POST",

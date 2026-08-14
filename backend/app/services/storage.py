@@ -68,6 +68,18 @@ def upload_fileobj(fileobj: BinaryIO, key: str, content_type: str | None = None)
     return f"s3://{S3_BUCKET_NAME}/{key}"
 
 
+def download_bytes(key: str) -> bytes:
+    """Fetch an object's full contents through the backend rather than handing
+    the browser a presigned URL — the presigned host (S3_PUBLIC_ENDPOINT_URL)
+    is only guaranteed reachable from wherever it was configured for (e.g. the
+    server itself, over plain HTTP), not from an arbitrary client's browser
+    sitting behind the site's HTTPS origin. Same reasoning /voice/generate
+    already uses for streaming audio back in the response body."""
+    client = _client()
+    obj = client.get_object(Bucket=S3_BUCKET_NAME, Key=key)
+    return obj["Body"].read()
+
+
 def download_to_path(key: str, local_path: Union[str, Path]) -> str:
     client = _client()
     Path(local_path).parent.mkdir(parents=True, exist_ok=True)

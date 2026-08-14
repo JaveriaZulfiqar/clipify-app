@@ -4,7 +4,7 @@ import {
   FileText, Mic, Film, CheckCircle2, Circle, Loader2, ArrowRight, AlertTriangle,
 } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
-import { apiFetch } from "@/lib/apiClient";
+import { apiFetch, apiFetchBlob } from "@/lib/apiClient";
 import { updateCurrentProject } from "@/lib/projectStore";
 
 const cardClass = "rounded-xl border border-border bg-card p-6";
@@ -80,6 +80,20 @@ const Pipeline = () => {
         projectId: proj.id,
         platform: proj.platform === "youtube" ? "YouTube Shorts" : "Facebook Reels",
       });
+
+      // Restore the actual script text (not just the projectId) so opening
+      // Script/Voice Studio from here resumes with real content instead of
+      // blank fields — previously only the id was carried over, so "reopening"
+      // a project left mid-way looked like it had lost everything.
+      const scriptArtifact = pipe.stages.script?.latest;
+      if (scriptArtifact) {
+        try {
+          const meta = scriptArtifact.artifact_metadata as { topic?: string } | null;
+          const blob = await apiFetchBlob(`/projects/${proj.id}/versions/${scriptArtifact.id}/download`);
+          const text = await blob.text();
+          updateCurrentProject({ topic: meta?.topic, script: text });
+        } catch { /* non-critical — versions page still has the raw download */ }
+      }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Could not load pipeline");
     } finally {

@@ -5,7 +5,7 @@ import { DashboardLayout } from "@/components/DashboardLayout";
 import { saveVoiceToHistory } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { apiFetchBlob } from "@/lib/apiClient";
-import { getCurrentProject, updateCurrentProject } from "@/lib/projectStore";
+import { getCurrentProject, updateCurrentProject, ensureProjectId } from "@/lib/projectStore";
 
 const VOICE_NAMES: Record<string, Record<string, string>> = {
   formal:    { male: "Guy",    female: "Aria"     },
@@ -62,6 +62,13 @@ const Voice = () => {
     setError("");
     setLoading(true);
     try {
+      // Same reasoning as Script.tsx — reaching Voice Studio directly via the
+      // sidebar (pasting a script rather than flowing in from Script Engine)
+      // shouldn't leave the project unset either, or the Continue button below
+      // never appears.
+      if (!getCurrentProject()?.projectId) {
+        try { await ensureProjectId(script.slice(0, 80)); } catch { /* non-critical */ }
+      }
       const projectId = getCurrentProject()?.projectId;
       const blob = await apiFetchBlob("/voice/generate", {
         method: "POST",

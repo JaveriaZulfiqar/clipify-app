@@ -35,7 +35,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models import User, Account
+from app.models import User, Account, PublishJob
 
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".env"))
 
@@ -117,6 +117,12 @@ def delete_account(account_id: uuid.UUID, db: Session = Depends(get_db), user: U
         raise HTTPException(status_code=404, detail="Account not found")
     if account.user_id != user.id:
         raise HTTPException(status_code=403, detail="Not your account")
+    # PublishJob.account_id is a NOT NULL FK with no cascade — any publish
+    # attempt (including a failed one, which is exactly what prompts a
+    # disconnect-and-reconnect for a widened OAuth scope) blocks the delete
+    # with an IntegrityError otherwise. The job's own history isn't useful
+    # once its account is gone, so it goes with it.
+    db.query(PublishJob).filter(PublishJob.account_id == account_id).delete()
     db.delete(account)
     db.commit()
     return {"status": "disconnected"}

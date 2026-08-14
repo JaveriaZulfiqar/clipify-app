@@ -1,11 +1,12 @@
 import { useEffect, useState, useRef } from "react";
 import { Link } from "react-router-dom";
-import { FileText, Mic, Sparkles, Plus, History, SlidersHorizontal, Globe, BarChart3, ArrowRight } from "lucide-react";
+import { FileText, Mic, Sparkles, Plus, History, SlidersHorizontal, Globe, BarChart3, ArrowRight, Workflow } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { useAuth } from "@/context/AuthContext";
 import { getScriptHistory, getVoiceHistory } from "@/lib/firebase";
 import { apiFetch } from "@/lib/apiClient";
 import { PreferencesDialog, type Preferences } from "@/components/PreferencesDialog";
+import type { ProjectSummary } from "@/components/RecentProjects";
 
 const VOICE_DISPLAY: Record<string, string> = {
   "formal-male": "Guy (Formal Male)",
@@ -30,6 +31,8 @@ const Index = () => {
   const [scriptHistory,  setScriptHistory]  = useState<any[]>([]);
   const [voiceHistory,   setVoiceHistory]   = useState<any[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
+  const [projects,       setProjects]       = useState<ProjectSummary[]>([]);
+  const [projectsLoading, setProjectsLoading] = useState(true);
   const [preferences, setPreferences] = useState<Preferences>({ language: "English", default_style: "storytelling", default_voice: "casual-female" });
   const [prefsOpen, setPrefsOpen] = useState(false);
 
@@ -45,6 +48,10 @@ const Index = () => {
         .finally(() => setHistoryLoading(false));
     }
     apiFetch<Preferences>("/preferences").then(setPreferences).catch(console.error);
+    apiFetch<ProjectSummary[]>("/projects")
+      .then(setProjects)
+      .catch(console.error)
+      .finally(() => setProjectsLoading(false));
   }, [user]);
 
   const getTimeOfDay = () => {
@@ -144,53 +151,50 @@ const Index = () => {
         {/* TWO-COLUMN LAYOUT */}
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
 
-          {/* LEFT — Recent Activity */}
+          {/* LEFT — Recent Projects */}
           <div className="lg:col-span-3 rounded-2xl border border-border bg-card overflow-hidden">
             <div className="flex items-center justify-between p-6 border-b border-border">
               <div className="flex items-center gap-3">
                 <div className="rounded-lg bg-primary/10 p-1.5 text-primary"><History size={16} /></div>
-                <h2 className="text-base font-semibold">Recent Activity</h2>
+                <h2 className="text-base font-semibold">Recent Projects</h2>
               </div>
-              <span className="text-xs text-muted-foreground">{scriptHistory.length + voiceHistory.length} total</span>
+              <div className="flex items-center gap-3">
+                <span className="text-xs text-muted-foreground">{projects.length} total</span>
+                {projects.length > 0 && (
+                  <Link to="/projects" className="text-xs text-primary hover:underline">View all</Link>
+                )}
+              </div>
             </div>
             <div className="p-6">
-              {historyLoading ? (
-                <p className="text-sm text-muted-foreground text-center py-8">Loading history...</p>
-              ) : scriptHistory.length === 0 && voiceHistory.length === 0 ? (
+              {projectsLoading ? (
+                <p className="text-sm text-muted-foreground text-center py-8">Loading projects...</p>
+              ) : projects.length === 0 ? (
                 <div className="text-center py-12">
                   <History size={32} className="text-muted-foreground/30 mx-auto mb-3" />
-                  <p className="text-sm font-medium">No history yet</p>
-                  <p className="text-xs text-muted-foreground mt-1">Your generated scripts and voiceovers will appear here</p>
+                  <p className="text-sm font-medium">No projects yet</p>
+                  <p className="text-xs text-muted-foreground mt-1">Start one from Content Studio and it'll show up here — click back in any time to pick up where you left off</p>
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {scriptHistory.slice(0, 3).map((item: any) => (
-                    <div key={item.id} className="group flex items-center gap-4 rounded-xl border border-border hover:border-l-primary border-l-2 border-l-transparent bg-card p-4 hover:border-primary/20 transition-colors">
-                      <div className="rounded-lg bg-primary/10 p-2 text-primary shrink-0"><Sparkles size={14} /></div>
+                  {projects.slice(0, 5).map((p) => (
+                    <Link
+                      key={p.id}
+                      to={`/pipeline/${p.id}`}
+                      className="group flex items-center gap-4 rounded-xl border border-border hover:border-l-primary border-l-2 border-l-transparent bg-card p-4 hover:border-primary/20 transition-colors"
+                    >
+                      <div className="rounded-lg bg-primary/10 p-2 text-primary shrink-0"><Workflow size={14} /></div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-0.5">
-                          <span className="rounded-full bg-primary/10 text-primary text-xs px-2 py-0.5">Script</span>
-                          <span className="text-xs text-muted-foreground">{new Date(item.createdAt).toLocaleDateString()}</span>
+                          <span className="rounded-full bg-primary/10 text-primary text-xs px-2 py-0.5">
+                            {p.current_stage ?? "input"}
+                          </span>
+                          <span className="text-xs text-muted-foreground">{new Date(p.updated_at).toLocaleDateString()}</span>
                         </div>
-                        <p className="text-sm font-medium truncate">{item.topic}</p>
-                        <p className="text-xs text-muted-foreground">{item.word_count} words · {item.style} · {item.platform}</p>
+                        <p className="text-sm font-medium truncate">{p.title}</p>
+                        <p className="text-xs text-muted-foreground">{p.platform === "youtube" ? "YouTube Shorts" : "Facebook Reels"} · {p.status ?? "pending"}</p>
                       </div>
                       <ArrowRight size={14} className="text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
-                    </div>
-                  ))}
-                  {voiceHistory.slice(0, 3).map((item: any) => (
-                    <div key={item.id} className="group flex items-center gap-4 rounded-xl border border-border hover:border-l-primary border-l-2 border-l-transparent bg-card p-4 hover:border-primary/20 transition-colors">
-                      <div className="rounded-lg bg-primary/10 p-2 text-primary shrink-0"><Mic size={14} /></div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-0.5">
-                          <span className="rounded-full bg-primary/10 text-primary text-xs px-2 py-0.5">Voiceover</span>
-                          <span className="text-xs text-muted-foreground">{new Date(item.createdAt).toLocaleDateString()}</span>
-                        </div>
-                        <p className="text-sm font-medium truncate">{item.script.slice(0, 60)}...</p>
-                        <p className="text-xs text-muted-foreground">{item.tone} · {item.gender} · {item.format.toUpperCase()}</p>
-                      </div>
-                      <ArrowRight size={14} className="text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
-                    </div>
+                    </Link>
                   ))}
                 </div>
               )}

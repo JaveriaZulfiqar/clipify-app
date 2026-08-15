@@ -28,6 +28,14 @@ server {
     }
 
     location / {
+        # Without this, a route name that's both a page and an API prefix
+        # (e.g. /templates) can serve the wrong variant from cache: the
+        # browser (or any intermediate cache) is otherwise free to reuse a
+        # cached HTML response for the same URL's later JSON fetch(), since
+        # nothing tells it the response varies by Accept. Bit once already —
+        # a direct navigation to /templates followed by the page's own
+        # apiFetch("/templates") got back its own cached index.html.
+        add_header Vary "Accept" always;
         if ($http_accept ~* "application/json") {
             proxy_pass http://127.0.0.1:8000;
             break;

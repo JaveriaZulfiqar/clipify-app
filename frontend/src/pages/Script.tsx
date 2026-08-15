@@ -27,6 +27,16 @@ const Script = () => {
       const toneMap: Record<string, string> = { "Formal": "formal", "Casual": "casual", "Energetic": "energetic" };
       setTone(toneMap[project.tone] ?? project.tone);
     }
+    // Set by Templates.tsx — already lowercase/matching this page's own
+    // state values, unlike the tone/platform mapping above which normalizes
+    // Input.tsx's capitalized display labels. Consumed once and cleared so a
+    // later, unrelated visit to this page doesn't silently reapply a stale
+    // template's style/duration.
+    if (project.style || project.duration) {
+      if (project.style) setStyle(project.style);
+      if (project.duration) setDuration(project.duration);
+      updateCurrentProject({ style: undefined, duration: undefined });
+    }
   }, []);
   const [platform,     setPlatform]     = useState("youtube");
   const [style,        setStyle]        = useState("storytelling");

@@ -52,6 +52,21 @@ const Voice = () => {
       // around in case the user navigates back.
       updateCurrentProject({ script: undefined, selectedHook: undefined });
     }
+    // Set by Templates.tsx — consumed once and cleared the same way, so a
+    // later unrelated visit doesn't silently reapply a stale template's
+    // voice settings.
+    if (project?.voiceGender || project?.voicePitch || project?.voiceSpeed || project?.bgMusic !== undefined || project?.musicStyle) {
+      if (project.tone) setTone(project.tone);
+      if (project.voiceGender) setGender(project.voiceGender);
+      if (project.voicePitch) setPitch(project.voicePitch);
+      if (project.voiceSpeed) setSpeed(project.voiceSpeed);
+      if (project.bgMusic !== undefined) setBgMusic(project.bgMusic);
+      if (project.musicStyle) setMusicStyle(project.musicStyle);
+      updateCurrentProject({
+        voiceGender: undefined, voicePitch: undefined, voiceSpeed: undefined,
+        bgMusic: undefined, musicStyle: undefined,
+      });
+    }
   }, []);
 
   const voiceName = VOICE_NAMES[tone]?.[gender] ?? "Jenny";

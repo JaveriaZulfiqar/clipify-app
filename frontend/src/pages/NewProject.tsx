@@ -2,8 +2,8 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useNavigate } from "react-router-dom";
-import { FolderPlus, Monitor, ArrowRight, Loader2 } from "lucide-react";
+import { useNavigate, Link } from "react-router-dom";
+import { FolderPlus, Monitor, ArrowRight, Loader2, LayoutTemplate } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { apiFetch } from "@/lib/apiClient";
 import { startNewProject } from "@/lib/projectStore";
@@ -70,6 +70,9 @@ const NewProject = () => {
             New Project
           </h1>
           <p className="text-sm text-muted-foreground mt-1">Name your project and pick a target platform to get started.</p>
+          <Link to="/templates" className="relative text-xs text-primary hover:underline flex items-center gap-1 mt-2">
+            <LayoutTemplate size={12} /> Or start from a template →
+          </Link>
         </div>
 
         <form onSubmit={handleSubmit(onSubmit)} className={`${cardClass} border-t-2 border-t-primary/50`}>

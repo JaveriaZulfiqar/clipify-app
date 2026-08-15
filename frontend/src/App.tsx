@@ -18,6 +18,7 @@ import Accounts from "./pages/Accounts.tsx";
 import Export from "./pages/Export.tsx";
 import Publish from "./pages/Publish.tsx";
 import Analytics from "./pages/Analytics.tsx";
+import Templates from "./pages/Templates.tsx";
 import Login from "./pages/Login.tsx";
 import AuthSuccess from "./pages/AuthSuccess.tsx";
 import NotFound from "./pages/NotFound.tsx";
@@ -47,6 +48,7 @@ const App = () => (
             <Route path="/export" element={<ProtectedRoute><Export /></ProtectedRoute>} />
             <Route path="/publish" element={<ProtectedRoute><Publish /></ProtectedRoute>} />
             <Route path="/analytics" element={<ProtectedRoute><Analytics /></ProtectedRoute>} />
+            <Route path="/templates" element={<ProtectedRoute><Templates /></ProtectedRoute>} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>

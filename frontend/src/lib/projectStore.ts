@@ -23,6 +23,21 @@ export interface CurrentProject {
   speed?: string;
   script?: string;
   selectedHook?: string;
+  // Set by Templates.tsx when starting a project from a template — consumed
+  // once by Script/Voice/Video's mount effects the same way `script` is
+  // consumed by Voice, so a template's presets flow through the pipeline
+  // without the user re-entering them at every stage.
+  style?: string;
+  duration?: string;
+  voiceGender?: string;
+  voicePitch?: string;
+  voiceSpeed?: string;
+  bgMusic?: boolean;
+  musicStyle?: string;
+  brightness?: number;
+  contrast?: number;
+  saturation?: number;
+  zoom?: boolean;
 }
 
 const STORAGE_KEY = "clipify_current_project";

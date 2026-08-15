@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Film, Sliders, Loader2, CheckCircle2, Download, Sparkles, AlertTriangle, FolderOpen } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { apiFetch, apiFetchBlob } from "@/lib/apiClient";
-import { getCurrentProject } from "@/lib/projectStore";
+import { getCurrentProject, updateCurrentProject } from "@/lib/projectStore";
 
 const cardClass = "rounded-xl border border-border bg-card p-6";
 const labelClass = "text-sm font-medium text-foreground mb-2 block";
@@ -36,10 +36,13 @@ const STAGE_LABEL: Record<string, string> = {
 
 const Video = () => {
   const project = getCurrentProject();
-  const [brightness, setBrightness] = useState(0);
-  const [contrast, setContrast] = useState(1);
-  const [saturation, setSaturation] = useState(1);
-  const [zoom, setZoom] = useState(true);
+  // Set by Templates.tsx — read once as the initial value (useState
+  // initializers only run on first render) rather than defaulting to the
+  // same flat 0/1/1/true every time.
+  const [brightness, setBrightness] = useState(() => project?.brightness ?? 0);
+  const [contrast, setContrast] = useState(() => project?.contrast ?? 1);
+  const [saturation, setSaturation] = useState(() => project?.saturation ?? 1);
+  const [zoom, setZoom] = useState(() => project?.zoom ?? true);
   const [jobId, setJobId] = useState<string | null>(null);
   const [status, setStatus] = useState<StatusResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -48,6 +51,15 @@ const Video = () => {
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
+
+  useEffect(() => {
+    // Consumed once above — clear so a later unrelated visit doesn't
+    // silently reapply a stale template's visual settings.
+    if (project?.brightness !== undefined || project?.contrast !== undefined || project?.saturation !== undefined || project?.zoom !== undefined) {
+      updateCurrentProject({ brightness: undefined, contrast: undefined, saturation: undefined, zoom: undefined });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const startAssembly = async () => {
     if (!project?.projectId) { setError("Start or open a project first — video assembly needs one to attach to."); return; }

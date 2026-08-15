@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
-from app.routers import auth, input, script, voice, projects, accounts, preferences, video, pipeline, export, publish, analytics
+from app.routers import auth, input, script, voice, projects, accounts, preferences, video, pipeline, export, publish, analytics, templates
 from app.services import storage
 import os
 from dotenv import load_dotenv
@@ -54,6 +54,7 @@ app.include_router(pipeline.router, prefix="/pipeline", tags=["Pipeline"])
 app.include_router(export.router, prefix="/export", tags=["Export"])
 app.include_router(publish.router, prefix="/publish", tags=["Publish"])
 app.include_router(analytics.router, prefix="/analytics", tags=["Analytics"])
+app.include_router(templates.router, prefix="/templates", tags=["Templates"])
 
 @app.get("/")
 def root():

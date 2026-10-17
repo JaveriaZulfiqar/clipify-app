@@ -28,6 +28,8 @@ import Login from "./pages/Login.tsx";
 import AuthSuccess from "./pages/AuthSuccess.tsx";
 import VerifyTwoFactor from "./pages/VerifyTwoFactor.tsx";
 import NotFound from "./pages/NotFound.tsx";
+import Share from "./pages/Share.tsx";
+import GuidedPipeline from "./pages/GuidedPipeline.tsx";
 
 const queryClient = new QueryClient();
 
@@ -41,6 +43,7 @@ const App = () => (
           <BrowserRouter>
             <Routes>
               <Route path="/login" element={<Login />} />
+              <Route path="/share/:token" element={<Share />} />
               <Route path="/auth/success" element={<AuthSuccess />} />
               <Route path="/auth/verify-2fa" element={<VerifyTwoFactor />} />
               <Route path="/" element={<ProtectedRoute><Index /></ProtectedRoute>} />
@@ -50,6 +53,7 @@ const App = () => (
               <Route path="/script" element={<ProtectedRoute><Script /></ProtectedRoute>} />
               <Route path="/voice" element={<ProtectedRoute><Voice /></ProtectedRoute>} />
               <Route path="/video" element={<ProtectedRoute><Video /></ProtectedRoute>} />
+              <Route path="/guided" element={<ProtectedRoute><GuidedPipeline /></ProtectedRoute>} />
               <Route path="/projects" element={<ProtectedRoute><Projects /></ProtectedRoute>} />
               <Route path="/projects/:projectId/versions" element={<ProtectedRoute><ProjectVersions /></ProtectedRoute>} />
               <Route path="/accounts" element={<ProtectedRoute><Accounts /></ProtectedRoute>} />

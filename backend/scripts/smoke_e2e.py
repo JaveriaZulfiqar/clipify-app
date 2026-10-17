@@ -19,10 +19,11 @@ import httpx
 
 from app.auth_utils import create_access_token
 from app.database import SessionLocal
-from app.models import (Account, Artifact, ArtifactType, PipelineJob, Project, PublishJob, PublishStatus, User)
+from app.models import (Account, Artifact, ArtifactType, PipelineJob, Project, ProjectShare, PublishJob, PublishStatus, User)
 from app.services.artifacts import save_artifact
 
 RENDER = "--no-render" not in sys.argv
+GRAPH_FULL = "--graph-full" in sys.argv   # also drive the graph through a second, real render
 results: list[bool] = []
 
 
@@ -131,6 +132,21 @@ try:
         ok(f"{status.value} job is claimed and processed (fails at the missing file, as intended)",
            row.status == PublishStatus.failed and "skipped" not in str(er.result), f"status={row.status.value} error={str(row.error_message)[:80]}")
 
+    # ---------------------------------------------------------------- 2b. encryption at rest + rate limit
+    print("\n-- 2b. tokens encrypted in the database; rate limit", flush=True)
+    from sqlalchemy import text as _sql
+    acct.refresh_token = "smoke-refresh-token-123"
+    acct.access_token = "smoke-access-token-456"
+    db.commit()
+    raw = db.execute(_sql("SELECT refresh_token, access_token FROM accounts WHERE id = :i"), {"i": acct.id}).fetchone()
+    ok("stored tokens are encrypted in the database", all(v and v.startswith("enc:v1:") and "smoke-" not in v for v in raw), f"{[v[:14] for v in raw]}")
+    db.expire_all()
+    back = db.query(Account).filter(Account.id == acct.id).first()
+    ok("the app still reads them as plain text", back.refresh_token == "smoke-refresh-token-123" and back.access_token == "smoke-access-token-456")
+    codes = [client.post("/input/submit-url", json={**body, "url": "http://127.0.0.1/"}).status_code for _ in range(34)]
+    ok("rate limit answers 429 with Retry-After after the limit", 429 in codes and codes.index(429) >= 20, f"first 429 at call {codes.index(429) + 1 if 429 in codes else None}, {codes.count(429)} limited")
+    time.sleep(1)
+
     # ---------------------------------------------------------------- 3. render
     if RENDER:
         print("\n-- 3. full render", flush=True)
@@ -162,6 +178,63 @@ try:
         ok("no plain-colour fallback scenes", q.get("fallback_scenes") == 0, f"fallbacks={q.get('fallback_scenes')} stock={q.get('stock_scenes')}")
         ok("video covers the voice (gap < 1 s)", (q.get("length_gap_s") or 0) < 1.0, f"gap={q.get('length_gap_s')}")
 
+        # ------------------------------------------------------------ 3-xf. cross-fade render: same length, extra cost measured
+        if "--crossfade" in sys.argv:
+            print("\n-- 3-xf. cross-fade transitions", flush=True)
+            rx = client.post("/video/assemble", json={"project_id": pid, "caption_style": "bold", "caption_position": "bottom", "transition": "crossfade"})
+            jx = rx.json()["job_id"]
+            t0x = time.time()
+            while time.time() - t0x < 900:
+                stx = client.get(f"/video/{jx}/status").json()
+                if stx["status"] in ("complete", "failed"):
+                    break
+                time.sleep(10)
+            qx = client.get(f"/video/scenes?project_id={pid}").json().get("quality") or {}
+            vx = qx.get("validation") or {}
+            ok("cross-fade render finished and passed the file validation", stx["status"] == "complete" and vx.get("passed") and qx.get("transition") == "crossfade", f"{round(time.time() - t0x)}s vs {q.get('length_gap_s')} hard-cut gap; transition={qx.get('transition')} problems={vx.get('problems')}")
+            ok("cross-fade keeps the video in step with the voice (gap < 1 s)", (qx.get("length_gap_s") or 9) < 1.0, f"gap={qx.get('length_gap_s')} av_drift={(vx.get('checks') or {}).get('av_drift_s')}")
+
+        # ------------------------------------------------------------ 3a. LangGraph pipeline: review, revise, go back, resume
+        print("\n-- 3a. LangGraph pipeline (start, revise, approve, resume)", flush=True)
+        gp = client.post("/projects", json={"title": "Graph smoke", "platform": "youtube"}).json()["id"]
+        t0 = time.time()
+        g1 = client.post("/graph/start", json={"project_id": gp, "topic": "Three surprising facts about octopuses", "style": "educational", "tone": "casual", "duration": "30"})
+        j1 = g1.json() if g1.status_code == 200 else {}
+        ok("graph start runs the script stage and waits for review", g1.status_code == 200 and j1.get("status") == "awaiting_review" and j1.get("stage") == "script" and j1.get("output", {}).get("script"),
+           f"{g1.status_code} {j1.get('checkpointer')} {str(j1)[:140] if g1.status_code != 200 else str(len(j1.get('output', {}).get('script', '')))+' chars in %.0fs' % (time.time() - t0)}")
+        tid = j1.get("thread_id")
+        first_script = (j1.get("output") or {}).get("script", "")
+        ok("the starting user can read the run", client.get("/graph/" + str(tid)).status_code == 200)
+        g2 = client.post("/graph/resume", json={"thread_id": tid, "action": "revise", "feedback": "Open with a surprising number and keep it under 60 words."})
+        j2 = g2.json() if g2.status_code == 200 else {}
+        ok("revise re-runs the script stage with the feedback", g2.status_code == 200 and j2.get("stage") == "script" and j2.get("output", {}).get("script") not in ("", first_script), f"{g2.status_code} {str(j2)[:120] if g2.status_code != 200 else str(len(j2['output']['script'])) + ' chars'}")
+        g3 = client.post("/graph/resume", json={"thread_id": tid, "action": "approve"})
+        j3 = g3.json() if g3.status_code == 200 else {}
+        ok("approve moves on to the voice stage", g3.status_code == 200 and j3.get("stage") == "voice" and j3.get("output", {}).get("storage_url"), f"{g3.status_code} {str(j3)[:140]}")
+        gs = client.get("/graph/" + str(tid)).json()
+        ok("state endpoint shows the pending review and the decision history", gs.get("status") == "awaiting_review" and [h["action"] for h in gs.get("history", [])] == ["revise", "approve"], str(gs)[:160])
+        g4 = client.post("/graph/resume", json={"thread_id": tid, "action": "goto", "goto_stage": "script", "feedback": "Try a calmer opening."})
+        ok("going back to the script stage from the voice review works", g4.status_code == 200 and g4.json().get("stage") == "script", f"{g4.status_code} {g4.text[:100]}")
+        ok("an unknown thread is not found", client.post("/graph/resume", json={"thread_id": "nope:123", "action": "approve"}).status_code == 404)
+        ok("a bad action is rejected", client.post("/graph/resume", json={"thread_id": tid, "action": "dance"}).status_code == 400)
+        if GRAPH_FULL:
+            client.post("/graph/resume", json={"thread_id": tid, "action": "approve"})                 # script -> voice
+            g5 = client.post("/graph/resume", json={"thread_id": tid, "action": "approve"})            # voice -> assembly (queues a real render)
+            j5 = g5.json() if g5.status_code == 200 else {}
+            ok("approving the voice queues the render and pauses at assembly review", g5.status_code == 200 and j5.get("stage") == "assembly" and j5.get("output", {}).get("job_id"), f"{g5.status_code} {str(j5)[:140]}")
+            early = client.post("/graph/resume", json={"thread_id": tid, "action": "approve"})
+            ok("approving before the render finishes is refused (409)", early.status_code == 409, f"{early.status_code}")
+            t1 = time.time()
+            while time.time() - t1 < 600:
+                stj = client.get(f"/video/{j5['output']['job_id']}/status").json()
+                if stj["status"] in ("complete", "failed"):
+                    break
+                time.sleep(10)
+            done = client.post("/graph/resume", json={"thread_id": tid, "action": "approve"})
+            ok("after the render completes, approve finishes the run", stj["status"] == "complete" and done.status_code == 200 and done.json().get("status") == "complete", f"{stj} {done.status_code} {done.text[:100]}")
+        else:
+            client.post("/graph/resume", json={"thread_id": tid, "action": "stop"})
+
         # ------------------------------------------------------------ 3b. thumbnails: candidates are valid and uploadable
         print("\n-- 3b. thumbnail candidates", flush=True)
         from app.services import storage as _st, thumbnail_checks as _tc, youtube_publish as _yp
@@ -182,6 +255,25 @@ try:
         ok("every candidate converts to a JPEG under 2 MB (what YouTube accepts)", not big, f"too big={big}")
         ok("a 16:9 frame candidate exists", any(c["source"] == "frame" for c in cands), "")
         ok("layout templates survive the validator (at least 2 template candidates)", sum(1 for c in cands if c["source"].startswith("template:")) >= 2, f"sources={[c['source'] for c in cands]}")
+
+        # ------------------------------------------------------------ 3c. read-only share link
+        print("\n-- 3c. share link", flush=True)
+        sh = client.post(f"/share/project/{pid}")
+        tok = sh.json().get("token") if sh.status_code == 200 else None
+        ok("owner can create a share link", sh.status_code == 200 and bool(tok), f"{sh.status_code}")
+        anon = httpx.Client(base_url="http://localhost:8000", timeout=120)          # no Authorization header: a stranger with the link
+        v = anon.get(f"/share/view/{tok}")
+        vj = v.json() if v.status_code == 200 else {}
+        ok("a stranger with the link sees title, script and hooks", v.status_code == 200 and vj.get("title") == "Smoke render" and len(vj.get("script", "")) > 50 and vj.get("has_video"), f"{v.status_code} {str(vj)[:100]}")
+        ok("the shared view exposes no account details", not any(k in vj for k in ("email", "user_id", "access_token", "google_sub")), str(list(vj)))
+        vv = anon.get(f"/share/view/{tok}/video")
+        ok("the stranger can watch the video", vv.status_code == 200 and vv.headers.get("content-type") == "video/mp4" and len(vv.content) > 100000, f"{vv.status_code} {len(vv.content)} bytes")
+        ok("a made-up token is a 404", anon.get("/share/view/not-a-real-token").status_code == 404)
+        ok("a stranger cannot create or revoke links", anon.post(f"/share/project/{pid}").status_code in (401, 403) and anon.delete(f"/share/project/{pid}").status_code in (401, 403))
+        sh2 = client.post(f"/share/project/{pid}")
+        ok("a new link replaces the old one", anon.get(f"/share/view/{tok}").status_code == 404 and anon.get(f"/share/view/{sh2.json()['token']}").status_code == 200)
+        client.delete(f"/share/project/{pid}")
+        ok("revoking stops the link working", anon.get(f"/share/view/{sh2.json()['token']}").status_code == 404)
 finally:
     # remove everything this run created
     try:
@@ -189,6 +281,7 @@ finally:
         pids = [p.id for p in db.query(Project).filter(Project.user_id == user.id).all()]
         jids = [j.id for j in db.query(PipelineJob).filter(PipelineJob.project_id.in_(pids)).all()] if pids else []
         if pids:
+            db.query(ProjectShare).filter(ProjectShare.project_id.in_(pids)).delete(synchronize_session=False)
             db.query(PublishJob).filter(PublishJob.project_id.in_(pids)).delete(synchronize_session=False)
         if jids:
             db.query(Artifact).filter(Artifact.job_id.in_(jids)).delete(synchronize_session=False)

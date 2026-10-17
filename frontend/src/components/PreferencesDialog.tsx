@@ -3,11 +3,13 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
 import { apiFetch } from "@/lib/apiClient";
+import { resetPreferencesCache } from "@/lib/preferences";
 
 export interface Preferences {
   language: string | null;
   default_style: string | null;
   default_voice: string | null;
+  default_presenter?: string | null;
 }
 
 const selectClass =
@@ -18,7 +20,7 @@ const VOICE_OPTIONS = [
   { value: "formal-male",     label: "Guy (Formal Male)" },
   { value: "formal-female",   label: "Aria (Formal Female)" },
   { value: "casual-male",     label: "Andrew (Casual Male)" },
-  { value: "casual-female",   label: "Jenny (Casual Female)" },
+  { value: "casual-female",   label: "Ava (Casual Female)" },
   { value: "energetic-male",  label: "Eric (Energetic Male)" },
   { value: "energetic-female",label: "Michelle (Energetic Female)" },
 ];
@@ -34,6 +36,7 @@ export function PreferencesDialog({ open, onOpenChange, preferences, onSaved }: 
   const [language, setLanguage] = useState(preferences.language ?? "English");
   const [style, setStyle] = useState(preferences.default_style ?? "storytelling");
   const [voice, setVoice] = useState(preferences.default_voice ?? "casual-female");
+  const [presenter, setPresenter] = useState(preferences.default_presenter ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -46,6 +49,7 @@ export function PreferencesDialog({ open, onOpenChange, preferences, onSaved }: 
       setLanguage(preferences.language ?? "English");
       setStyle(preferences.default_style ?? "storytelling");
       setVoice(preferences.default_voice ?? "casual-female");
+      setPresenter(preferences.default_presenter ?? "");
     }
   }, [open, preferences]);
 
@@ -55,8 +59,9 @@ export function PreferencesDialog({ open, onOpenChange, preferences, onSaved }: 
     try {
       const updated = await apiFetch<Preferences>("/preferences", {
         method: "PUT",
-        body: JSON.stringify({ language, default_style: style, default_voice: voice }),
+        body: JSON.stringify({ language, default_style: style, default_voice: voice, default_presenter: presenter }),
       });
+      resetPreferencesCache();
       onSaved(updated);
       onOpenChange(false);
     } catch (e: unknown) {
@@ -98,6 +103,14 @@ export function PreferencesDialog({ open, onOpenChange, preferences, onSaved }: 
             <label className={labelClass}>Default Voice</label>
             <select className={selectClass} value={voice} onChange={(e) => setVoice(e.target.value)}>
               {VOICE_OPTIONS.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className={labelClass}>Default Presenter</label>
+            <select className={selectClass} value={presenter} onChange={(e) => setPresenter(e.target.value)}>
+              <option value="">Faceless (stock footage)</option>
+              <option value="avatar">Cartoon avatar</option>
+              <option value="photoreal">Photoreal presenter (slow)</option>
             </select>
           </div>
         </div>

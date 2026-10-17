@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
+import { loadPreferences, splitVoice } from "@/lib/preferences";
 import { useNavigate, Link } from "react-router-dom";
 import { Mic, Download, User, Loader2, FileText, Sliders, Sparkles, CheckCircle2, Music, Film, Globe } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
@@ -101,6 +102,14 @@ const Voice = () => {
   // hook in front). The restore effect below must not replace it with the
   // saved, hook-less version of the script.
   const handedOverRef = useRef(false);
+
+  // The saved default voice (tone and gender) is the starting choice, unless a template already chose voice settings for this project.
+  const startProject = useMemo(() => getCurrentProject(), []);
+  useEffect(() => {
+    const fromTemplate = startProject?.voiceGender || startProject?.voicePitch || startProject?.voiceSpeed || startProject?.bgMusic !== undefined || startProject?.musicStyle;
+    if (fromTemplate) return;
+    loadPreferences().then((p) => { const v = splitVoice(p?.default_voice); if (v) { setTone(v.tone); setGender(v.gender); } });
+  }, [startProject]);
 
   useEffect(() => {
     const project = getCurrentProject();

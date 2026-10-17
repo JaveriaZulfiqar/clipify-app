@@ -1,0 +1,104 @@
+{
+ "topics": [
+  {
+   "id": "t0",
+   "topic": "Why the ocean is salty",
+   "headline": "WHY IS THE SEA SALTY?",
+   "person": "a young woman with short dark hair",
+   "scene": "a deep blue ocean with rolling waves",
+   "emotion": "curious",
+   "category": "educational",
+   "seed": 100
+  },
+  {
+   "id": "t1",
+   "topic": "How black holes actually work",
+   "headline": "BLACK HOLES EXPLAINED",
+   "person": "a young man with glasses",
+   "scene": "a glowing black hole in deep space",
+   "emotion": "shocked",
+   "category": "educational",
+   "seed": 101
+  },
+  {
+   "id": "t2",
+   "topic": "Best settings for competitive shooter games",
+   "headline": "PRO SETTINGS",
+   "person": "a young man wearing headphones",
+   "scene": "a neon-lit gaming room with several monitors",
+   "emotion": "excited",
+   "category": "gaming",
+   "seed": 102
+  },
+  {
+   "id": "t3",
+   "topic": "Beating the hardest boss in the game",
+   "headline": "IMPOSSIBLE BOSS",
+   "person": "a young woman gamer",
+   "scene": "a dark fantasy arena with a giant monster",
+   "emotion": "shocked",
+   "category": "gaming",
+   "seed": 103
+  },
+  {
+   "id": "t4",
+   "topic": "Reacting to the funniest fails of the week",
+   "headline": "FUNNIEST FAILS",
+   "person": "a young man laughing",
+   "scene": "a colorful party stage with confetti",
+   "emotion": "excited",
+   "category": "entertainment",
+   "seed": 104
+  },
+  {
+   "id": "t5",
+   "topic": "Why everyone is quitting social media",
+   "headline": "WHY THEY QUIT",
+   "person": "a man with a tired expression",
+   "scene": "a dim room lit by a glowing phone screen",
+   "emotion": "serious",
+   "category": "commentary",
+   "seed": 105
+  },
+  {
+   "id": "t6",
+   "topic": "The real story of the Titanic's last night",
+   "headline": "THE LAST NIGHT",
+   "person": "a woman in a long coat",
+   "scene": "an ocean liner at night under stars next to an iceberg",
+   "emotion": "serious",
+   "category": "storytelling",
+   "seed": 106
+  },
+  {
+   "id": "t7",
+   "topic": "The mystery of the brass key",
+   "headline": "THE BRASS KEY",
+   "person": "a man with a thoughtful look",
+   "scene": "an old wooden door and a brass key in warm candlelight",
+   "emotion": "curious",
+   "category": "storytelling",
+   "seed": 107
+  },
+  {
+   "id": "t8",
+   "topic": "How to start saving money",
+   "headline": "SAVE MORE MONEY",
+   "person": "a smiling young woman",
+   "scene": "a modern office with a city skyline behind",
+   "emotion": "smiling",
+   "category": "business",
+   "seed": 108
+  },
+  {
+   "id": "t9",
+   "topic": "A morning routine for steady energy",
+   "headline": "MORNING ENERGY",
+   "person": "a smiling young woman",
+   "scene": "a sunny bright kitchen with fruit and a glass of water",
+   "emotion": "smiling",
+   "category": "lifestyle",
+   "seed": 109
+  }
+ ]
+}

@@ -1,0 +1,20 @@
+{
+ "height": 832,
+ "width": 480,
+ "frames": 33,
+ "steps": 20,
+ "scenes": [
+  {
+   "id": "v0",
+   "prompt": "An octopus slowly crawling across a colorful coral reef underwater, soft sunlight rays, realistic nature documentary"
+  },
+  {
+   "id": "v1",
+   "prompt": "Small fishing boats resting on calm water in a quiet harbour at dusk, warm orange sky, gentle ripples, cinematic"
+  },
+  {
+   "id": "v2",
+   "prompt": "An old brass key lying on a worn wooden table, dust floating in a beam of warm sunlight, shallow depth of field, cinematic"
+  }
+ ]
+}

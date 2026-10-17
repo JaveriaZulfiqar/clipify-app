@@ -1,0 +1,19 @@
+{
+ "scripts": [
+  {
+   "id": "s0",
+   "title": "Three surprising facts about volcanoes",
+   "text": "Volcanoes aren’t just fiery mountains; they can erupt underwater, creating new islands in seconds. The ash they spew can travel around the globe, cooling the planet for years after a massive eruption. And surprisingly, some volcanoes glow at night without erupting, releasing heat that can melt snow and power tiny ecosystems. These hidden powers show that volcanoes shape our world in ways most people never imagine. They remind us that Earth is constantly alive and changing."
+  },
+  {
+   "id": "s1",
+   "title": "Poem: the harbour at dusk",
+   "text": "The tide comes in like a slow, soft breath, and the harbour lights begin to glow. Fishermen mend their nets by the shore, while gulls drift home through the amber air. The mountains fade to a quiet blue, and the first star opens above the pier. Somewhere a lantern swings in the wind, and the sea keeps every word we never said."
+  },
+  {
+   "id": "s2",
+   "title": "Story: the brass key",
+   "text": "Maya found an old brass key in her grandfather's coat pocket. It fit no lock in the house, so she carried it to the market, then the train station, asking everyone she met. At last a clockmaker smiled and led her behind his shop to a small blue door covered in ivy. Inside stood her grandfather's workbench, untouched, and a letter beside a half-finished clock. She wound it gently, and it began to tick."
+  }
+ ]
+}

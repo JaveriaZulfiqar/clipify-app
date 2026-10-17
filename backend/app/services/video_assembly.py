@@ -39,7 +39,7 @@ from pathlib import Path
 from moviepy import ColorClip, VideoFileClip
 from moviepy.video.fx import Loop
 
-from app.services import ai_video, clip_rerank, consistency, presenter, stock_footage
+from app.services import ai_video, clip_rerank, consistency, presenter, stock_footage, transitions
 from app.services.video_editing import Scene, scene_text as _scene_text
 
 FFMPEG = shutil.which("ffmpeg") or "ffmpeg"
@@ -205,9 +205,9 @@ def _scene_clip(
     scene: Scene, index: int, work_dir: Path, ai_video_enabled: bool = False,
     presenter_style: str | None = None, presenter_portrait_path: str | None = None, voiceover_path: str | None = None,
     presenter_slot: str = "top", presenter_fast: bool = False, visual: dict | None = None,
-    avoid_ids: set[str] | None = None,
+    avoid_ids: set[str] | None = None, extend: float = 0.0,
 ):
-    duration = max(scene.end - scene.start, 0.5)
+    duration = max(scene.end - scene.start, 0.5) + extend
     visual = visual or {}
     background = generate_segment_clip(
         _scene_text(scene), duration, work_dir, index, ai_video_enabled,
@@ -232,6 +232,7 @@ def assemble_scenes(
     presenter_style: str | None = None, presenter_portrait_path: str | None = None,
     presenter_slot: str = "top", stock_ids_out: list | None = None, presenter_fast: bool = False,
     visuals: list | None = None, sources_out: list | None = None,
+    transition: str = "none",
 ) -> str:
     """`on_progress`, if given, is called as on_progress(index, total) after
     each scene finishes rendering — the one part of assembly slow enough
@@ -245,12 +246,15 @@ def assemble_scenes(
 
     scene_paths: list[Path] = []
     used_stock: set[str] = set()
+    fade = transitions.FADE_SECONDS if (transition == "crossfade" and len(scenes) > 1) else 0.0
+    slots = [max(sc.end - sc.start, 0.5) for sc in scenes]       # each scene's slot, without the cross-fade tail
     for i, s in enumerate(scenes):
         clip = _scene_clip(
             s, i, wd, ai_video_enabled=ai_video_enabled,
             presenter_style=presenter_style, presenter_portrait_path=presenter_portrait_path, voiceover_path=voiceover_path,
             presenter_slot=presenter_slot, presenter_fast=presenter_fast,
             visual=visuals[i] if visuals and i < len(visuals) else None, avoid_ids=used_stock,
+            extend=fade if i < len(scenes) - 1 else 0.0,            # the tail that the next scene fades in over
         )
         if getattr(clip, "stock_id", None):
             used_stock.add(clip.stock_id)
@@ -272,13 +276,16 @@ def assemble_scenes(
     # size (all normalized by _fit_vertical/ColorClip to FRAME_SIZE and
     # written with the same encoder settings above), so this is a cheap
     # container-level join, not a re-decode.
-    concat_list = wd / "concat.txt"
-    concat_list.write_text("\n".join(f"file '{p.resolve()}'" for p in scene_paths))
     joined_path = wd / "joined.mp4"
-    subprocess.run(
-        [FFMPEG, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_list), "-c", "copy", str(joined_path)],
-        check=True, capture_output=True,
-    )
+    if fade:
+        transitions.crossfade_join(scene_paths, slots, fade, str(joined_path), FFMPEG)
+    else:
+        concat_list = wd / "concat.txt"
+        concat_list.write_text("\n".join(f"file '{p.resolve()}'" for p in scene_paths))
+        subprocess.run(
+            [FFMPEG, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_list), "-c", "copy", str(joined_path)],
+            check=True, capture_output=True,
+        )
 
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     # Mux the voiceover in a final pass. "-shortest" clamps to the shorter of

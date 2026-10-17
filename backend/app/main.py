@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
-from app.routers import auth, input, script, voice, projects, accounts, preferences, video, pipeline, export, publish, analytics, templates, ws, brand_kits, repurpose, studio
+from app.routers import auth, input, script, voice, projects, accounts, preferences, video, pipeline, export, publish, analytics, templates, ws, brand_kits, repurpose, studio, share
 from app.services import storage
 from app.auth_utils import SECRET_KEY
 import os
@@ -60,6 +60,15 @@ app.include_router(ws.router, prefix="/ws", tags=["WebSocket"])
 app.include_router(brand_kits.router, prefix="/brand-kits", tags=["Brand Kits"])
 app.include_router(repurpose.router, prefix="/repurpose", tags=["Repurpose"])
 app.include_router(studio.router, prefix="/studio", tags=["Studio"])
+app.include_router(share.router, prefix="/share", tags=["Share"])
+
+# LangGraph pipeline (Module 8). Optional: if langgraph is not installed the rest of the app still starts.
+try:
+    from app.routers import graph as graph_router
+    app.include_router(graph_router.router, prefix="/graph", tags=["LangGraph pipeline"])
+except ImportError as _e:  # pragma: no cover
+    import logging as _logging
+    _logging.getLogger("uvicorn.error").warning("LangGraph pipeline disabled: %s", _e)
 
 @app.get("/")
 def root():

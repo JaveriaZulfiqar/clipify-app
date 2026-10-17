@@ -8,6 +8,7 @@ import { apiFetch, apiFetchBlob } from "@/lib/apiClient";
 import { getCurrentProject, updateCurrentProject } from "@/lib/projectStore";
 import { PlatformToggle } from "@/components/PlatformToggle";
 import { parseSrt, serializeSrt, type Cue } from "@/lib/srt";
+import { printScriptAsPdf } from "@/lib/printScript";
 
 const cardClass = "rounded-xl border border-border bg-card p-5";
 const inputClass =
@@ -375,6 +376,39 @@ const Export = () => {
     }
   };
 
+  const [shareUrl, setShareUrl] = useState("");
+  const createShare = async () => {
+    if (!project?.projectId) return;
+    try {
+      const r = await apiFetch<{ token: string; expires_in_days: number }>(`/share/project/${project.projectId}`, { method: "POST" });
+      const url = `${window.location.origin}/share/${r.token}`;
+      setShareUrl(url);
+      try { await navigator.clipboard.writeText(url); } catch { /* the link is shown anyway */ }
+    } catch (e: unknown) {
+      setExportError(e instanceof Error ? e.message : "Could not create a share link");
+    }
+  };
+  const revokeShare = async () => {
+    if (!project?.projectId) return;
+    try { await apiFetch(`/share/project/${project.projectId}`, { method: "DELETE" }); setShareUrl(""); }
+    catch (e: unknown) { setExportError(e instanceof Error ? e.message : "Could not revoke the link"); }
+  };
+
+  const downloadScriptPdf = async () => {
+    if (!project?.projectId) return;
+    try {
+      const versions = await apiFetch<ArtifactSummary[]>(`/projects/${project.projectId}/versions`);
+      const latest = versions
+        .filter((a) => a.type === "script" && (!isDual || !a.platform || a.platform === platform))
+        .sort((a, b) => b.version_number - a.version_number)[0];
+      if (!latest) { setExportError("No script generated yet for this project."); return; }
+      const blob = await apiFetchBlob(`/projects/${project.projectId}/versions/${latest.id}/download`);
+      printScriptAsPdf(project.topic || "Script", await blob.text());
+    } catch (e: unknown) {
+      setExportError(e instanceof Error ? e.message : "Could not open the PDF view");
+    }
+  };
+
   const downloadLatest = async (type: "script" | "voice") => {
     if (!project?.projectId) return;
     try {
@@ -430,10 +464,23 @@ const Export = () => {
             </div>
           )}
 
+          {shareUrl && (
+            <div className="mb-3 rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs text-foreground flex flex-wrap items-center gap-2">
+              <span>Link copied. Anyone with it can view the script and video for 14 days (it shows nothing else):</span>
+              <code className="rounded bg-secondary px-2 py-1 break-all">{shareUrl}</code>
+              <button onClick={revokeShare} className="text-primary hover:underline">Revoke</button>
+            </div>
+          )}
           {project?.projectId && (
             <div className="mb-4 flex flex-wrap gap-2">
               <button onClick={() => downloadLatest("script")} className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground hover:bg-secondary active:scale-95 transition-all">
                 <FileText size={12} /> Download Script
+              </button>
+              <button onClick={downloadScriptPdf} className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground hover:bg-secondary active:scale-95 transition-all">
+                <FileText size={12} /> Script as PDF
+              </button>
+              <button onClick={createShare} className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground hover:bg-secondary active:scale-95 transition-all">
+                <Send size={12} /> Share link (read-only)
               </button>
               <button onClick={() => downloadLatest("voice")} className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground hover:bg-secondary active:scale-95 transition-all">
                 <Music size={12} /> Download Audio

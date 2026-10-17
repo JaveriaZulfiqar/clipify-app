@@ -89,6 +89,8 @@ def assemble_video(
     presenter_style: str | None = None,
     # Photoreal lip-sync at lower resolution and frame rate: ~3x quicker.
     presenter_fast: bool = False,
+    # "none" (hard cuts) or "crossfade" (0.2 s dissolves between scenes).
+    transition: str = "none",
 ):
     """Faceless-reel assembly (Module 5+6+7 merged): transcribe the project's
     latest voiceover, plan scene cuts from the pacing rules for `style`,
@@ -188,7 +190,7 @@ def assemble_video(
             presenter_slot="bottom" if caption_position == "top" else "top",
             stock_ids_out=stock_ids,
             presenter_fast=presenter_fast,
-            visuals=visuals, sources_out=sources,
+            visuals=visuals, sources_out=sources, transition=transition,
         )
 
         srt_path = str(work_dir / "captions.srt")
@@ -296,6 +298,7 @@ def assemble_video(
             "ai_scenes": sum(1 for x in sources if x == "ai"),
             "fallback_scenes": sum(1 for x in sources if x == "color"),
             "footage_plan": bool(visuals),
+            "transition": transition,
             "captions_fixed": words_fixed,
             "caption_match": round(caption_match, 3) if caption_match is not None else None,
             "length_gap_s": round(abs((video_seconds or 0) - (voice_seconds or 0)), 2) if (video_seconds and voice_seconds) else None,

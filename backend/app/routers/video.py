@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import get_current_user
+from app.services import rate_limit
 from app.models import User, Artifact, ArtifactType
 from app.services.artifacts import get_owned_project, get_or_create_job, get_owned_job, get_latest_video_artifact
 from app.services import clip_checks, storage
@@ -53,6 +54,8 @@ class VideoAssembleRequest(BaseModel):
     # best-effort, silently has no effect without an HF_TOKEN configured.
     presenter_style: str | None = None
     presenter_fast: bool = False  # faster, lower-quality Photoreal lip-sync
+    # "none" (default, hard cuts, free) or "crossfade" (0.2 s dissolves between scenes; one extra encode pass, see services/transitions.py)
+    transition: str = "none"
 
 
 class VideoAssembleResponse(BaseModel):
@@ -110,7 +113,7 @@ def health_check():
     return {"status": "ok", "module": "video"}
 
 
-@router.post("/assemble", response_model=VideoAssembleResponse)
+@router.post("/assemble", response_model=VideoAssembleResponse, dependencies=[Depends(rate_limit.limit("render", 20, 3600))])
 def assemble(
     data: VideoAssembleRequest,
     db: Session = Depends(get_db),
@@ -181,6 +184,7 @@ def assemble(
         subtitle_language=data.subtitle_language,
         presenter_style=data.presenter_style,
         presenter_fast=data.presenter_fast,
+        transition=data.transition if data.transition in ("none", "crossfade") else "none",
     )
 
     return VideoAssembleResponse(job_id=str(job.id), task_id=async_result.id, status="queued")

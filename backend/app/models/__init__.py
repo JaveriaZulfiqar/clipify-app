@@ -9,6 +9,7 @@ from app.models.publish_job import PublishJob, PublishStatus  # noqa: F401 (also
 from app.models.video_metrics import VideoMetrics
 from app.models.template import Template
 from app.models.brand_kit import BrandKit
+from app.models.project_share import ProjectShare
 
 __all__ = [
     "User",
@@ -26,4 +27,5 @@ __all__ = [
     "VideoMetrics",
     "Template",
     "BrandKit",
+    "ProjectShare",
 ]

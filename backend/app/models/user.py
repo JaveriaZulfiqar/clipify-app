@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from sqlalchemy import Column, String, DateTime, Boolean
 from sqlalchemy.dialects.postgresql import UUID
 from app.database import Base
+from app.services.secret_box import EncryptedString
 
 
 class User(Base):
@@ -23,7 +24,7 @@ class User(Base):
     # False) as soon as /me/2fa/setup is called, so a half-finished setup
     # doesn't silently start requiring a code; only /me/2fa/verify flips
     # totp_enabled once the user has proven they actually saved the secret.
-    totp_secret = Column(String, nullable=True)
+    totp_secret = Column(EncryptedString, nullable=True)  # encrypted at rest (services/secret_box.py)
     totp_enabled = Column(Boolean, nullable=False, default=False)
     firebase_uid_legacy = Column(String, nullable=True, index=True)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))

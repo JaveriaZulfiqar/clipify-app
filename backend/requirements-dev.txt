@@ -11,3 +11,7 @@ pillow
 opencv-python-headless>=4.11,<5
 google-api-python-client
 google-auth
+sqlalchemy
+cryptography
+psycopg2-binary
+redis

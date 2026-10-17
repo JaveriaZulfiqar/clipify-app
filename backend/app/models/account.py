@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from sqlalchemy import Column, String, DateTime, ForeignKey, Boolean
 from sqlalchemy.dialects.postgresql import UUID
 from app.database import Base
+from app.services.secret_box import EncryptedString
 
 
 class Account(Base):
@@ -17,8 +18,9 @@ class Account(Base):
     external_page_id = Column(String, nullable=False)
     display_name = Column(String, nullable=True)
     scopes = Column(String, nullable=True)
-    access_token = Column(String, nullable=True)
-    refresh_token = Column(String, nullable=True)
+    # Encrypted at rest (services/secret_box.py); plain strings in Python.
+    access_token = Column(EncryptedString, nullable=True)
+    refresh_token = Column(EncryptedString, nullable=True)
     token_expires_at = Column(DateTime(timezone=True), nullable=True)
     connected_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     # Set by publish_video (tasks.py) when a platform call fails with an

@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.celery_app import celery_app
 from app.database import get_db
 from app.dependencies import get_current_user
+from app.services import rate_limit
 from app.models import User, Artifact, ArtifactType, PipelineJob
 from app.services import storage
 from app.services.artifacts import get_owned_project, get_or_create_job, save_artifact, get_latest_video_artifact as _latest_video_artifact
@@ -169,7 +170,7 @@ def get_export_task_status(task_id: str, user: User = Depends(get_current_user))
     return ExportTaskStatusResponse(task_id=task_id, status=result.state)
 
 
-@router.post("/thumbnail", response_model=ThumbnailResponse)
+@router.post("/thumbnail", response_model=ThumbnailResponse, dependencies=[Depends(rate_limit.limit("thumb", 40, 3600))])
 async def create_thumbnail(data: ThumbnailRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     try:
         project_uuid = uuid.UUID(data.project_id)
@@ -219,7 +220,7 @@ async def create_thumbnail(data: ThumbnailRequest, db: Session = Depends(get_db)
     return ThumbnailResponse(artifact_id=str(artifact.id), storage_url=storage_url, title=title)
 
 
-@router.post("/thumbnail/candidates", response_model=ThumbnailCandidatesResponse)
+@router.post("/thumbnail/candidates", response_model=ThumbnailCandidatesResponse, dependencies=[Depends(rate_limit.limit("thumb", 40, 3600))])
 async def create_thumbnail_candidates(data: ThumbnailRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Multi-frame picker — renders one candidate per
     thumbnail.CANDIDATE_FRACTIONS instead of committing to a single
@@ -291,7 +292,7 @@ def list_thumbnail_styles():
     return {"styles": [{"key": k, **v} for k, v in THUMBNAIL_STYLES.items()]}
 
 
-@router.post("/thumbnail/styled", response_model=ThumbnailCandidatesResponse)
+@router.post("/thumbnail/styled", response_model=ThumbnailCandidatesResponse, dependencies=[Depends(rate_limit.limit("thumb", 40, 3600))])
 async def create_styled_thumbnails(data: StyledThumbnailRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Style-driven thumbnails (thumbnail_styles.py): realistic, topic-
     specific images composed in the chosen layout. Unlike the frame candidates

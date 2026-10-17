@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { loadPreferences } from "@/lib/preferences";
 import { Link } from "react-router-dom";
 import {
   Film, Sliders, Loader2, CheckCircle2, Download, AlertTriangle, FolderOpen,
@@ -113,6 +114,7 @@ const Video = () => {
   const [zoom, setZoom] = useState(() => project?.zoom ?? true);
   const [captionStyle, setCaptionStyle] = useState<"bold" | "classic">("bold");
   const [captionPosition, setCaptionPosition] = useState<"top" | "middle" | "bottom">("bottom");
+  const [transition, setTransition] = useState<"none" | "crossfade">("none");
   // "" means "use the style's own default" — server-side (visual_effects.py)
   // fills that in; only sent as an override once the user actually picks one.
   const [captionFont, setCaptionFont] = useState("");
@@ -123,6 +125,10 @@ const Video = () => {
   const [subtitleLanguage, setSubtitleLanguage] = useState(() => getCurrentProject()?.language ?? "en");
   const [aiVideoScenes, setAiVideoScenes] = useState(false);
   const [presenterStyle, setPresenterStyle] = useState<"" | "avatar" | "photoreal">("");
+  // The saved default presenter is the starting choice (faceless unless the person picked another in their preferences).
+  useEffect(() => {
+    loadPreferences().then((p) => { if (p?.default_presenter === "avatar" || p?.default_presenter === "photoreal") setPresenterStyle(p.default_presenter); });
+  }, []);
   const [presenterFast, setPresenterFast] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
   const [status, setStatus] = useState<StatusResponse | null>(null);
@@ -413,6 +419,7 @@ const Video = () => {
           ai_video_scenes: aiVideoScenes, subtitle_language: subtitleLanguage,
           presenter_style: presenterStyle || null,
           presenter_fast: presenterStyle === "photoreal" && presenterFast,
+          transition,
         }),
       });
       setJobId(res.job_id);
@@ -598,6 +605,22 @@ const Video = () => {
                       </button>
                     ))}
                   </div>
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-foreground mb-2">Transitions between scenes</p>
+                  <div className="flex gap-2">
+                    {([{ key: "none" as const, label: "Hard cuts" }, { key: "crossfade" as const, label: "Cross-fade" }]).map(({ key, label }) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setTransition(key)}
+                        className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${transition === key ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-secondary/80"}`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {transition === "crossfade" && <p className="text-[11px] text-muted-foreground mt-1.5">Smooth 0.2 s dissolves; the render takes a little longer (one extra encoding pass).</p>}
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>

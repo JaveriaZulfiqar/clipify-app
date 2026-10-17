@@ -13,6 +13,7 @@ class PreferenceResponse(BaseModel):
     language: str | None
     default_style: str | None
     default_voice: str | None
+    default_presenter: str | None = None
 
     class Config:
         from_attributes = True
@@ -22,6 +23,7 @@ class PreferenceUpdateRequest(BaseModel):
     language: str | None = None
     default_style: str | None = None
     default_voice: str | None = None
+    default_presenter: str | None = None
 
 
 def _get_or_create(db: Session, user: User) -> Preference:

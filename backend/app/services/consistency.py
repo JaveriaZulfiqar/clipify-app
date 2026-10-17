@@ -38,6 +38,18 @@ def clean_topic(topic: str) -> str:
     return t[:500]
 
 
+_FILLER = re.compile(r"(?<![\w-])(?:u+m+|u+h+|e+r+m?|h+m+|a+h+m+)(?![\w-])[,.]?\s*", re.I)
+
+
+def remove_fillers(text: str) -> str:
+    """Drops hesitation sounds ("um", "uh", "er", "hmm") a script can contain, so the voice does not say them (English only). Real words such as "her",
+    "ahead" or "umbrella" are untouched because only the whole sound is matched."""
+    t = _FILLER.sub("", text or "")
+    t = re.sub(r"[ \t]{2,}", " ", t)
+    t = re.sub(r"(^|[.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), t)       # a removed first word leaves a lower-case start
+    return re.sub(r"\s+([,.!?])", r"\1", t).strip()
+
+
 def speakable(text: str) -> str:
     """Text as it should be read aloud and shown in captions: no markdown,
     stage directions, emoji, hashtags or links."""

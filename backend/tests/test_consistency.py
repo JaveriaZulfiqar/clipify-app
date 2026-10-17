@@ -106,3 +106,11 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             fn()
             print("ok", name)
+
+
+def test_remove_fillers_drops_hesitation_sounds_but_not_real_words():
+    from app.services.consistency import remove_fillers
+    assert remove_fillers("Um, octopuses have three hearts, uh, and blue blood.") == "Octopuses have three hearts, and blue blood."
+    assert remove_fillers("Her umbrella was ahead; hmm, really? Err, maybe.") == "Her umbrella was ahead; really? Maybe."
+    assert remove_fillers("Well-known u-turn") == "Well-known u-turn"
+    assert remove_fillers("") == ""

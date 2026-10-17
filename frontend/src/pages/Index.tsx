@@ -33,7 +33,7 @@ const VOICE_DISPLAY: Record<string, string> = {
   "formal-male": "Guy (Formal Male)",
   "formal-female": "Aria (Formal Female)",
   "casual-male": "Andrew (Casual Male)",
-  "casual-female": "Jenny (Casual Female)",
+  "casual-female": "Ava (Casual Female)",
   "energetic-male": "Eric (Energetic Male)",
   "energetic-female": "Michelle (Energetic Female)",
 };
@@ -281,7 +281,7 @@ const Index = () => {
                     { icon: FileText,  label: "Script Style", value: preferences.default_style
                         ? preferences.default_style.charAt(0).toUpperCase() + preferences.default_style.slice(1)
                         : "Storytelling" },
-                    { icon: Mic,       label: "Voice",        value: VOICE_DISPLAY[preferences.default_voice ?? ""] ?? "Jenny (Casual Female)" },
+                    { icon: Mic,       label: "Voice",        value: VOICE_DISPLAY[preferences.default_voice ?? ""] ?? "Ava (Casual Female)" },
                   ].map(({ icon: Icon, label, value }) => (
                     <div key={label} className="flex items-center justify-between py-2.5 border-b border-border last:border-0">
                       <div className="flex items-center gap-2">

@@ -14,6 +14,7 @@ from starlette.background import BackgroundTask
 import edge_tts
 
 from app.dependencies import get_current_user
+from app.services import rate_limit
 from app.database import get_db
 from app.models import User, ArtifactType
 from app.services import storage, consistency, delivery
@@ -188,7 +189,7 @@ def test_endpoint():
     return {"message": "Voice module is working", "available_voices": ["formal", "casual", "energetic"]}
 
 
-@router.post("/generate")
+@router.post("/generate", dependencies=[Depends(rate_limit.limit("voice", 20, 60))])
 async def generate_voice(
     data: VoiceRequest,
     db: Session = Depends(get_db),
@@ -231,6 +232,8 @@ async def generate_voice(
         # Pre-step: what is read aloud (and later shown as captions) is the script
         # with markdown, stage directions, emoji and links removed.
         spoken_text = consistency.speakable(data.script) or data.script
+        if data.language == "en":
+            spoken_text = consistency.remove_fillers(spoken_text) or spoken_text   # no "um" / "uh" in the narration or the captions
         raw_voice_path = str(job_dir / "raw_voice.mp3")
         delivery_used, segments_spoken = "standard", 1
         if expressive:

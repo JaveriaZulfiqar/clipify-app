@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import get_current_user
+from app.services import rate_limit
 from app.models import Account, User
 from app.services import creator_style, topic_safety, url_safety
 from app.services.token_refresh import get_valid_google_access_token
@@ -66,7 +67,7 @@ async def submit_text(request: TextInputRequest, user: User = Depends(get_curren
     }
 
 
-@router.post("/submit-url")
+@router.post("/submit-url", dependencies=[Depends(rate_limit.limit("urlfetch", 30, 60))])
 async def submit_url(request: URLInputRequest, user: User = Depends(get_current_user)):
     if not request.url.strip():
         raise HTTPException(status_code=400, detail="URL cannot be empty")
@@ -104,7 +105,7 @@ class CreatorRequest(BaseModel):
     transcript_text: str = ""
 
 
-@router.post("/reference/creator")
+@router.post("/reference/creator", dependencies=[Depends(rate_limit.limit("reference", 10, 60))])
 async def reference_creator(data: CreatorRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Finds a YouTube creator's three most-viewed videos and describes their
     style (hooks, structure, tone, pacing) so the script can be written the
@@ -178,7 +179,7 @@ async def _groq_transcribe(path: str) -> str:
     return resp.text.strip()
 
 
-@router.post("/reference/media")
+@router.post("/reference/media", dependencies=[Depends(rate_limit.limit("reference", 10, 60))])
 async def reference_media(
     file: UploadFile = File(...), note: str = Form(""), user: User = Depends(get_current_user),
 ):

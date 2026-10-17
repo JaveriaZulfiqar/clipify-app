@@ -170,3 +170,15 @@ account without a refresh token. Code fixes (JPEG under 2 MB, 16:9 frames and te
 and live checks in `smoke_e2e.py` (candidates valid, JPEG under 2 MB, templates survive the validator). **Not verified:** an actual successful attach (needs a verified channel and a
 reconnected account); the `longUploadsStatus` pre-flight mapping.
 Whole-system scorecard and the rewritten module descriptions: [`MODULES_60_PERCENT.md`](MODULES_60_PERCENT.md).
+
+## O. LangGraph, encryption, rate limits, share, PDF, cross-fade, preferences (2026-10-18/19)
+Backend tests: 195 passing locally. Live on the EC2 server (`scripts/smoke_e2e.py`, `scripts/live_crossfade.py`):
+- **LangGraph pipeline:** run through a real render with Postgres checkpoints; approve, send-back with notes and ownership check exercised (56/56 checks). The Guided pipeline *screen* is type-checked and built, not clicked through by a person.
+- **Encryption at rest:** a real stored YouTube token decrypts through the ORM; the database column holds ciphertext.
+- **Rate limit:** the 31st call in the window returns 429 (Redis fixed window; in-memory fallback if Redis is down).
+- **Share link:** create, read without login, revoke; token stored as a hash; 14-day expiry (61/61 checks).
+- **Script as PDF:** browser print page; unit tests only, the Save-as-PDF dialog is a browser feature.
+- **Cross-fade (opt-in):** 4 of 4 checks. Hard-cut render 112 s, cross-fade render 128 s (+16 s, +14 %); file validation passes, audio/video gap 0.02 s, drift 0.081 s.
+- **Preferences:** default presenter stored (migration 0013, applied); Script, Voice and Video pages start from the saved defaults. Filler removal and persona have unit tests; persona is prompt-level, its effect on quality was not rated.
+- **Groq daily token cap (200 000 tokens/day):** was exhausted by the day's tests; script generation then returns a friendly 429 with a wait time instead of a 500. Not a code defect, but the full smoke run (~30–40k tokens) must not be repeated casually.
+Not verified: GPU notebooks (never run), real custom-thumbnail attach, YouTube analytics numbers, non-English voices end to end.

@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
+import { loadPreferences, languageCodeFromLabel } from "@/lib/preferences";
 import { useNavigate } from "react-router-dom";
 import { Sparkles, Zap, FileText, Monitor, Loader2, Copy, Check, Wand2, Gauge, RefreshCw } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
@@ -54,6 +55,16 @@ const Script = () => {
     setResult(null); // clears the other platform's preview so the restore effect below re-fetches this one's
   };
 
+  // Saved preferences are the starting style and language, unless a template or an earlier choice in this project already set them.
+  const startProject = useMemo(() => getCurrentProject(), []);
+  useEffect(() => {
+    loadPreferences().then((p) => {
+      if (!p) return;
+      if (!startProject?.style && p.default_style) setStyle(p.default_style);
+      if (!startProject?.language) { const code = languageCodeFromLabel(p.language); if (code) setLanguage(code); }
+    });
+  }, [startProject]);
+
   useEffect(() => {
     const project = getCurrentProject();
     if (!project) return;
@@ -85,6 +96,7 @@ const Script = () => {
   const [styleStrength,  setStyleStrength]  = useState<"light" | "balanced" | "strong">("balanced");
   const [copied,         setCopied]         = useState(false);
   const [userPrompt,     setUserPrompt]     = useState("");
+  const [persona,        setPersona]        = useState(() => { try { return localStorage.getItem("clipify_persona") ?? ""; } catch { return ""; } });
   const [hookScores,     setHookScores]     = useState<Record<number, number>>({});
   const [scoringHook,    setScoringHook]    = useState<number | null>(null);
   const [restoring,      setRestoring]      = useState(false);
@@ -187,7 +199,7 @@ const Script = () => {
       const scriptData = await apiFetch<Result>("/script/generate", {
         method: "POST",
         body: JSON.stringify({
-          topic, platform, style, tone, duration, user_prompt: userPrompt, current_script: currentScript,
+          topic, platform, style, tone, duration, user_prompt: userPrompt, current_script: currentScript, persona,
           language: languageLabel(language),
           ...(projectId ? { project_id: projectId } : {}),
           ...(styleRefs.length ? { reference_ids: styleRefs, style_strength: styleStrength } : {}),
@@ -317,6 +329,16 @@ const Script = () => {
                       <option value="energetic">Energetic</option>
                     </select>
                   </div>
+                </div>
+                <div>
+                  <label className={labelClass}>Narrator persona <span className="text-muted-foreground font-normal">(optional, remembered for this page)</span></label>
+                  <input
+                    className={selectClass}
+                    placeholder="e.g. a friendly science teacher"
+                    maxLength={120}
+                    value={persona}
+                    onChange={(e) => { setPersona(e.target.value); try { localStorage.setItem("clipify_persona", e.target.value); } catch { /* optional */ } }}
+                  />
                 </div>
                 <div>
                   <label className={labelClass}>Platform</label>

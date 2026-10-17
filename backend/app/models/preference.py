@@ -13,6 +13,7 @@ class Preference(Base):
     language = Column(String, nullable=True, default="English")
     default_style = Column(String, nullable=True, default="storytelling")
     default_voice = Column(String, nullable=True, default="casual-female")
+    default_presenter = Column(String, nullable=True, default="")   # "" faceless, "avatar" or "photoreal"
     updated_at = Column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),

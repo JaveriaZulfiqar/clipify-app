@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { ArrowLeft, FileText, Mic, Video, Image as ImageIcon, Download, Loader2, Eye, EyeOff, Youtube, Facebook } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { apiFetch, apiFetchBlob } from "@/lib/apiClient";
@@ -50,7 +50,8 @@ const MEDIA_TYPES = new Set<Artifact["type"]>(["voice", "video", "thumbnail"]);
 
 const ProjectVersions = () => {
   const { projectId } = useParams<{ projectId: string }>();
-  const [project, setProject] = useState<ProjectDetail | null>(null);
+  const navigate = useNavigate();
+  const location = useLocation();  const [project, setProject] = useState<ProjectDetail | null>(null);
   const [artifacts, setArtifacts] = useState<Artifact[]>([]);
   const [publishes, setPublishes] = useState<PublishItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -131,9 +132,13 @@ const ProjectVersions = () => {
   return (
     <DashboardLayout>
       <div className="mx-auto max-w-4xl px-6 py-8">
-        <Link to="/projects" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-primary transition-colors mb-4">
-          <ArrowLeft size={12} /> Back to Projects
-        </Link>
+        <button
+          type="button"
+          onClick={() => (location.key === "default" ? navigate("/projects") : navigate(-1))}
+          className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-primary transition-colors mb-4"
+        >
+          <ArrowLeft size={12} /> Back
+        </button>
 
         <div className="mb-8">
           <h1 className="text-3xl font-bold bg-gradient-to-r from-primary to-emerald-300 bg-clip-text text-transparent">

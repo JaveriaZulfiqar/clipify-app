@@ -62,14 +62,6 @@ app.include_router(repurpose.router, prefix="/repurpose", tags=["Repurpose"])
 app.include_router(studio.router, prefix="/studio", tags=["Studio"])
 app.include_router(share.router, prefix="/share", tags=["Share"])
 
-# LangGraph pipeline (Module 8). Optional: if langgraph is not installed the rest of the app still starts.
-try:
-    from app.routers import graph as graph_router
-    app.include_router(graph_router.router, prefix="/graph", tags=["LangGraph pipeline"])
-except ImportError as _e:  # pragma: no cover
-    import logging as _logging
-    _logging.getLogger("uvicorn.error").warning("LangGraph pipeline disabled: %s", _e)
-
 @app.get("/")
 def root():
     return {"message": "Clipify API is running"}

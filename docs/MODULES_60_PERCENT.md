@@ -81,7 +81,7 @@ is the honest summary, and §3 lists what is not finished.
 ### Module 8 — Iterative reel refinement
 | FE | As built | | Evidence / limit |
 |---|---|---|---|
-| 1 | **LangGraph** pipeline (`pipeline_graph.py`, `/graph/*`, the *Guided pipeline* screen): script, voice and video run one stage at a time and pause for review; the person can approve, send the same stage back with notes or an edited script, go back to an earlier stage (later outputs are discarded), change settings, stop, or resume later. State is checkpointed in Postgres. | ✅ | 11 unit tests; live: start, revise, approve, go back, refused-while-rendering and a full run through a real render, §O |
+| 1 | The *Pipeline* page runs the project stage by stage; the stage and status are stored in PostgreSQL (`PipelineJob`), and the person approves and moves on or goes back. **LangGraph is not used, by decision:** a LangGraph version with review pauses was built and tested live, then removed on request (2026-10-19); it is in git history (commit `40fef62`). | 🟡 | the requirement text names LangGraph; this is a database state machine instead |
 | 2 | Regenerate the script with refined input or feedback. | ✅ | |
 | 3 | Re-render a new variation with changed voice, caption or style settings. | ✅ | |
 | 4 | Edit the script text before it moves on; "change a section" regenerates one time range with checks. | ✅ | audio unchanged, outside range identical |
@@ -129,23 +129,23 @@ is the honest summary, and §3 lists what is not finished.
 | 5 | Avatar and reel creation | 5 | 4 | 1 | 0 | nearly (≥ 75 % ✅) |
 | 6 | Visual improvement | 5 | 4 | 1 | 0 | nearly (≥ 75 % ✅) |
 | 7 | Video editing (agent) | 5 | 5 | 0 | 0 | **complete** |
-| 8 | Iterative reel refinement | 5 | 5 | 0 | 0 | **complete** |
+| 8 | Iterative reel refinement | 5 | 4 | 1 | 0 | nearly (≥ 75 % ✅) |
 | 9 | Export and publishing | 7 | 5 | 2 | 0 |  |
 | 10 | Analytics and recommendations | 7 | 1 | 6 | 0 |  |
 | 11 | Templates and asset library | 6 | 3 | 3 | 0 |  |
-| | **All modules** | **65** | **49** | **16** | **0** | |
+| | **All modules** | **65** | **48** | **17** | **0** | |
 
-- Modules with **every** feature ✅: **3 of 11**.
+- Modules with **every** feature ✅: **2 of 11**.
 - Modules with every feature at least built (✅ or 🟡, none missing): **11 of 11**.
-- Features fully ✅: **49 of 65**; built with a stated limit 🟡: **16**; not built ⬜: **0**.
+- Features fully ✅: **48 of 65**; built with a stated limit 🟡: **17**; not built ⬜: **0**.
 
 ## 3. What is not finished (so it is not a surprise)
 - Not built: sound-effects library, character packs, persona stored per channel in the database, trending / featured ranking of templates.
-- Built but unproven: YouTube analytics numbers; non-English voices end to end; Google Trends ideas; the Guided pipeline screen has been type-checked and built but not clicked through by a person.
+- Built but unproven: YouTube analytics numbers; non-English voices end to end; Google Trends ideas.
 - Custom thumbnail attach: works since the channel was phone-verified and YouTube was reconnected (see `TEST_EVIDENCE.md` §P); needs a verified channel for any other user too.
 - GPU experiments were run on Kaggle (2026-10-17): Kokoro adopted as an opt-in voice; Chatterbox and Wan video rejected (speed / quality); SDXL thumbnails showed no click gain over today's prompts (`TEST_EVIDENCE.md` §Q, `THUMBNAIL_EXPERIMENTS.md` §9).
 - Licence risk: the photoreal presenter uses Wav2Lip, whose own README limits it to research / non-commercial use.
-- Infrastructure: packages installed by hand in the running containers (langgraph, edge-tts 7.3.1, youtube-transcript-api) are in `requirements.txt` but the images have not been rebuilt.
+- Infrastructure: packages installed by hand in the running containers (edge-tts 7.3.1, youtube-transcript-api, the Kokoro stack: torch CPU, kokoro, espeak-ng) are in `requirements.txt` but the images have not been rebuilt.
 
 ## 4. Extra work beyond the requirements (what else was done)
 **Reliability and correctness**
@@ -166,7 +166,7 @@ is the honest summary, and §3 lists what is not finished.
 - A hook evaluation (36 % → 0 % weak hooks) that also caught an invented-testimonial problem.
 
 **Orchestration and product features**
-- A LangGraph pipeline with human review at every stage, checkpointed in Postgres, with its own screen; read-only share links; script as PDF.
+- Read-only share links; script as PDF; optional Kokoro voice; cross-fade between scenes.
 
 **Product features not in the requirements**
 - Instant topic suggestions; "check before you publish" list of numbers the AI wrote; sensitive-topic notices.
@@ -174,4 +174,4 @@ is the honest summary, and §3 lists what is not finished.
 - Optional CLIP footage re-ranker and duplicate-clip avoidance.
 
 **Decisions documented**
-- GPU and platform comparison (Kaggle, Colab, Lightning, Modal) from official pages; AWS Elastic Beanstalk evaluated and rejected; LangGraph and embeddings deliberately not used; audit of the whole repository.
+- GPU and platform comparison (Kaggle, Colab, Lightning, Modal) from official pages; AWS Elastic Beanstalk evaluated and rejected; LangGraph (built, tested, then removed on request) and embeddings deliberately not used; audit of the whole repository.

@@ -50,8 +50,5 @@ av>=14,<17
 # reads the spoken words of a public YouTube video (style references); works from this server's IP
 youtube-transcript-api>=1.0
 
-# Module 8 orchestration (app/services/pipeline_graph.py): LangGraph with Postgres checkpoints, and encryption at rest (secret_box.py)
-langgraph>=1.0,<2
-langgraph-checkpoint-postgres>=3.0
-psycopg[binary,pool]>=3.2
+# encryption at rest (secret_box.py)
 cryptography>=42

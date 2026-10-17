@@ -141,7 +141,7 @@ limits how close the result may be.
 
 **MCP and LangGraph.** MCP *is* used: `mcp_server.py` exposes `get_trends`, `get_hashtags` and `get_competitor_topics` over
 stdio and `routers/script.py` lets the model call `get_trends` while generating ideas (one subprocess per call, which is part
-of why that list is slow). LangGraph is not used; see `PROJECT_AUDIT.md` §6 (P8) for where it would earn a place.
+of why that list is slow). LangGraph is not used (a version was built, tested and removed on 2026-10-19); see `PROJECT_AUDIT.md` §6.
 
 ## Voice delivery and hook craft (added 2026-10-18)
 Feedback from a first viewer: the voice felt flat and the hooks like a low-value ad. Causes found in the code and what changed:
@@ -190,13 +190,8 @@ Andrew with pauses kept **3.33**, Ava (modern female) **3.00**, Andrew original 
 - Caution on reading the numbers: ratings are relative within a page. The same "original" recipe scored 3.3 beside the expressive versions and
   1.3 beside the pause-kept and Ava versions. One listener, three scripts: treat the ranking as a direction, not a measurement.
 
-## LangGraph pipeline, secrets and limits (added 2026-10-18)
-- **LangGraph** (`services/pipeline_graph.py`): nodes `run_<stage>` and `review_<stage>` for script, voice and assembly. A review node calls `interrupt()` with the stage output and
-  the allowed actions (approve, revise, goto an earlier stage, stop); the API resumes it with `Command(resume=...)`. Each stage is split into a run node and a review node because LangGraph restarts
-  the interrupted node from its beginning on resume, and the expensive work must not repeat. Going back discards the outputs of the stages after the target and keeps them as `previous`, so a revision
-  can start from the old text. State is saved after every step by `PostgresSaver` (in-memory fallback, reported in every response). The stages themselves are adapters over the existing
-  `generate_script`, `generate_voice` and `assemble` code (`services/graph_runners.py`); the render is queued as before and approval is refused (409) until it has completed.
-  Honest scope: this gives one resumable, inspectable run with a history, and satisfies the "LangGraph" wording of Module 8; the older Pipeline page keeps working beside it.
+## Secrets and limits (added 2026-10-18)
+- **LangGraph:** a review-pause pipeline was built here and removed on 2026-10-19 (git history, commit `40fef62`); the Pipeline page's database state machine is used instead.
 - **Encryption at rest** (`services/secret_box.py`): OAuth access / refresh tokens and the 2FA secret are Fernet-encrypted by a column type; existing rows were encrypted by
   `scripts/encrypt_tokens.py` after a backup. **Rate limits** (`services/rate_limit.py`): per user and bucket in Redis, with an in-process fallback.
 - **Share links** (`routers/share.py`, migration 0012): random token shown once, SHA-256 stored, 14-day expiry, read-only, public routes rate-limited per IP.

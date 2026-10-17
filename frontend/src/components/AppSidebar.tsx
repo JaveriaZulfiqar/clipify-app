@@ -1,7 +1,7 @@
 import { useState } from "react";
 import {
   LayoutDashboard, Wand2, Sparkles, LogOut, FileText, Mic, Film, FolderOpen, Link2, Crop, Send,
-  BarChart3, LayoutTemplate, ChevronLeft, ChevronRight, Menu, Settings, Palette, Scissors, Workflow,
+  BarChart3, LayoutTemplate, ChevronLeft, ChevronRight, Menu, Settings, Palette, Scissors,
 } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { cn } from "@/lib/utils";
@@ -19,7 +19,6 @@ const NAV_SECTIONS: { title: string | null; items: NavItem[] }[] = [
   {
     title: "Create",
     items: [
-      { title: "Guided pipeline", url: "/guided",   icon: Workflow },
       { title: "Thumbnail Studio", url: "/studio",   icon: Wand2 },
       { title: "Templates",      url: "/templates", icon: LayoutTemplate },
       { title: "Brand Kit",      url: "/brand-kit", icon: Palette },

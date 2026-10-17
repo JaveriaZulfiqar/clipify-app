@@ -124,7 +124,7 @@ Side flows: **Studio** (`/studio/*`, thumbnail editor), **Repurpose** (`/repurpo
 
 | Technology | In code? | Evidence |
 |---|---|---|
-| LangGraph | **Yes (since 2026-10-18)** | `services/pipeline_graph.py`, `routers/graph.py`, `GuidedPipeline.tsx`: script → voice → video with a review pause after each stage, checkpoints in Postgres (`langgraph-checkpoint-postgres`). It wraps the existing stage code; it does not replace the `PipelineJob` state the older Pipeline page uses, so the two coexist. LangChain is still not used. |
+| LangGraph | **No (removed 2026-10-19)** | A LangGraph pipeline with review pauses and Postgres checkpoints was built and tested live (commit `40fef62`), then deleted on request; the `PipelineJob` state machine behind the Pipeline page is the orchestration. LangChain is not used. |
 | Embeddings / vector DB / RAG | **No** | `services/feedback.py` docstring: plain SQL ranking of the user's own best videos, "deliberately no embeddings/pgvector" |
 | MCP (Model Context Protocol) | **Yes** | `app/mcp_server.py` exposes `get_trends` (Google Trends), `get_hashtags` and `get_competitor_topics` (both are **LLM-generated text**, not scraped competitor data); called over stdio from `/script/trending` |
 | Task queue | Yes | Celery + Redis (§3) |

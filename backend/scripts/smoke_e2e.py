@@ -23,7 +23,6 @@ from app.models import (Account, Artifact, ArtifactType, PipelineJob, Project, P
 from app.services.artifacts import save_artifact
 
 RENDER = "--no-render" not in sys.argv
-GRAPH_FULL = "--graph-full" in sys.argv   # also drive the graph through a second, real render
 results: list[bool] = []
 
 
@@ -193,47 +192,6 @@ try:
             vx = qx.get("validation") or {}
             ok("cross-fade render finished and passed the file validation", stx["status"] == "complete" and vx.get("passed") and qx.get("transition") == "crossfade", f"{round(time.time() - t0x)}s vs {q.get('length_gap_s')} hard-cut gap; transition={qx.get('transition')} problems={vx.get('problems')}")
             ok("cross-fade keeps the video in step with the voice (gap < 1 s)", (qx.get("length_gap_s") or 9) < 1.0, f"gap={qx.get('length_gap_s')} av_drift={(vx.get('checks') or {}).get('av_drift_s')}")
-
-        # ------------------------------------------------------------ 3a. LangGraph pipeline: review, revise, go back, resume
-        print("\n-- 3a. LangGraph pipeline (start, revise, approve, resume)", flush=True)
-        gp = client.post("/projects", json={"title": "Graph smoke", "platform": "youtube"}).json()["id"]
-        t0 = time.time()
-        g1 = client.post("/graph/start", json={"project_id": gp, "topic": "Three surprising facts about octopuses", "style": "educational", "tone": "casual", "duration": "30"})
-        j1 = g1.json() if g1.status_code == 200 else {}
-        ok("graph start runs the script stage and waits for review", g1.status_code == 200 and j1.get("status") == "awaiting_review" and j1.get("stage") == "script" and j1.get("output", {}).get("script"),
-           f"{g1.status_code} {j1.get('checkpointer')} {str(j1)[:140] if g1.status_code != 200 else str(len(j1.get('output', {}).get('script', '')))+' chars in %.0fs' % (time.time() - t0)}")
-        tid = j1.get("thread_id")
-        first_script = (j1.get("output") or {}).get("script", "")
-        ok("the starting user can read the run", client.get("/graph/" + str(tid)).status_code == 200)
-        g2 = client.post("/graph/resume", json={"thread_id": tid, "action": "revise", "feedback": "Open with a surprising number and keep it under 60 words."})
-        j2 = g2.json() if g2.status_code == 200 else {}
-        ok("revise re-runs the script stage with the feedback", g2.status_code == 200 and j2.get("stage") == "script" and j2.get("output", {}).get("script") not in ("", first_script), f"{g2.status_code} {str(j2)[:120] if g2.status_code != 200 else str(len(j2['output']['script'])) + ' chars'}")
-        g3 = client.post("/graph/resume", json={"thread_id": tid, "action": "approve"})
-        j3 = g3.json() if g3.status_code == 200 else {}
-        ok("approve moves on to the voice stage", g3.status_code == 200 and j3.get("stage") == "voice" and j3.get("output", {}).get("storage_url"), f"{g3.status_code} {str(j3)[:140]}")
-        gs = client.get("/graph/" + str(tid)).json()
-        ok("state endpoint shows the pending review and the decision history", gs.get("status") == "awaiting_review" and [h["action"] for h in gs.get("history", [])] == ["revise", "approve"], str(gs)[:160])
-        g4 = client.post("/graph/resume", json={"thread_id": tid, "action": "goto", "goto_stage": "script", "feedback": "Try a calmer opening."})
-        ok("going back to the script stage from the voice review works", g4.status_code == 200 and g4.json().get("stage") == "script", f"{g4.status_code} {g4.text[:100]}")
-        ok("an unknown thread is not found", client.post("/graph/resume", json={"thread_id": "nope:123", "action": "approve"}).status_code == 404)
-        ok("a bad action is rejected", client.post("/graph/resume", json={"thread_id": tid, "action": "dance"}).status_code == 400)
-        if GRAPH_FULL:
-            client.post("/graph/resume", json={"thread_id": tid, "action": "approve"})                 # script -> voice
-            g5 = client.post("/graph/resume", json={"thread_id": tid, "action": "approve"})            # voice -> assembly (queues a real render)
-            j5 = g5.json() if g5.status_code == 200 else {}
-            ok("approving the voice queues the render and pauses at assembly review", g5.status_code == 200 and j5.get("stage") == "assembly" and j5.get("output", {}).get("job_id"), f"{g5.status_code} {str(j5)[:140]}")
-            early = client.post("/graph/resume", json={"thread_id": tid, "action": "approve"})
-            ok("approving before the render finishes is refused (409)", early.status_code == 409, f"{early.status_code}")
-            t1 = time.time()
-            while time.time() - t1 < 600:
-                stj = client.get(f"/video/{j5['output']['job_id']}/status").json()
-                if stj["status"] in ("complete", "failed"):
-                    break
-                time.sleep(10)
-            done = client.post("/graph/resume", json={"thread_id": tid, "action": "approve"})
-            ok("after the render completes, approve finishes the run", stj["status"] == "complete" and done.status_code == 200 and done.json().get("status") == "complete", f"{stj} {done.status_code} {done.text[:100]}")
-        else:
-            client.post("/graph/resume", json={"thread_id": tid, "action": "stop"})
 
         # ------------------------------------------------------------ 3b. thumbnails: candidates are valid and uploadable
         print("\n-- 3b. thumbnail candidates", flush=True)

@@ -173,7 +173,7 @@ Whole-system scorecard and the rewritten module descriptions: [`MODULES_60_PERCE
 
 ## O. LangGraph, encryption, rate limits, share, PDF, cross-fade, preferences (2026-10-18/19)
 Backend tests: 195 passing locally. Live on the EC2 server (`scripts/smoke_e2e.py`, `scripts/live_crossfade.py`):
-- **LangGraph pipeline:** run through a real render with Postgres checkpoints; approve, send-back with notes and ownership check exercised (56/56 checks). The Guided pipeline *screen* is type-checked and built, not clicked through by a person.
+- **LangGraph pipeline (since removed):** it passed 56/56 live checks including a run through a real render, and was deleted on request on 2026-10-19; these results describe code that is no longer in the system (git history, commit `40fef62`).
 - **Encryption at rest:** a real stored YouTube token decrypts through the ORM; the database column holds ciphertext.
 - **Rate limit:** the 31st call in the window returns 429 (Redis fixed window; in-memory fallback if Redis is down).
 - **Share link:** create, read without login, revoke; token stored as a hash; 14-day expiry (61/61 checks).

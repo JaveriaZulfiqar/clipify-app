@@ -1,0 +1,43 @@
+{
+ "picker": "b32",
+ "judge": "l14",
+ "freeze_complete": false,
+ "results": {
+  "baseline": {
+   "scenes": 49,
+   "judge_mean_first": 0.1936,
+   "judge_mean_picked": 0.2138,
+   "mean_gain": 0.0202,
+   "gain_ci95": [
+    0.0122,
+    0.0284
+   ],
+   "wins": 35,
+   "losses": 8
+  },
+  "planned": {
+   "scenes": 49,
+   "judge_mean_first": 0.1995,
+   "judge_mean_picked": 0.2026,
+   "mean_gain": 0.0031,
+   "gain_ci95": [
+    -0.0051,
+    0.0113
+   ],
+   "wins": 24,
+   "losses": 16
+  },
+  "both": {
+   "scenes": 49,
+   "judge_mean_first": 0.1995,
+   "judge_mean_picked": 0.2139,
+   "mean_gain": 0.0144,
+   "gain_ci95": [
+    0.005,
+    0.0238
+   ],
+   "wins": 32,
+   "losses": 14
+  }
+ }
+}

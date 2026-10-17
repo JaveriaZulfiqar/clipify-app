@@ -78,7 +78,9 @@ def make(args) -> None:
     rnd = random.Random(7)
     scenes = [s for s in man["scenes"] if s["baseline"] and s["planned"]]
     # keep every kind represented, then fill randomly
-    chosen = sorted(rnd.sample(scenes, min(args.scenes, len(scenes))), key=lambda s: s["id"])
+    special = [s for s in scenes if s["kind"] != "explainer"]  # poem and story scenes are always included
+    rest = [s for s in scenes if s["kind"] == "explainer"]
+    chosen = sorted(special + rnd.sample(rest, max(0, min(args.scenes - len(special), len(rest)))), key=lambda s: s["id"])
     page, key = [], {}
     for sc in chosen:
         p = picks(sc, sims_all[sc["id"]])

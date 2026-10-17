@@ -47,6 +47,25 @@ export async function apiFetch<T = unknown>(path: string, options: RequestInit =
   return res.json();
 }
 
+/** Same as apiFetch but sends a FormData body (file uploads) — the browser
+ * must set its own multipart Content-Type (with the boundary parameter), so
+ * this deliberately omits the "application/json" default apiFetch always
+ * sends. */
+export async function apiFetchForm<T = unknown>(path: string, formData: FormData): Promise<T> {
+  const res = await fetch(joinUrl(path), {
+    method: "POST",
+    headers: {
+      "Accept": "application/json",
+      ...authHeaders(),
+    },
+    body: formData,
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorDetail(res, "Request failed"));
+  }
+  return res.json();
+}
+
 /** Same as apiFetch but returns the raw Blob (audio/video downloads). */
 export async function apiFetchBlob(path: string, options: RequestInit = {}): Promise<Blob> {
   const res = await fetch(joinUrl(path), {

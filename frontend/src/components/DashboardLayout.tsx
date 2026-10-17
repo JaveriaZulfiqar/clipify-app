@@ -9,9 +9,13 @@ interface DashboardLayoutProps {
 export function DashboardLayout({ children }: DashboardLayoutProps) {
   useFirebaseSync();
   return (
-    <div className="flex min-h-screen w-full bg-background text-foreground">
+    <div className="flex h-screen w-full flex-col overflow-hidden bg-background text-foreground md:flex-row">
       <AppSidebar />
-      <main className="flex-1 overflow-auto">{children}</main>
+      {/* h-full + overflow-hidden here, not on a wrapper inside — each page
+          owns its own header/scroll split (see PageHeader) so the primary
+          action and above-the-fold content land inside one viewport instead
+          of the whole page growing with its content. */}
+      <main className="min-h-0 min-w-0 flex-1 overflow-hidden">{children}</main>
     </div>
   );
 }

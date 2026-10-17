@@ -38,6 +38,23 @@ export interface CurrentProject {
   contrast?: number;
   saturation?: number;
   zoom?: boolean;
+  // Raw backend Project.platform ("youtube" | "facebook" | "both") — set at
+  // creation, distinct from the `platform` field above which stores a
+  // display label ("YouTube Shorts") for a single-platform project only.
+  projectPlatform?: "youtube" | "facebook" | "both";
+  // Which platform's script/voice/video/thumbnail variant is currently shown
+  // across Script/Voice/Video Assembly/Export for a "both" project — the one
+  // toggle that follows the user through the whole pipeline instead of each
+  // page tracking its own choice independently.
+  activePlatform?: "youtube" | "facebook";
+  // ISO-ish short code ("en", "es", "hi", …) — see lib/languages.ts. Set by
+  // Script.tsx's language picker, read by Voice.tsx so the voiceover matches
+  // whatever language the script was actually written in.
+  language?: string;
+  // Style references chosen in Content Studio (a creator's channel and/or the
+  // user's own reference video/image) — sent to /script/generate.
+  referenceIds?: string[];
+  referenceLabels?: string[];
 }
 
 const STORAGE_KEY = "clipify_current_project";

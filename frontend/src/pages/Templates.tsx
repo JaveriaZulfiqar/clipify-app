@@ -2,8 +2,11 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { LayoutTemplate, Sparkles, Mic, Film, Music, Trash2, Loader2, ArrowRight, Star } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState } from "@/components/EmptyState";
+import { Skeleton } from "@/components/ui/skeleton";
 import { apiFetch } from "@/lib/apiClient";
-import { ensureProjectId, updateCurrentProject } from "@/lib/projectStore";
+import { ensureProjectId, updateCurrentProject, startNewProject } from "@/lib/projectStore";
 
 interface Template {
   id: string;
@@ -54,6 +57,10 @@ const Templates = () => {
     setError("");
     setApplying(t.id);
     try {
+      // Starting from a template is always a fresh project — see Input.tsx
+      // for why this reset matters (otherwise a stale projectId gets reused
+      // and this silently becomes a new version of an old project instead).
+      startNewProject();
       await ensureProjectId(t.name, t.platform === "youtube" ? "YouTube Shorts" : "Facebook Reels");
       updateCurrentProject({
         platform: t.platform === "youtube" ? "YouTube Shorts" : "Facebook Reels",
@@ -92,23 +99,22 @@ const Templates = () => {
 
   return (
     <DashboardLayout>
-      <div className="mx-auto max-w-7xl px-6 py-8">
-        <div className="relative overflow-hidden mb-8">
-          <div className="absolute -top-4 -left-4 w-24 h-24 bg-primary/20 rounded-full blur-2xl" />
-          <h1 className="relative text-3xl font-bold bg-gradient-to-r from-primary to-emerald-300 bg-clip-text text-transparent">
-            Templates
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Start a new project with script style, voice, and visual settings already dialed in.
-          </p>
-        </div>
+      <div className="flex h-full flex-col">
+        <PageHeader
+          icon={LayoutTemplate}
+          title="Templates"
+          subtitle="Script style, voice, and visuals already dialed in"
+        />
 
+        <div className="flex-1 overflow-y-auto px-6 py-5 animate-in fade-in slide-in-from-bottom-1 duration-300">
         {error && (
-          <div className="mb-6 rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400">{error}</div>
+          <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400">{error}</div>
         )}
 
         {loading ? (
-          <p className="text-sm text-muted-foreground text-center py-12">Loading templates…</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-52 w-full rounded-xl" />)}
+          </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {templates.map((t) => (
@@ -166,12 +172,13 @@ const Templates = () => {
             ))}
 
             {templates.length === 0 && (
-              <div className="col-span-full rounded-xl border border-dashed border-border p-12 text-center text-sm text-muted-foreground">
-                No templates yet.
+              <div className="col-span-full">
+                <EmptyState icon={LayoutTemplate} title="No templates yet" />
               </div>
             )}
           </div>
         )}
+        </div>
       </div>
     </DashboardLayout>
   );

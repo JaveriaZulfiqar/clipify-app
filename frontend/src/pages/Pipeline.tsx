@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import {
-  FileText, Mic, Film, CheckCircle2, Circle, Loader2, ArrowRight, AlertTriangle,
+  FileText, Mic, Film, CheckCircle2, Circle, Loader2, ArrowRight, AlertTriangle, Workflow,
 } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
+import { PageHeader } from "@/components/PageHeader";
 import { apiFetch, apiFetchBlob } from "@/lib/apiClient";
 import { updateCurrentProject } from "@/lib/projectStore";
 
-const cardClass = "rounded-xl border border-border bg-card p-6";
+const cardClass = "rounded-xl border border-border bg-card p-5";
 
 interface ProjectResponse {
   id: string;
@@ -128,17 +129,14 @@ const Pipeline = () => {
 
   return (
     <DashboardLayout>
-      <div className="mx-auto max-w-4xl px-6 py-8">
-        <div className="relative overflow-hidden mb-8">
-          <div className="absolute -top-4 -left-4 w-24 h-24 bg-primary/20 rounded-full blur-2xl" />
-          <h1 className="relative text-3xl font-bold bg-gradient-to-r from-primary to-emerald-300 bg-clip-text text-transparent">
-            {project ? project.title : "Pipeline"}
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Track this project through script, voice, and video — regenerate any stage with feedback and resume where you left off.
-          </p>
-        </div>
+      <div className="flex h-full flex-col">
+        <PageHeader
+          icon={Workflow}
+          title={project ? project.title : "Pipeline"}
+          subtitle="Track through script, voice, and video — regenerate any stage and resume where you left off"
+        />
 
+        <div className="flex-1 overflow-y-auto px-6 py-5 animate-in fade-in slide-in-from-bottom-1 duration-300">
         {loading && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground py-12 justify-center">
             <Loader2 size={16} className="animate-spin" /> Loading pipeline…
@@ -146,7 +144,7 @@ const Pipeline = () => {
         )}
 
         {error && (
-          <div className="mb-6 rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400 flex items-center gap-2">
+          <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400 flex items-center gap-2">
             <AlertTriangle size={14} className="shrink-0" /> {error}
           </div>
         )}
@@ -219,6 +217,7 @@ const Pipeline = () => {
             </div>
           </div>
         )}
+        </div>
       </div>
     </DashboardLayout>
   );

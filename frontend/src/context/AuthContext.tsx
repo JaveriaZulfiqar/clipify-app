@@ -5,6 +5,9 @@ interface User {
   name: string;
   email: string;
   picture: string;
+  avatar_url: string | null;
+  avatar_color: string | null;
+  totp_enabled: boolean;
 }
 
 interface AuthContextType {
@@ -14,6 +17,9 @@ interface AuthContextType {
   logout: () => void;
   isAuthenticated: boolean;
   isLoading: boolean;
+  /** Re-fetches /auth/me — call after changing the avatar so the sidebar
+   * and everywhere else `user` is read picks up the change immediately. */
+  refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -67,7 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, login, logout, isAuthenticated: !!token, isLoading }}>
+    <AuthContext.Provider value={{ user, token, login, logout, isAuthenticated: !!token, isLoading, refreshUser: fetchUser }}>
       {children}
     </AuthContext.Provider>
   );

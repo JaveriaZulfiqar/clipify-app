@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Send, Loader2, CheckCircle2, AlertTriangle, FolderOpen, Youtube, Facebook, ExternalLink } from "lucide-react";
+import { ShieldCheck, Send, Loader2, CheckCircle2, AlertTriangle, FolderOpen, Youtube, Facebook, ExternalLink, Clock, X, Zap, CalendarClock, Lightbulb } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
+import { PageHeader } from "@/components/PageHeader";
+import { PipelineStepper } from "@/components/PipelineStepper";
+import { EmptyState } from "@/components/EmptyState";
 import { apiFetch } from "@/lib/apiClient";
+import { Celebration } from "@/components/Celebration";
 import { getCurrentProject } from "@/lib/projectStore";
 
-const cardClass = "rounded-xl border border-border bg-card p-6";
+const cardClass = "rounded-xl border border-border bg-card p-5";
 const labelClass = "text-sm font-medium text-foreground mb-2 block";
 const inputClass =
   "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary";
@@ -16,85 +20,218 @@ interface LinkedAccountLite {
   display_name: string | null;
 }
 
+type JobStatus = "pending" | "uploading" | "published" | "failed" | "scheduled" | "canceled";
+
+interface PublishJobRef {
+  publish_job_id: string;
+  account_id: string;
+  platform: string;
+  status: string;
+}
+
 interface PublishStatusResponse {
   publish_job_id: string;
-  status: "pending" | "uploading" | "published" | "failed";
+  status: JobStatus;
   platform: string;
   external_url: string | null;
   error_message: string | null;
+  title?: string | null;
+  published_at?: string | null;
+  scheduled_at: string | null;
 }
 
 const platformIcon: Record<string, typeof Youtube> = { youtube: Youtube, facebook: Facebook };
 
+const TERMINAL: JobStatus[] = ["published", "failed", "canceled"];
+
+// datetime-local wants "YYYY-MM-DDTHH:mm" in local time, 5 minutes out by default.
+const defaultScheduleValue = () => {
+  const d = new Date(Date.now() + 5 * 60 * 1000);
+  d.setSeconds(0, 0);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
 const Publish = () => {
   const project = getCurrentProject();
   const [accounts, setAccounts] = useState<LinkedAccountLite[]>([]);
-  const [accountId, setAccountId] = useState("");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [watermark, setWatermark] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [status, setStatus] = useState<PublishStatusResponse | null>(null);
-  const [error, setError] = useState("");
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  type PolicyItem = { id: string; level: "ok" | "info" | "warn" | "block"; title: string; detail: string; fix: string; source: string };
+  type PolicyReport = { status: "pass" | "warn" | "block"; items: PolicyItem[]; disclaimer: string };
+  const [policy, setPolicy] = useState<PolicyReport | null>(null);
+  const [policyLoading, setPolicyLoading] = useState(false);
+  const [policyAck, setPolicyAck] = useState(false);
 
-  useEffect(() => {
-    apiFetch<LinkedAccountLite[]>("/accounts")
-      .then((accs) => {
-        setAccounts(accs);
-        if (accs.length > 0) setAccountId(accs[0].id);
-      })
-      .catch(() => { /* silent — publish button below explains no accounts */ });
-
-    // Restore this project's most recent publish attempt on load — without
-    // this, navigating away (e.g. to Export) and back always showed a blank
-    // form with no sign a publish had even been tried, let alone that it
-    // failed and why. A still-in-progress attempt resumes polling too.
-    if (project?.projectId) {
-      apiFetch<PublishStatusResponse[]>(`/publish/project/${project.projectId}`)
-        .then((jobs) => {
-          const latest = jobs[0];
-          if (!latest) return;
-          setStatus(latest);
-          if (latest.status === "pending" || latest.status === "uploading") {
-            pollRef.current = setInterval(() => pollStatus(latest.publish_job_id), 4000);
-          }
-        })
-        .catch(() => { /* no prior publish history — fine, fresh form */ });
+  const runPolicyCheck = async (): Promise<PolicyReport | null> => {
+    if (!project?.projectId) return null;
+    setPolicyLoading(true);
+    try {
+      const platformForCheck = accounts.find((a) => selectedIds.includes(a.id))?.platform ?? "youtube";
+      const report = await apiFetch<PolicyReport>("/publish/compliance-check", {
+        method: "POST",
+        body: JSON.stringify({ project_id: project.projectId, platform: platformForCheck, title, description }),
+      });
+      setPolicy(report);
+      setPolicyAck(false);
+      return report;
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Could not run the policy check");
+      return null;
+    } finally {
+      setPolicyLoading(false);
     }
+  };
+  const [scheduleMode, setScheduleMode] = useState<"now" | "schedule">("now");
+  const [scheduledAt, setScheduledAt] = useState(defaultScheduleValue());
+  const [submitting, setSubmitting] = useState(false);
+  const [jobs, setJobs] = useState<PublishStatusResponse[]>([]);
+  const [error, setError] = useState("");
+  const [suggestion, setSuggestion] = useState<{
+    platform: string; personalized: boolean; hour: number; day_of_week: number | null; label: string;
+  } | null>(null);
+  const pollRefs = useRef<Record<string, ReturnType<typeof setInterval>>>({});
+  const [celebrate, setCelebrate] = useState(false);
+  // Jobs this page has watched go from "not published" to "published" —
+  // only those celebrate, not ones that were already live when the page opened.
+  const seenPending = useRef<Set<string>>(new Set());
 
-    return () => { if (pollRef.current) clearInterval(pollRef.current); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const startPolling = (jobId: string) => {
+    if (pollRefs.current[jobId]) return;
+    seenPending.current.add(jobId);
+    pollRefs.current[jobId] = setInterval(() => pollStatus(jobId), 4000);
+  };
 
   const pollStatus = async (jobId: string) => {
     try {
       const s = await apiFetch<PublishStatusResponse>(`/publish/${jobId}/status`);
-      setStatus(s);
-      if (s.status === "published" || s.status === "failed") {
-        if (pollRef.current) clearInterval(pollRef.current);
+      setJobs((prev) => prev.map((j) => (j.publish_job_id === jobId ? s : j)));
+      if (s.status === "published" && seenPending.current.has(jobId)) {
+        seenPending.current.delete(jobId);
+        setCelebrate(true);
+      }
+      if (TERMINAL.includes(s.status)) {
+        clearInterval(pollRefs.current[jobId]);
+        delete pollRefs.current[jobId];
       }
     } catch (e: unknown) {
       console.error(e);
     }
   };
 
+  useEffect(() => {
+    apiFetch<(LinkedAccountLite & { needs_reauth?: boolean })[]>("/accounts")
+      .then((accs) => {
+        setAccounts(accs);
+        // Default to every connected account selected — most projects are
+        // meant to go out everywhere with the same video, so "publish to
+        // all" should be the default, not something the user has to notice
+        // and opt into by clicking each platform.
+        if (accs.length > 0) setSelectedIds(accs.map((a) => a.id));
+      })
+      .catch(() => { /* silent — publish button below explains no accounts */ });
+
+    // Restore this project's recent publish attempts on load — without this,
+    // navigating away (e.g. to Export) and back always showed a blank form
+    // with no sign a publish had even been tried, let alone scheduled ones
+    // still waiting to fire.
+    if (project?.projectId) {
+      apiFetch<PublishStatusResponse[]>(`/publish/project/${project.projectId}`)
+        .then((jobList) => {
+          const recent = jobList.slice(0, 6);
+          setJobs(recent);
+          // Came back to the page right after a (scheduled) post went out: still worth a cheer.
+          if (recent.some((j) => j.status === "published" && j.published_at && Date.now() - new Date(j.published_at).getTime() < 120_000)) setCelebrate(true);
+          recent.forEach((j) => { if (!TERMINAL.includes(j.status)) startPolling(j.publish_job_id); });
+        })
+        .catch(() => { /* no prior publish history — fine, fresh form */ });
+    }
+
+    return () => { Object.values(pollRefs.current).forEach(clearInterval); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const toggleAccount = (id: string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  // Only meaningful when every selected account is on the same platform —
+  // with a mixed YouTube+Facebook selection there's no single "best time"
+  // to suggest, so the chip just stays hidden rather than guessing which
+  // platform to show.
+  useEffect(() => {
+    const platforms = new Set(accounts.filter((a) => selectedIds.includes(a.id)).map((a) => a.platform));
+    if (platforms.size !== 1) { setSuggestion(null); return; }
+    const platform = [...platforms][0];
+    apiFetch<typeof suggestion>(`/analytics/suggested-time?platform=${platform}`)
+      .then(setSuggestion)
+      .catch(() => setSuggestion(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedIds, accounts]);
+
+  const applySuggestion = () => {
+    if (!suggestion) return;
+    const now = new Date();
+    const target = new Date(now);
+    target.setHours(suggestion.hour, 0, 0, 0);
+    if (suggestion.day_of_week !== null) {
+      // Backend: 0=Monday..6=Sunday. JS Date#getDay(): 0=Sunday..6=Saturday.
+      const jsTargetDay = (suggestion.day_of_week + 1) % 7;
+      let diff = (jsTargetDay - now.getDay() + 7) % 7;
+      if (diff === 0 && target <= now) diff = 7;
+      target.setDate(now.getDate() + diff);
+    } else if (target <= now) {
+      target.setDate(now.getDate() + 1);
+    }
+    const pad = (n: number) => String(n).padStart(2, "0");
+    setScheduledAt(`${target.getFullYear()}-${pad(target.getMonth() + 1)}-${pad(target.getDate())}T${pad(target.getHours())}:${pad(target.getMinutes())}`);
+    setScheduleMode("schedule");
+  };
+
   const handlePublish = async () => {
     if (!project?.projectId) { setError("Open a project with an assembled video first."); return; }
-    if (!accountId) { setError("Connect a YouTube or Facebook account first."); return; }
+    if (selectedIds.length === 0) { setError("Select at least one platform to publish to."); return; }
     if (!title.trim()) { setError("Give the video a title."); return; }
+
+    let scheduled_at: string | null = null;
+    if (scheduleMode === "schedule") {
+      if (!scheduledAt) { setError("Pick a date and time to schedule for."); return; }
+      const dt = new Date(scheduledAt);
+      if (Number.isNaN(dt.getTime()) || dt.getTime() <= Date.now()) {
+        setError("Scheduled time must be in the future.");
+        return;
+      }
+      scheduled_at = dt.toISOString();
+    }
+
+    // Policy gate: run the check, and if anything needs attention, stop until
+    // the person has read it and confirmed.
+    const report = policy ?? (await runPolicyCheck());
+    if (report && report.status !== "pass" && !policyAck) {
+      setError(report.status === "block"
+        ? "The policy check found serious issues — read them below, fix them or confirm, then publish again."
+        : "The policy check has warnings — read them below and tick the box to publish anyway.");
+      return;
+    }
+
     setError("");
     setSubmitting(true);
     try {
-      const res = await apiFetch<{ publish_job_id: string; status: string }>("/publish", {
+      const refs = await apiFetch<PublishJobRef[]>("/publish", {
         method: "POST",
         body: JSON.stringify({
-          project_id: project.projectId, account_id: accountId,
-          title, description, watermark,
+          project_id: project.projectId, account_ids: selectedIds,
+          title, description, watermark, scheduled_at,
         }),
       });
-      setStatus({ publish_job_id: res.publish_job_id, status: "pending", platform: "", external_url: null, error_message: null });
-      pollRef.current = setInterval(() => pollStatus(res.publish_job_id), 4000);
+      const newJobs: PublishStatusResponse[] = refs.map((r) => ({
+        publish_job_id: r.publish_job_id, status: r.status as JobStatus, platform: r.platform,
+        external_url: null, error_message: null, scheduled_at,
+      }));
+      setJobs((prev) => [...newJobs, ...prev]);
+      newJobs.forEach((j) => { if (!TERMINAL.includes(j.status)) startPolling(j.publish_job_id); });
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Could not start publishing");
     } finally {
@@ -102,114 +239,288 @@ const Publish = () => {
     }
   };
 
+  const [retryingThumb, setRetryingThumb] = useState<string | null>(null);
+  const retryThumbnail = async (jobId: string) => {
+    setRetryingThumb(jobId);
+    try {
+      await apiFetch(`/publish/${jobId}/retry-thumbnail`, { method: "POST" });
+      setJobs((prev) => prev.map((j) => (j.publish_job_id === jobId ? { ...j, error_message: null } : j)));
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : "Could not attach the thumbnail";
+      setJobs((prev) => prev.map((j) => (j.publish_job_id === jobId ? { ...j, error_message: msg } : j)));
+    } finally {
+      setRetryingThumb(null);
+    }
+  };
+
+  const cancelJob = async (jobId: string) => {
+    try {
+      await apiFetch(`/publish/${jobId}`, { method: "DELETE" });
+      setJobs((prev) => prev.map((j) => (j.publish_job_id === jobId ? { ...j, status: "canceled" } : j)));
+      if (pollRefs.current[jobId]) { clearInterval(pollRefs.current[jobId]); delete pollRefs.current[jobId]; }
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Could not cancel this scheduled publish");
+    }
+  };
+
   return (
     <DashboardLayout>
-      <div className="mx-auto max-w-3xl px-6 py-8">
-        <div className="relative overflow-hidden mb-8">
-          <div className="absolute -top-4 -left-4 w-24 h-24 bg-primary/20 rounded-full blur-2xl" />
-          <h1 className="relative text-3xl font-bold bg-gradient-to-r from-primary to-emerald-300 bg-clip-text text-transparent">
-            Publish
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">Send the assembled video straight to a connected YouTube or Facebook account.</p>
-        </div>
+      <Celebration show={celebrate} onDone={() => setCelebrate(false)} />
+      <div className="flex h-full flex-col">
+        <PageHeader
+          icon={Send}
+          title="Publish"
+          subtitle="Send the assembled video to one or more connected accounts, now or on a schedule"
+          stepper={<PipelineStepper current="publish" />}
+          actions={
+            <button
+              onClick={handlePublish}
+              disabled={submitting}
+              className="relative overflow-hidden flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-md shadow-primary/30 hover:brightness-110 active:scale-95 transition-all disabled:opacity-50"
+            >
+              {submitting
+                ? <><Loader2 size={13} className="animate-spin" /> Starting…</>
+                : scheduleMode === "schedule"
+                ? <><CalendarClock size={13} /> Schedule</>
+                : <><Send size={13} /> Publish now</>}
+            </button>
+          }
+        />
 
-        {!project?.projectId && (
-          <div className="mb-6 rounded-lg border border-primary/30 bg-primary/5 p-4 text-sm text-foreground flex items-center gap-3">
-            <FolderOpen size={16} className="text-primary shrink-0" />
-            No project selected. <Link to="/projects" className="text-primary hover:underline ml-1">Open one</Link> with an assembled video first.
-          </div>
-        )}
-
-        {accounts.length === 0 && (
-          <div className="mb-6 rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-amber-200/90">
-            No accounts connected yet. <Link to="/accounts" className="text-primary hover:underline">Connect YouTube or Facebook</Link> first.
-          </div>
-        )}
-
-        <div className={`${cardClass} border-t-2 border-t-primary/50`}>
-          <div className="flex flex-col gap-5">
-            <div>
-              <label className={labelClass}>Publish to</label>
-              <div className="flex gap-2 flex-wrap">
-                {accounts.map((acc) => {
-                  const Icon = platformIcon[acc.platform] ?? Send;
-                  return (
-                    <button
-                      key={acc.id}
-                      onClick={() => setAccountId(acc.id)}
-                      className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors
-                        ${accountId === acc.id ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-secondary/80"}`}
-                    >
-                      <Icon size={14} /> {acc.display_name ?? acc.platform}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div>
-              <label className={labelClass}>Title</label>
-              <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Video title" maxLength={100} />
-            </div>
-
-            <div>
-              <label className={labelClass}>Description</label>
-              <textarea className={`${inputClass} min-h-24 resize-y`} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional description / caption" />
-            </div>
-
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-foreground">Add Clipify watermark</span>
-              <button
-                onClick={() => setWatermark(!watermark)}
-                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors cursor-pointer ${watermark ? "bg-primary" : "bg-secondary"}`}
-              >
-                <span className={`inline-block h-4 w-4 rounded-full bg-white transform transition-transform ${watermark ? "translate-x-6" : "translate-x-1"}`} />
-              </button>
-            </div>
-          </div>
-
-          <button
-            onClick={handlePublish}
-            disabled={submitting || status?.status === "pending" || status?.status === "uploading"}
-            className="mt-6 relative w-full overflow-hidden flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-md shadow-primary/30 hover:brightness-110 active:scale-[0.99] transition-all disabled:opacity-50 before:absolute before:inset-0 before:bg-gradient-to-b before:from-white/15 before:to-transparent before:pointer-events-none"
-          >
-            {submitting || status?.status === "pending" || status?.status === "uploading"
-              ? <><Loader2 size={14} className="animate-spin" /> {status?.status === "uploading" ? "Uploading…" : "Starting…"}</>
-              : <><Send size={14} /> Publish</>}
-          </button>
-        </div>
-
-        {error && (
-          <div className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400">{error}</div>
-        )}
-
-        {status && (
-          <div className={`${cardClass} mt-6`}>
-            <div className="flex items-center gap-3">
-              {status.status === "published" ? (
-                <CheckCircle2 size={16} className="text-primary" />
-              ) : status.status === "failed" ? (
-                <AlertTriangle size={16} className="text-red-400" />
-              ) : (
-                <Loader2 size={16} className="text-primary animate-spin" />
+        <div className="flex-1 overflow-y-auto px-6 py-5 animate-in fade-in slide-in-from-bottom-1 duration-300">
+          {(!project?.projectId || accounts.length === 0) && (
+            <div className="flex flex-col gap-2 mb-4">
+              {!project?.projectId && (
+                <div className="rounded-lg border border-primary/30 bg-primary/5 p-3.5 text-sm text-foreground flex items-center gap-3">
+                  <FolderOpen size={16} className="text-primary shrink-0" />
+                  No project selected. <Link to="/projects" className="text-primary hover:underline ml-1">Open one</Link> with an assembled video first.
+                </div>
               )}
-              <div>
-                <p className="text-sm font-medium">
-                  {status.status === "published" ? "Published!"
-                    : status.status === "failed" ? "Publish failed"
-                    : status.status === "uploading" ? "Uploading to platform…"
-                    : "Queued…"}
-                </p>
-                {status.error_message && <p className="text-xs text-red-400 mt-1">{status.error_message}</p>}
-              </div>
+              {accounts.length === 0 && (
+                <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3.5 text-sm text-amber-200/90">
+                  No accounts connected yet. <Link to="/accounts" className="text-primary hover:underline">Connect YouTube or Facebook</Link> first.
+                </div>
+              )}
             </div>
-            {status.external_url && (
-              <a href={status.external_url} target="_blank" rel="noreferrer" className="mt-4 flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:brightness-110 active:scale-95 transition-all w-fit">
-                <ExternalLink size={13} /> View live
-              </a>
-            )}
+          )}
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className={`${cardClass} border-t-2 border-t-primary/50`}>
+              <div className="flex flex-col gap-4">
+                <div>
+                  <label className={labelClass}>Publish to (select one or more)</label>
+                  <div className="flex gap-2 flex-wrap">
+                    {accounts.map((acc) => {
+                      const Icon = platformIcon[acc.platform] ?? Send;
+                      const selected = selectedIds.includes(acc.id);
+                      return (
+                        <button
+                          key={acc.id}
+                          onClick={() => toggleAccount(acc.id)}
+                          className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors border
+                            ${selected ? "bg-primary text-primary-foreground border-primary" : "bg-secondary text-foreground border-transparent hover:bg-secondary/80"}`}
+                        >
+                          <Icon size={14} /> {acc.display_name ?? acc.platform}
+                          {selected && <CheckCircle2 size={13} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label className={labelClass}>When</label>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => setScheduleMode("now")}
+                      className={`flex-1 flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors
+                        ${scheduleMode === "now" ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-secondary/80"}`}
+                    >
+                      <Zap size={14} /> Post now
+                    </button>
+                    <button
+                      onClick={() => setScheduleMode("schedule")}
+                      className={`flex-1 flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors
+                        ${scheduleMode === "schedule" ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-secondary/80"}`}
+                    >
+                      <CalendarClock size={14} /> Schedule for later
+                    </button>
+                  </div>
+                  {scheduleMode === "schedule" && (
+                    <input
+                      type="datetime-local"
+                      className={`${inputClass} mt-2`}
+                      value={scheduledAt}
+                      min={defaultScheduleValue()}
+                      onChange={(e) => setScheduledAt(e.target.value)}
+                    />
+                  )}
+                  {suggestion && (
+                    <button
+                      onClick={applySuggestion}
+                      className="mt-2 flex w-full items-start gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-left text-xs text-foreground hover:bg-primary/10 transition-colors"
+                    >
+                      <Lightbulb size={13} className="text-primary shrink-0 mt-0.5" />
+                      <span>
+                        {suggestion.personalized ? "Best time to post: " : "Suggested time: "}
+                        <strong>{suggestion.label}</strong>
+                        {!suggestion.personalized && <span className="text-muted-foreground"> — personalizes once you have a few published videos</span>}
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                <div>
+                  <label className={labelClass}>Title</label>
+                  <input className={inputClass} value={title} onChange={(e) => { setTitle(e.target.value); setPolicy(null); }} placeholder="Video title" maxLength={100} />
+                </div>
+
+                <div>
+                  <label className={labelClass}>Description</label>
+                  <textarea className={`${inputClass} min-h-20 resize-y`} value={description} onChange={(e) => { setDescription(e.target.value); setPolicy(null); }} placeholder="Optional description / caption" />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium text-foreground">Add Clipify watermark</span>
+                  <button
+                    onClick={() => setWatermark(!watermark)}
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors cursor-pointer ${watermark ? "bg-primary" : "bg-secondary"}`}
+                  >
+                    <span className={`inline-block h-4 w-4 rounded-full bg-white transform transition-transform ${watermark ? "translate-x-6" : "translate-x-1"}`} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-4 rounded-lg border border-border p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <ShieldCheck size={15} className="text-primary" />
+                  <span className="text-sm font-semibold text-foreground">YouTube policy check</span>
+                  <button
+                    onClick={runPolicyCheck}
+                    disabled={policyLoading || !project?.projectId}
+                    className="ml-auto flex items-center gap-1.5 rounded-lg bg-secondary px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-secondary/80 disabled:opacity-50"
+                  >
+                    {policyLoading ? <><Loader2 size={12} className="animate-spin" /> Checking…</> : policy ? "Check again" : "Run check"}
+                  </button>
+                </div>
+                {!policy && !policyLoading && (
+                  <p className="mt-2 text-xs text-muted-foreground">Reads your title, description and script against YouTube's rules before anything is posted. It also runs automatically when you press Publish.</p>
+                )}
+                {policy && (
+                  <div className="mt-3 flex flex-col gap-2">
+                    <p className={`text-xs font-semibold ${policy.status === "pass" ? "text-emerald-500" : policy.status === "warn" ? "text-amber-500" : "text-red-400"}`}>
+                      {policy.status === "pass" ? "No problems found" : policy.status === "warn" ? "Some things need a look" : "Serious issues found"}
+                    </p>
+                    {policy.items.map((i) => (
+                      <div key={i.id + i.title} className={`rounded-md border px-2.5 py-2 text-xs ${
+                        i.level === "block" ? "border-red-500/40 bg-red-500/5" : i.level === "warn" ? "border-amber-500/40 bg-amber-500/5" : "border-border bg-secondary/30"}`}>
+                        <p className="font-medium text-foreground">{i.title}</p>
+                        <p className="mt-0.5 text-muted-foreground">{i.detail}</p>
+                        {i.fix && <p className="mt-0.5 text-foreground/80">Fix: {i.fix}</p>}
+                        {i.source && <a href={i.source} target="_blank" rel="noreferrer" className="mt-0.5 inline-block text-primary hover:underline">Read the rule</a>}
+                      </div>
+                    ))}
+                    {policy.status !== "pass" && (
+                      <label className="flex cursor-pointer items-start gap-2 text-xs text-muted-foreground">
+                        <input type="checkbox" checked={policyAck} onChange={(e) => setPolicyAck(e.target.checked)} className="mt-0.5" />
+                        <span>I've read these and want to publish anyway.</span>
+                      </label>
+                    )}
+                    <p className="text-[11px] text-muted-foreground">{policy.disclaimer}</p>
+                  </div>
+                )}
+              </div>
+
+              {error && (
+                <div className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">{error}</div>
+              )}
+            </div>
+
+            <div className={`${cardClass} border-t-2 border-t-primary/50`}>
+              {jobs.length === 0 ? (
+                <EmptyState icon={Send} title="Nothing published yet" description="Fill in the details and hit Publish — status will show up here." />
+              ) : (
+                <div className="flex flex-col gap-3 max-h-[26rem] overflow-y-auto pr-1">
+                  {jobs.map((job) => {
+                    const Icon = platformIcon[job.platform] ?? Send;
+                    return (
+                      <div key={job.publish_job_id} className="rounded-lg border border-border bg-background/50 p-3">
+                        <div className="flex items-center gap-2.5">
+                          <Icon size={15} className="text-muted-foreground shrink-0" />
+                          {job.status === "published" ? (
+                            <CheckCircle2 size={16} className="text-primary shrink-0" />
+                          ) : job.status === "failed" ? (
+                            <AlertTriangle size={16} className="text-red-400 shrink-0" />
+                          ) : job.status === "canceled" ? (
+                            <X size={16} className="text-muted-foreground shrink-0" />
+                          ) : job.status === "scheduled" ? (
+                            <Clock size={16} className="text-amber-400 shrink-0" />
+                          ) : (
+                            <Loader2 size={16} className="text-primary animate-spin shrink-0" />
+                          )}
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium capitalize">
+                              {job.platform} ·{" "}
+                              {job.status === "published" ? "Published"
+                                : job.status === "failed" ? "Failed"
+                                : job.status === "canceled" ? "Canceled"
+                                : job.status === "scheduled" ? "Scheduled"
+                                : job.status === "uploading" ? "Uploading…"
+                                : "Queued…"}
+                            </p>
+                            {job.status === "scheduled" && job.scheduled_at && (
+                              <p className="text-xs text-muted-foreground">
+                                {new Date(job.scheduled_at).toLocaleString()}
+                              </p>
+                            )}
+                            {job.error_message && (
+                              <div>
+                                <p className="text-xs text-red-400 mt-0.5">{job.error_message}</p>
+                                {job.error_message.includes("thumbnail could not be attached") && (
+                                  <button
+                                    onClick={() => retryThumbnail(job.publish_job_id)}
+                                    disabled={retryingThumb === job.publish_job_id}
+                                    className="mt-1 mr-3 inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground hover:brightness-110 disabled:opacity-50"
+                                  >
+                                    {retryingThumb === job.publish_job_id ? <Loader2 size={11} className="animate-spin" /> : null} Retry thumbnail
+                                  </button>
+                                )}
+                                {job.error_message.toLowerCase().includes("reconnect") && (
+                                  <Link to="/accounts" className="text-xs text-primary hover:underline">Reconnect this account →</Link>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                          {job.status === "scheduled" && (
+                            <button
+                              onClick={() => cancelJob(job.publish_job_id)}
+                              className="text-[10px] text-muted-foreground hover:text-red-400 transition-colors flex items-center gap-0.5 shrink-0"
+                            >
+                              <X size={10} /> Cancel
+                            </button>
+                          )}
+                        </div>
+                        {job.status === "published" && job.external_url && (
+                          <div className="mt-2 pl-[3.375rem]">
+                            <a href={job.external_url} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-xs text-primary hover:underline w-fit">
+                              <ExternalLink size={12} /> View live
+                            </a>
+                            {job.platform === "youtube" && (
+                              <p className="text-[11px] text-muted-foreground mt-1 max-w-xs">
+                                YouTube typically takes a few minutes to finish processing a fresh upload —
+                                if it says "processing" when you open it, that's normal.
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
-        )}
+        </div>
       </div>
     </DashboardLayout>
   );

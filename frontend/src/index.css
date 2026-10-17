@@ -1,91 +1,121 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700;800&display=swap');
+@font-face { font-family: 'Anton'; src: url('/fonts/Anton-Regular.ttf') format('truetype'); font-display: swap; }
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* CLIPIFY Design System — Shiny black + solid amber theme. */
+/* CLIPIFY Design System — "Ember & Teal": a warm coral action color against
+   a cool charcoal ground, with teal as the secondary accent. Replaces the
+   old flat amber-on-near-black look (one hue doing every job — primary,
+   accent, status, sidebar — reads as unconsidered). Both themes are real,
+   independently tuned token sets, not one inverted into the other; which
+   one applies is controlled by the `dark` class on <html>, toggled by
+   ThemeContext and persisted to localStorage (see src/context/ThemeContext.tsx). */
 
 @layer base {
   :root {
-    /* Page background — shiny black */
-    --background: 0 0% 4%;
-    --foreground: 0 0% 98%;
+    /* Light theme — warm off-white, not pure white. */
+    --background: 30 25% 97%;
+    --foreground: 210 24% 12%;
 
-    /* Card — glossy dark */
-    --card: 0 0% 8%;
-    --card-foreground: 0 0% 98%;
+    --card: 0 0% 100%;
+    --card-foreground: 210 24% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 210 24% 12%;
 
-    --popover: 0 0% 8%;
-    --popover-foreground: 0 0% 98%;
+    /* Primary accent — ember coral */
+    --primary: 16 82% 48%;
+    --primary-foreground: 0 0% 100%;
 
-    /* Primary accent — solid amber #f59e0b */
-    --primary: 38 92% 50%;
-    --primary-foreground: 0 0% 0%;
+    /* Secondary accent — teal, for contrast against the warm primary */
+    --accent-2: 186 68% 34%;
+    --accent-2-foreground: 0 0% 100%;
 
-    --secondary: 0 0% 12%;
-    --secondary-foreground: 0 0% 98%;
+    --secondary: 30 20% 93%;
+    --secondary-foreground: 210 24% 12%;
 
-    --muted: 0 0% 12%;
-    --muted-foreground: 0 0% 50%;
+    --muted: 30 16% 92%;
+    --muted-foreground: 210 12% 40%;
 
-    --accent: 38 92% 50%;
-    --accent-foreground: 0 0% 0%;
+    --accent: 16 82% 48%;
+    --accent-foreground: 0 0% 100%;
 
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 98%;
+    --destructive: 0 72% 45%;
+    --destructive-foreground: 0 0% 100%;
 
-    /* Border — subtle dark grey */
-    --border: 0 0% 16%;
-    --input: 0 0% 16%;
-    --ring: 38 92% 50%;
+    --border: 30 15% 87%;
+    --input: 30 15% 87%;
+    --ring: 16 82% 48%;
+
+    --card-hover: 30 20% 95%;
+    --card-elevated: 0 0% 100%;
 
     --radius: 0.75rem;
 
-    /* Status dots */
-    --status-online: 38 92% 50%;
-    --status-offline: 0 0% 40%;
-    --status-warning: 38 92% 50%;
+    /* Status is semantic and deliberately separate from the primary accent —
+       a "connected" dot shouldn't share a hue with a call-to-action button. */
+    --status-online: 152 55% 36%;
+    --status-offline: 210 10% 60%;
+    --status-warning: 38 90% 45%;
 
-    /* Sidebar */
-    --sidebar-background: 0 0% 6%;
-    --sidebar-foreground: 0 0% 98%;
-    --sidebar-primary: 38 92% 50%;
-    --sidebar-primary-foreground: 0 0% 0%;
-    --sidebar-accent: 0 0% 12%;
-    --sidebar-accent-foreground: 0 0% 98%;
-    --sidebar-border: 0 0% 16%;
-    --sidebar-ring: 38 92% 50%;
+    --sidebar-background: 30 22% 95%;
+    --sidebar-foreground: 210 24% 12%;
+    --sidebar-primary: 16 82% 48%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 30 18% 90%;
+    --sidebar-accent-foreground: 210 24% 12%;
+    --sidebar-border: 30 15% 85%;
+    --sidebar-ring: 16 82% 48%;
   }
 
   .dark {
-    --background: 0 0% 4%;
-    --foreground: 0 0% 98%;
-    --card: 0 0% 8%;
-    --card-foreground: 0 0% 98%;
-    --popover: 0 0% 8%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 38 92% 50%;
-    --primary-foreground: 0 0% 0%;
-    --secondary: 0 0% 12%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 0 0% 12%;
-    --muted-foreground: 0 0% 50%;
-    --accent: 38 92% 50%;
-    --accent-foreground: 0 0% 0%;
+    /* Dark theme (default) — cool charcoal, not flat black. */
+    --background: 210 20% 7%;
+    --foreground: 210 20% 96%;
+
+    --card: 210 16% 10%;
+    --card-foreground: 210 20% 96%;
+    --popover: 210 16% 10%;
+    --popover-foreground: 210 20% 96%;
+
+    --primary: 16 88% 58%;
+    --primary-foreground: 210 20% 8%;
+
+    --accent-2: 186 72% 48%;
+    --accent-2-foreground: 210 20% 8%;
+
+    --secondary: 210 14% 14%;
+    --secondary-foreground: 210 20% 96%;
+
+    --muted: 210 14% 14%;
+    --muted-foreground: 210 10% 60%;
+
+    --accent: 16 88% 58%;
+    --accent-foreground: 210 20% 8%;
+
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 16%;
-    --input: 0 0% 16%;
-    --ring: 38 92% 50%;
-    --sidebar-background: 0 0% 6%;
-    --sidebar-foreground: 0 0% 98%;
-    --sidebar-primary: 38 92% 50%;
-    --sidebar-primary-foreground: 0 0% 0%;
-    --sidebar-accent: 0 0% 12%;
-    --sidebar-accent-foreground: 0 0% 98%;
-    --sidebar-border: 0 0% 16%;
-    --sidebar-ring: 38 92% 50%;
+
+    --border: 210 14% 18%;
+    --input: 210 14% 18%;
+    --ring: 16 88% 58%;
+
+    --card-hover: 210 16% 13%;
+    --card-elevated: 210 16% 16%;
+
+    --status-online: 152 55% 45%;
+    --status-offline: 210 10% 40%;
+    --status-warning: 38 92% 55%;
+
+    --sidebar-background: 210 20% 6%;
+    --sidebar-foreground: 210 20% 96%;
+    --sidebar-primary: 16 88% 58%;
+    --sidebar-primary-foreground: 210 20% 8%;
+    --sidebar-accent: 210 14% 13%;
+    --sidebar-accent-foreground: 210 20% 96%;
+    --sidebar-border: 210 14% 16%;
+    --sidebar-ring: 16 88% 58%;
   }
 }
 
@@ -94,12 +124,67 @@
     @apply border-border;
   }
 
-  html {
-    @apply dark;
-  }
-
   body {
     @apply bg-background text-foreground font-sans antialiased;
     font-family: 'Inter', system-ui, sans-serif;
+  }
+}
+
+/* Custom range-input track/thumb — `appearance-none` (used everywhere a
+   slider needs a themed track) strips ALL native rendering, including the
+   part `accent-color` would otherwise draw. Without an explicit track/thumb
+   here the input renders with no visible track at all (volume, brightness,
+   contrast, saturation sliders were all invisible, just an empty hit area). */
+input[type="range"] {
+  height: 1.25rem;
+  background: transparent;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: hsl(var(--secondary));
+}
+input[type="range"]::-moz-range-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: hsl(var(--secondary));
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  margin-top: -6px;
+  height: 18px;
+  width: 18px;
+  border-radius: 9999px;
+  background: hsl(var(--primary));
+  border: 2px solid hsl(var(--background));
+  box-shadow: 0 1px 4px hsl(var(--foreground) / 0.25);
+  cursor: pointer;
+}
+input[type="range"]::-moz-range-thumb {
+  height: 18px;
+  width: 18px;
+  border-radius: 9999px;
+  background: hsl(var(--primary));
+  border: 2px solid hsl(var(--background));
+  box-shadow: 0 1px 4px hsl(var(--foreground) / 0.25);
+  cursor: pointer;
+}
+input[type="range"]:focus-visible {
+  outline: none;
+}
+input[type="range"]:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px hsl(var(--primary) / 0.35);
+}
+
+/* Respect the OS-level motion preference for the page-mount fade/slide-in
+   and any other animate-in usage — without this, users who've asked their
+   system to reduce motion still get it on every page navigation. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

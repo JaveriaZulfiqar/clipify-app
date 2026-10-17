@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, ResponsiveContainer } from "recharts";
-import { BarChart3, Eye, Heart, MessageCircle, Loader2, FolderOpen, ExternalLink, Sparkles } from "lucide-react";
+import { BarChart3, Eye, Heart, MessageCircle, FolderOpen, ExternalLink, Sparkles, Loader2, Lightbulb } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState } from "@/components/EmptyState";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { apiFetch } from "@/lib/apiClient";
 import { getCurrentProject } from "@/lib/projectStore";
 
-const cardClass = "rounded-xl border border-border bg-card p-6";
+const cardClass = "rounded-xl border border-border bg-card p-5";
 
 interface MetricsPoint {
   views: number | null;
@@ -48,6 +51,11 @@ const Analytics = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const [suggestions, setSuggestions] = useState<string[] | null>(null);
+  const [suggestionsBasedOn, setSuggestionsBasedOn] = useState("");
+  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
+  const [suggestionsError, setSuggestionsError] = useState("");
+
   useEffect(() => {
     if (!project?.projectId) { setLoading(false); return; }
     apiFetch<PublishedVideoStats[]>(`/analytics/project/${project.projectId}`)
@@ -56,43 +64,53 @@ const Analytics = () => {
       .finally(() => setLoading(false));
   }, [project?.projectId]);
 
+  const loadSuggestions = () => {
+    if (!project?.projectId) return;
+    setSuggestionsLoading(true);
+    setSuggestionsError("");
+    apiFetch<{ suggestions: string[]; based_on: string }>(`/analytics/project/${project.projectId}/suggestions`)
+      .then((res) => { setSuggestions(res.suggestions); setSuggestionsBasedOn(res.based_on); })
+      .catch((e: unknown) => setSuggestionsError(e instanceof Error ? e.message : "Could not generate suggestions"))
+      .finally(() => setSuggestionsLoading(false));
+  };
+
   return (
     <DashboardLayout>
-      <div className="mx-auto max-w-4xl px-6 py-8">
-        <div className="relative overflow-hidden mb-8">
-          <div className="absolute -top-4 -left-4 w-24 h-24 bg-primary/20 rounded-full blur-2xl" />
-          <h1 className="relative text-3xl font-bold bg-gradient-to-r from-primary to-emerald-300 bg-clip-text text-transparent">
-            Analytics
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Performance for this project's published videos — refreshed hourly.
-          </p>
-        </div>
+      <div className="flex h-full flex-col">
+        <PageHeader
+          icon={BarChart3}
+          title="Analytics"
+          subtitle="Performance for this project's published videos — refreshed hourly"
+        />
 
+        <div className="flex-1 overflow-y-auto px-6 py-5 animate-in fade-in slide-in-from-bottom-1 duration-300">
         {!project?.projectId && (
-          <div className="mb-6 rounded-lg border border-primary/30 bg-primary/5 p-4 text-sm text-foreground flex items-center gap-3">
+          <div className="mb-4 rounded-lg border border-primary/30 bg-primary/5 p-3.5 text-sm text-foreground flex items-center gap-3">
             <FolderOpen size={16} className="text-primary shrink-0" />
             No project selected. <Link to="/projects" className="text-primary hover:underline ml-1">Open one</Link> first.
           </div>
         )}
 
         {error && (
-          <div className="mb-6 rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400">{error}</div>
+          <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400">{error}</div>
         )}
 
         {loading && (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground py-12 justify-center">
-            <Loader2 size={16} className="animate-spin" /> Loading analytics…
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {[0, 1].map((i) => <Skeleton key={i} className="h-56 w-full rounded-xl" />)}
           </div>
         )}
 
         {!loading && project?.projectId && stats.length === 0 && !error && (
-          <div className="rounded-xl border border-dashed border-border p-12 text-center text-sm text-muted-foreground">
-            Nothing published from this project yet. <Link to="/publish" className="text-primary hover:underline">Publish a video</Link> to start collecting stats.
-          </div>
+          <EmptyState
+            icon={BarChart3}
+            title="Nothing published from this project yet"
+            description="Publish a video to start collecting stats."
+            action={<Link to="/publish" className="text-xs font-medium text-primary hover:underline">Go to Publish →</Link>}
+          />
         )}
 
-        <div className="flex flex-col gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {stats.map((s) => (
             <div key={s.publish_job_id} className={`${cardClass} border-t-2 border-t-primary/50`}>
               <div className="flex items-center justify-between mb-5">
@@ -142,7 +160,50 @@ const Analytics = () => {
           ))}
         </div>
 
-        <div className={`${cardClass} mt-6 flex items-start gap-3`}>
+        {stats.length > 0 && (
+          <div className={`${cardClass} mt-4`}>
+            <div className="flex items-center justify-between gap-3 mb-1">
+              <div className="flex items-start gap-3">
+                <div className="rounded-lg bg-primary/10 p-2 text-primary shrink-0"><Lightbulb size={16} /></div>
+                <div>
+                  <p className="text-sm font-medium">Improve your next video</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    AI suggestions based on your view/engagement trend and real viewer comments on your most recent published video.
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={loadSuggestions}
+                disabled={suggestionsLoading}
+                className="shrink-0 flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:brightness-110 active:scale-95 transition-all disabled:opacity-50"
+              >
+                {suggestionsLoading ? <><Loader2 size={12} className="animate-spin" /> Analyzing…</> : <><Sparkles size={12} /> Get suggestions</>}
+              </button>
+            </div>
+
+            {suggestionsError && (
+              <div className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">{suggestionsError}</div>
+            )}
+
+            {suggestions && (
+              <div className="mt-3 pl-11">
+                <ul className="flex flex-col gap-2">
+                  {suggestions.map((s, i) => (
+                    <li key={i} className="flex items-start gap-2 text-sm text-foreground">
+                      <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-primary shrink-0" />
+                      {s}
+                    </li>
+                  ))}
+                </ul>
+                {suggestionsBasedOn && (
+                  <p className="text-[11px] text-muted-foreground mt-3">Based on: {suggestionsBasedOn}</p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className={`${cardClass} mt-4 flex items-start gap-3`}>
           <div className="rounded-lg bg-primary/10 p-2 text-primary shrink-0"><Sparkles size={16} /></div>
           <div>
             <p className="text-sm font-medium">Hook strength scoring</p>
@@ -150,6 +211,7 @@ const Analytics = () => {
               Available from the Script Engine — generate a script, then score any of its hook options against how likely it is to stop a scroll.
             </p>
           </div>
+        </div>
         </div>
       </div>
     </DashboardLayout>

@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { Plus, Youtube, Facebook, X, Loader2 } from "lucide-react";
+import { Plus, Youtube, Facebook, X, Loader2, Link2, RefreshCw, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiFetch } from "@/lib/apiClient";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/EmptyState";
 
 export interface LinkedAccount {
   id: string;
@@ -9,6 +11,7 @@ export interface LinkedAccount {
   external_page_id: string;
   display_name: string | null;
   scopes: string | null;
+  needs_reauth: boolean;
 }
 
 const platformMeta: Record<string, { name: string; icon: typeof Youtube }> = {
@@ -57,10 +60,6 @@ export function LinkedAccounts({ accounts, loading, onDisconnected }: LinkedAcco
 
   return (
     <section>
-      <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-lg font-semibold">Linked Accounts</h2>
-      </div>
-
       {error && (
         <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">{error}</div>
       )}
@@ -90,9 +89,13 @@ export function LinkedAccounts({ accounts, loading, onDisconnected }: LinkedAcco
       </div>
 
       {loading ? (
-        <p className="text-sm text-muted-foreground text-center py-8">Loading accounts…</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-4">
+          {[0, 1].map((i) => <Skeleton key={i} className="h-20 w-full rounded-xl" />)}
+        </div>
       ) : accounts.length === 0 ? (
-        <p className="text-sm text-muted-foreground mt-4">No accounts connected yet.</p>
+        <div className="mt-4">
+          <EmptyState icon={Link2} title="No accounts connected yet" description="Connect YouTube or Facebook above to enable publishing." />
+        </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-4">
           {accounts.map((acc) => {
@@ -108,10 +111,32 @@ export function LinkedAccounts({ accounts, loading, onDisconnected }: LinkedAcco
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium truncate">{acc.display_name ?? meta?.name ?? acc.platform}</p>
-                  <p className="text-xs text-muted-foreground truncate">{meta?.name ?? acc.platform}</p>
+                  {acc.needs_reauth ? (
+                    <p className="text-xs text-amber-400 truncate flex items-center gap-1">
+                      <AlertTriangle size={10} /> Reconnect needed
+                    </p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground truncate">{meta?.name ?? acc.platform}</p>
+                  )}
                 </div>
                 <div className="flex flex-col items-end gap-1">
-                  <span className={cn("h-2 w-2 rounded-full", "bg-status-online shadow-[0_0_8px_hsl(var(--status-online))]")} />
+                  <span
+                    className={cn(
+                      "h-2 w-2 rounded-full",
+                      acc.needs_reauth
+                        ? "bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.6)]"
+                        : "bg-status-online shadow-[0_0_8px_hsl(var(--status-online))]",
+                    )}
+                  />
+                  {acc.needs_reauth && (
+                    <button
+                      onClick={() => connect(acc.platform as "youtube" | "facebook")}
+                      disabled={connecting === acc.platform}
+                      className="text-[10px] text-amber-400 hover:text-amber-300 transition-colors flex items-center gap-0.5"
+                    >
+                      {connecting === acc.platform ? <Loader2 size={10} className="animate-spin" /> : <RefreshCw size={10} />} Reconnect
+                    </button>
+                  )}
                   <button
                     onClick={() => disconnect(acc.id)}
                     disabled={disconnecting === acc.id}

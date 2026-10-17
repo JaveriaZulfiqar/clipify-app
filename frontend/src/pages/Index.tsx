@@ -1,12 +1,33 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { FileText, Mic, Sparkles, Plus, History, SlidersHorizontal, Globe, BarChart3, ArrowRight, Workflow } from "lucide-react";
+import {
+  FileText, Mic, Sparkles, Plus, History, SlidersHorizontal, Globe, ArrowRight, Workflow,
+  LayoutDashboard, Send, PlayCircle, Link2, Youtube, Facebook, Loader2, Sun, Moon,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
 import { DashboardLayout } from "@/components/DashboardLayout";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState } from "@/components/EmptyState";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/context/AuthContext";
+import { useTheme } from "@/context/ThemeContext";
 import { getScriptHistory, getVoiceHistory } from "@/lib/firebase";
 import { apiFetch } from "@/lib/apiClient";
 import { PreferencesDialog, type Preferences } from "@/components/PreferencesDialog";
 import type { ProjectSummary } from "@/components/RecentProjects";
+
+interface LinkedAccountLite {
+  id: string;
+  platform: string;
+  display_name: string | null;
+  needs_reauth: boolean;
+}
+
+const PLATFORM_META: Record<string, { name: string; icon: typeof Youtube }> = {
+  youtube: { name: "YouTube", icon: Youtube },
+  facebook: { name: "Facebook", icon: Facebook },
+};
+const ALL_PLATFORMS = ["youtube", "facebook"] as const;
 
 const VOICE_DISPLAY: Record<string, string> = {
   "formal-male": "Guy (Formal Male)",
@@ -17,24 +38,18 @@ const VOICE_DISPLAY: Record<string, string> = {
   "energetic-female": "Michelle (Energetic Female)",
 };
 
-const STARS = Array.from({ length: 28 }, (_, i) => ({
-  id: i,
-  top:  `${Math.random() * 100}%`,
-  left: `${Math.random() * 100}%`,
-  size: Math.random() * 2 + 1,
-  delay: `${Math.random() * 4}s`,
-  duration: `${2 + Math.random() * 3}s`,
-}));
-
 const Index = () => {
   const { user } = useAuth();
+  const { theme, setTheme } = useTheme();
   const [scriptHistory,  setScriptHistory]  = useState<any[]>([]);
   const [voiceHistory,   setVoiceHistory]   = useState<any[]>([]);
-  const [historyLoading, setHistoryLoading] = useState(true);
   const [projects,       setProjects]       = useState<ProjectSummary[]>([]);
   const [projectsLoading, setProjectsLoading] = useState(true);
   const [preferences, setPreferences] = useState<Preferences>({ language: "English", default_style: "storytelling", default_voice: "casual-female" });
   const [prefsOpen, setPrefsOpen] = useState(false);
+  const [accounts, setAccounts] = useState<LinkedAccountLite[]>([]);
+  const [accountsLoading, setAccountsLoading] = useState(true);
+  const [connecting, setConnecting] = useState<string | null>(null);
 
   useEffect(() => {
     if (user) {
@@ -44,15 +59,29 @@ const Index = () => {
           setScriptHistory(scripts as any[]);
           setVoiceHistory(voices as any[]);
         })
-        .catch(console.error)
-        .finally(() => setHistoryLoading(false));
+        .catch(console.error);
     }
     apiFetch<Preferences>("/preferences").then(setPreferences).catch(console.error);
     apiFetch<ProjectSummary[]>("/projects")
       .then(setProjects)
       .catch(console.error)
       .finally(() => setProjectsLoading(false));
+    apiFetch<LinkedAccountLite[]>("/accounts")
+      .then(setAccounts)
+      .catch(console.error)
+      .finally(() => setAccountsLoading(false));
   }, [user]);
+
+  const connectAccount = async (platform: "youtube" | "facebook") => {
+    setConnecting(platform);
+    try {
+      const { redirect_url } = await apiFetch<{ redirect_url: string }>(`/accounts/${platform}/connect`, { method: "POST" });
+      window.location.href = redirect_url;
+    } catch (e: unknown) {
+      console.error(e);
+      setConnecting(null);
+    }
+  };
 
   const getTimeOfDay = () => {
     const h = new Date().getHours();
@@ -61,201 +90,212 @@ const Index = () => {
     if (h >= 17 && h < 21) return { prefix: "Good", label: "Evening" };
     return { prefix: "Hello", label: "Night Owl" };
   };
+  const { prefix, label } = getTimeOfDay();
+  const firstName = user?.name?.split(" ")[0] ?? "Creator";
 
   return (
     <DashboardLayout>
-      <div className="min-h-screen mx-auto max-w-7xl px-6 py-8 space-y-8">
-
-        {/* HERO HEADER */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-card via-card to-primary/5 border border-primary/20 p-8 shadow-lg shadow-primary/5">
-          {/* ambient glows */}
-          <div className="absolute top-0 right-0 w-72 h-72 bg-primary/8 rounded-full blur-3xl pointer-events-none" />
-          <div className="absolute bottom-0 left-0 w-48 h-48 bg-primary/5 rounded-full blur-2xl pointer-events-none" />
-          {/* shiny stars */}
-          {STARS.map((s) => (
-            <span
-              key={s.id}
-              className="absolute rounded-full bg-primary animate-pulse pointer-events-none"
-              style={{
-                top: s.top, left: s.left,
-                width: s.size, height: s.size,
-                animationDelay: s.delay,
-                animationDuration: s.duration,
-                opacity: 0.55,
-                boxShadow: `0 0 ${s.size * 3}px ${s.size}px hsl(38 92% 50% / 0.6)`,
-              }}
-            />
-          ))}
-          <div className="relative flex flex-wrap items-start justify-between gap-6">
-            <div>
-              <h1 className="text-4xl font-bold">
-                {getTimeOfDay().prefix} {getTimeOfDay().label}<br />
-                <span className="text-primary">{user?.name?.split(" ")[0] ?? "Creator"}</span>
-              </h1>
-              <p className="text-muted-foreground mt-2 text-lg">What are we creating today?</p>
-              <div className="flex gap-3 mt-4 flex-wrap">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1 text-xs text-muted-foreground">
-                  <Sparkles size={11} /> {scriptHistory.length} Scripts Generated
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1 text-xs text-muted-foreground">
-                  <Mic size={11} /> {voiceHistory.length} Voiceovers Made
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1 text-xs text-muted-foreground">
-                  <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" /> Pipeline Active
-                </span>
-              </div>
-            </div>
-            <div className="flex flex-col items-center gap-3">
-              {user?.picture ? (
-                <img src={user.picture} alt={user.name} className="w-16 h-16 rounded-2xl border-2 border-primary/30 object-cover" />
-              ) : (
-                <div className="w-16 h-16 rounded-2xl border-2 border-primary/30 bg-primary/10 flex items-center justify-center text-2xl font-bold text-primary">
-                  {user?.name?.charAt(0) ?? "?"}
-                </div>
-              )}
+      <div className="flex h-full flex-col">
+        <PageHeader
+          icon={LayoutDashboard}
+          title={`${prefix} ${label}, ${firstName}`}
+          subtitle="What are we creating today?"
+          size="lg"
+          actions={
+            <>
+              <button
+                onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+                title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+                aria-label="Toggle theme"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-primary active:scale-95 transition-all"
+              >
+                {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+              </button>
               <Link
                 to="/input"
-                className="relative inline-flex items-center gap-1.5 overflow-hidden rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-md shadow-primary/40 hover:brightness-110 hover:shadow-primary/60 active:scale-95 transition-all before:absolute before:inset-0 before:bg-gradient-to-b before:from-white/15 before:to-transparent before:pointer-events-none"
+                className="relative inline-flex items-center gap-1.5 overflow-hidden rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-md shadow-primary/30 hover:brightness-110 active:scale-95 transition-all before:absolute before:inset-0 before:bg-gradient-to-b before:from-white/15 before:to-transparent before:pointer-events-none"
               >
                 <Plus size={13} /> New Project
               </Link>
-            </div>
+            </>
+          }
+        />
+
+        <div className="flex-1 overflow-y-auto px-6 py-5 animate-in fade-in slide-in-from-bottom-1 duration-300">
+          {/* Quick stat chips — Published pulled from real publish history now,
+              not just pipeline (script/voice/assembly) completion. */}
+          <div className="flex flex-wrap gap-2 mb-5">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground">
+              <Sparkles size={11} className="text-primary" /> {scriptHistory.length} Scripts Generated
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground">
+              <Mic size={11} className="text-primary" /> {voiceHistory.length} Voiceovers Made
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground">
+              <Send size={11} className="text-accent-2" /> {projects.filter((p) => p.published_platforms.length > 0).length} Published
+            </span>
           </div>
-        </div>
 
-        {/* MODULE CARDS */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {[
-            { step: "01", icon: FileText, title: "Content Studio",  badge: "Module 2", desc: "Start by entering your topic or importing content from any URL", to: "/input"  },
-            { step: "02", icon: Sparkles, title: "Script Engine",   badge: "Module 3", desc: "Generate AI-powered scripts with hook variations using Llama 3.3", to: "/script" },
-            { step: "03", icon: Mic,      title: "Voice Studio",    badge: "Module 4", desc: "Generate professional AI voiceovers with background music",       to: "/voice"  },
-          ].map(({ step, icon: Icon, title, badge, desc, to }) => (
-            <div key={step} className="group relative overflow-hidden rounded-2xl border border-border bg-card p-6 hover:border-primary/40 transition-all hover:shadow-lg hover:shadow-primary/5">
-              <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-2xl pointer-events-none" />
-              <span className="absolute top-4 right-4 text-xs text-muted-foreground/50 font-mono">{step}</span>
-              <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary mb-4 group-hover:bg-primary/20 transition-colors">
-                <Icon size={22} />
+          {/* Resume card — the sidebar's "Create" section already covers
+              every pipeline stage as nav links, so this doesn't repeat that
+              as a second set of cards; it surfaces the one thing worth
+              acting on right now: picking up the most recent project. */}
+          {!projectsLoading && projects.length > 0 && (
+            <Link
+              to={`/pipeline/${projects[0].id}`}
+              className="group relative flex items-center gap-4 overflow-hidden rounded-xl border border-border bg-card p-5 mb-5 hover:border-primary/40 hover:bg-card-hover transition-all"
+            >
+              <div className="w-11 h-11 shrink-0 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
+                <PlayCircle size={20} />
               </div>
-              <div className="flex items-center gap-2 mb-1">
-                <h2 className="text-lg font-semibold">{title}</h2>
-                <span className="rounded-full bg-primary/10 border border-primary/20 px-2 py-0.5 text-xs text-primary">{badge}</span>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs text-muted-foreground mb-0.5">Continue where you left off</p>
+                <h2 className="text-sm font-semibold truncate">{projects[0].title}</h2>
+                <p className="text-xs text-muted-foreground mt-0.5 capitalize">
+                  {projects[0].current_stage ?? "input"} stage · {projects[0].platform === "youtube" ? "YouTube Shorts" : "Facebook Reels"}
+                </p>
               </div>
-              <p className="text-sm text-muted-foreground leading-relaxed mb-6">{desc}</p>
-              <Link to={to} className="flex items-center gap-2 text-sm font-medium text-primary group-hover:gap-3 transition-all">
-                Open <ArrowRight size={14} />
-              </Link>
-            </div>
-          ))}
-        </div>
+              <span className="flex items-center gap-1.5 text-xs font-medium text-primary group-hover:gap-2.5 transition-all shrink-0">
+                Resume <ArrowRight size={12} />
+              </span>
+            </Link>
+          )}
 
-        {/* TWO-COLUMN LAYOUT */}
-        <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-
-          {/* LEFT — Recent Projects */}
-          <div className="lg:col-span-3 rounded-2xl border border-border bg-card overflow-hidden">
-            <div className="flex items-center justify-between p-6 border-b border-border">
-              <div className="flex items-center gap-3">
-                <div className="rounded-lg bg-primary/10 p-1.5 text-primary"><History size={16} /></div>
-                <h2 className="text-base font-semibold">Recent Projects</h2>
+          {/* Two-column: Recent Projects + side panel */}
+          <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+            <div className="lg:col-span-3 rounded-xl border border-border bg-card overflow-hidden flex flex-col">
+              <div className="flex items-center justify-between px-5 py-3.5 border-b border-border shrink-0">
+                <div className="flex items-center gap-2.5">
+                  <div className="rounded-lg bg-primary/10 p-1.5 text-primary"><History size={14} /></div>
+                  <h2 className="text-sm font-semibold">Recent Projects</h2>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="text-xs text-muted-foreground">{projects.length} total</span>
+                  {projects.length > 0 && (
+                    <Link to="/projects" className="text-xs text-primary hover:underline">View all</Link>
+                  )}
+                </div>
               </div>
-              <div className="flex items-center gap-3">
-                <span className="text-xs text-muted-foreground">{projects.length} total</span>
-                {projects.length > 0 && (
-                  <Link to="/projects" className="text-xs text-primary hover:underline">View all</Link>
+              <div className="p-4 max-h-72 overflow-y-auto">
+                {projectsLoading ? (
+                  <div className="flex flex-col gap-2.5">
+                    {[0, 1, 2].map((i) => <Skeleton key={i} className="h-16 w-full rounded-lg" />)}
+                  </div>
+                ) : projects.length === 0 ? (
+                  <EmptyState
+                    icon={History}
+                    title="No projects yet"
+                    description="Start one from Content Studio and it'll show up here — click back in any time to pick up where you left off."
+                  />
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    {projects.slice(0, 5).map((p) => (
+                      <Link
+                        key={p.id}
+                        to={`/pipeline/${p.id}`}
+                        className="group flex items-center gap-3 rounded-lg border border-transparent hover:border-primary/20 hover:bg-card-hover p-3 transition-colors"
+                      >
+                        <div className="rounded-lg bg-primary/10 p-2 text-primary shrink-0"><Workflow size={13} /></div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 mb-0.5">
+                            <span className="rounded-full bg-primary/10 text-primary text-xs px-2 py-0.5">
+                              {p.current_stage ?? "input"}
+                            </span>
+                            <span className="text-xs text-muted-foreground">{new Date(p.updated_at).toLocaleDateString()}</span>
+                          </div>
+                          <p className="text-sm font-medium truncate">{p.title}</p>
+                          <p className="text-xs text-muted-foreground">{p.platform === "youtube" ? "YouTube Shorts" : "Facebook Reels"} · {p.status ?? "pending"}</p>
+                        </div>
+                        <ArrowRight size={13} className="text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                      </Link>
+                    ))}
+                  </div>
                 )}
               </div>
             </div>
-            <div className="p-6">
-              {projectsLoading ? (
-                <p className="text-sm text-muted-foreground text-center py-8">Loading projects...</p>
-              ) : projects.length === 0 ? (
-                <div className="text-center py-12">
-                  <History size={32} className="text-muted-foreground/30 mx-auto mb-3" />
-                  <p className="text-sm font-medium">No projects yet</p>
-                  <p className="text-xs text-muted-foreground mt-1">Start one from Content Studio and it'll show up here — click back in any time to pick up where you left off</p>
+
+            <div className="lg:col-span-2 flex flex-col gap-4">
+              <div className="rounded-xl border border-border bg-card p-4">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-2">
+                    <div className="rounded-lg bg-primary/10 p-1.5 text-primary"><Link2 size={14} /></div>
+                    <h2 className="text-sm font-semibold">Connected Accounts</h2>
+                  </div>
+                  {accounts.length > 0 && <Link to="/accounts" className="text-xs text-primary hover:underline">Manage</Link>}
                 </div>
-              ) : (
-                <div className="space-y-3">
-                  {projects.slice(0, 5).map((p) => (
-                    <Link
-                      key={p.id}
-                      to={`/pipeline/${p.id}`}
-                      className="group flex items-center gap-4 rounded-xl border border-border hover:border-l-primary border-l-2 border-l-transparent bg-card p-4 hover:border-primary/20 transition-colors"
-                    >
-                      <div className="rounded-lg bg-primary/10 p-2 text-primary shrink-0"><Workflow size={14} /></div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-0.5">
-                          <span className="rounded-full bg-primary/10 text-primary text-xs px-2 py-0.5">
-                            {p.current_stage ?? "input"}
-                          </span>
-                          <span className="text-xs text-muted-foreground">{new Date(p.updated_at).toLocaleDateString()}</span>
+
+                {accountsLoading ? (
+                  <div className="space-y-2">
+                    {[0, 1].map((i) => <Skeleton key={i} className="h-10 w-full rounded-lg" />)}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {accounts.map((acc) => {
+                      const meta = PLATFORM_META[acc.platform];
+                      const Icon = meta?.icon ?? Youtube;
+                      return (
+                        <div key={acc.id} className="flex items-center gap-2.5 rounded-lg border border-border px-3 py-2">
+                          <Icon size={14} className="text-foreground shrink-0" />
+                          <span className="flex-1 min-w-0 truncate text-xs font-medium">{acc.display_name ?? meta?.name ?? acc.platform}</span>
+                          <span
+                            className={cn(
+                              "h-1.5 w-1.5 shrink-0 rounded-full",
+                              acc.needs_reauth ? "bg-amber-400" : "bg-status-online shadow-[0_0_6px_hsl(var(--status-online))]",
+                            )}
+                            title={acc.needs_reauth ? "Reconnect needed" : "Connected"}
+                          />
                         </div>
-                        <p className="text-sm font-medium truncate">{p.title}</p>
-                        <p className="text-xs text-muted-foreground">{p.platform === "youtube" ? "YouTube Shorts" : "Facebook Reels"} · {p.status ?? "pending"}</p>
+                      );
+                    })}
+
+                    {ALL_PLATFORMS.filter((p) => !accounts.some((a) => a.platform === p)).map((platform) => {
+                      const meta = PLATFORM_META[platform];
+                      const Icon = meta.icon;
+                      return (
+                        <button
+                          key={platform}
+                          onClick={() => connectAccount(platform)}
+                          disabled={connecting === platform}
+                          className="flex w-full items-center gap-2.5 rounded-lg border border-dashed border-border px-3 py-2 text-xs text-muted-foreground hover:border-primary hover:text-primary transition-colors disabled:opacity-50"
+                        >
+                          {connecting === platform ? <Loader2 size={14} className="animate-spin shrink-0" /> : <Plus size={14} className="shrink-0" />}
+                          <Icon size={13} className="shrink-0" /> Connect {meta.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-border bg-card p-4">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-2">
+                    <div className="rounded-lg bg-primary/10 p-1.5 text-primary"><SlidersHorizontal size={14} /></div>
+                    <h2 className="text-sm font-semibold">Preferences</h2>
+                  </div>
+                  <button onClick={() => setPrefsOpen(true)} className="text-xs text-primary hover:underline">Edit</button>
+                </div>
+                <div className="space-y-0">
+                  {[
+                    { icon: Globe,     label: "Language",     value: preferences.language ?? "English" },
+                    { icon: FileText,  label: "Script Style", value: preferences.default_style
+                        ? preferences.default_style.charAt(0).toUpperCase() + preferences.default_style.slice(1)
+                        : "Storytelling" },
+                    { icon: Mic,       label: "Voice",        value: VOICE_DISPLAY[preferences.default_voice ?? ""] ?? "Jenny (Casual Female)" },
+                  ].map(({ icon: Icon, label, value }) => (
+                    <div key={label} className="flex items-center justify-between py-2.5 border-b border-border last:border-0">
+                      <div className="flex items-center gap-2">
+                        <Icon size={12} className="text-muted-foreground" />
+                        <span className="text-xs text-muted-foreground">{label}</span>
                       </div>
-                      <ArrowRight size={14} className="text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
-                    </Link>
+                      <span className="text-xs font-medium text-primary">{value}</span>
+                    </div>
                   ))}
                 </div>
-              )}
-            </div>
-          </div>
-
-          {/* RIGHT COLUMN */}
-          <div className="lg:col-span-2 flex flex-col gap-6">
-
-            {/* Quick Stats */}
-            <div className="rounded-2xl border border-border bg-card p-6">
-              <div className="flex items-center gap-2 mb-4">
-                <div className="rounded-lg bg-primary/10 p-1.5 text-primary"><BarChart3 size={16} /></div>
-                <h2 className="text-base font-semibold">Your Stats</h2>
-              </div>
-              <div className="space-y-0">
-                {[
-                  { label: "Scripts Generated",  value: String(scriptHistory.length) },
-                  { label: "Voiceovers Created",  value: String(voiceHistory.length)  },
-                  { label: "Pipeline Status",     value: "Active", green: true         },
-                  { label: "Account",             value: user?.email?.split("@")[0] ?? "—", truncate: true },
-                ].map(({ label, value, green, truncate }) => (
-                  <div key={label} className="flex items-center justify-between py-2.5 border-b border-border last:border-0">
-                    <span className="text-sm text-muted-foreground">{label}</span>
-                    <span className={`text-sm font-medium ${green ? "text-primary" : "text-foreground"} ${truncate ? "truncate max-w-[120px]" : ""}`}>{value}</span>
-                  </div>
-                ))}
               </div>
             </div>
-
-            {/* Preferences */}
-            <div className="rounded-2xl border border-border bg-card p-6">
-              <div className="flex items-center gap-2 mb-4">
-                <div className="rounded-lg bg-primary/10 p-1.5 text-primary"><SlidersHorizontal size={16} /></div>
-                <h2 className="text-base font-semibold">Preferences</h2>
-              </div>
-              <div className="space-y-0">
-                {[
-                  { icon: Globe,     label: "Language",     value: preferences.language ?? "English" },
-                  { icon: FileText,  label: "Script Style", value: preferences.default_style
-                      ? preferences.default_style.charAt(0).toUpperCase() + preferences.default_style.slice(1)
-                      : "Storytelling" },
-                  { icon: Mic,       label: "Voice",        value: VOICE_DISPLAY[preferences.default_voice ?? ""] ?? "Jenny (Casual Female)" },
-                ].map(({ icon: Icon, label, value }) => (
-                  <div key={label} className="flex items-center justify-between py-3 border-b border-border last:border-0">
-                    <div className="flex items-center gap-2">
-                      <Icon size={14} className="text-muted-foreground" />
-                      <span className="text-sm text-muted-foreground">{label}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium text-primary">{value}</span>
-                      <button onClick={() => setPrefsOpen(true)} className="text-xs text-muted-foreground hover:text-primary transition-colors">Edit</button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
           </div>
         </div>
-
       </div>
 
       <PreferencesDialog

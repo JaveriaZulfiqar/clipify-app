@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { History, ArrowRight, FolderOpen, Workflow } from "lucide-react";
+import { History, ArrowRight, FolderOpen, Workflow, Send } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/EmptyState";
 
 export interface ProjectSummary {
   id: string;
@@ -11,9 +13,13 @@ export interface ProjectSummary {
   job_id: string | null;
   current_stage: string | null;
   status: string | null;
+  has_script: boolean;
+  has_voice: boolean;
+  has_video: boolean;
+  published_platforms: string[];
 }
 
-const tabs = ["All", "In Progress", "Complete", "Failed"] as const;
+const tabs = ["All", "Published", "In Progress", "Complete", "Failed"] as const;
 type Tab = typeof tabs[number];
 
 function tabForStatus(status: string | null): Tab {
@@ -27,6 +33,7 @@ const statusBadge: Record<Tab, string> = {
   "In Progress": "bg-status-warning/15 text-status-warning",
   Complete: "bg-primary/15 text-primary",
   Failed: "bg-red-500/15 text-red-400",
+  Published: "bg-primary/15 text-primary",
 };
 
 const platformLabel: Record<string, string> = {
@@ -42,7 +49,11 @@ interface RecentProjectsProps {
 export function RecentProjects({ projects, loading }: RecentProjectsProps) {
   const [active, setActive] = useState<Tab>("All");
 
-  const filtered = projects.filter((p) => active === "All" || tabForStatus(p.status) === active);
+  const filtered = projects.filter((p) => {
+    if (active === "All") return true;
+    if (active === "Published") return p.published_platforms.length > 0;
+    return tabForStatus(p.status) === active;
+  });
 
   return (
     <section>
@@ -68,7 +79,9 @@ export function RecentProjects({ projects, loading }: RecentProjectsProps) {
       </div>
 
       {loading ? (
-        <p className="text-sm text-muted-foreground text-center py-12">Loading projects…</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-32 w-full rounded-xl" />)}
+        </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {filtered.map((p) => {
@@ -88,13 +101,18 @@ export function RecentProjects({ projects, loading }: RecentProjectsProps) {
                   <FolderOpen className="h-4 w-4 text-muted-foreground shrink-0" />
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className={cn("inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-medium", statusBadge[tab])}>
                     {tab}
                   </span>
                   {p.current_stage && (
                     <span className="inline-flex items-center rounded-md bg-secondary px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
                       {p.current_stage}
+                    </span>
+                  )}
+                  {p.published_platforms.length > 0 && (
+                    <span className="inline-flex items-center gap-1 rounded-md bg-accent-2/15 text-accent-2 px-2 py-0.5 text-[10px] font-medium">
+                      <Send size={9} /> Published{p.published_platforms.length > 1 ? ` (${p.published_platforms.length})` : ""}
                     </span>
                   )}
                 </div>
@@ -118,8 +136,8 @@ export function RecentProjects({ projects, loading }: RecentProjectsProps) {
           })}
 
           {filtered.length === 0 && (
-            <div className="col-span-full rounded-xl border border-dashed border-border p-12 text-center text-sm text-muted-foreground">
-              No projects in {active}.
+            <div className="col-span-full">
+              <EmptyState icon={FolderOpen} title={`No projects in ${active}`} />
             </div>
           )}
         </div>

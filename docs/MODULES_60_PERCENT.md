@@ -22,7 +22,7 @@ is the honest summary, and §3 lists what is not finished.
 ### Module 2 — Multimedia input ingestion
 | FE | As built | | Evidence / limit |
 |---|---|---|---|
-| 1 | Topic or idea typed into the Input page. **New:** instant suggestions as you type (YouTube autocomplete, 0.1 s, cached) and a slower AI ideas list. | ✅ | §K |
+| 1 | Topic or idea typed into the Input page. **New:** trending ideas for the topic appear when the person finishes a thought (sentence end, leaving the box, or the "Suggest ideas" button), not on every keystroke; the instant-autocomplete dropdown was removed on request. | ✅ | §K; the page change was type-checked and built, not clicked through by a person |
 | 2 | URLs of articles or pages can be added as reference. **New:** fetch is restricted to public addresses (SSRF guard). | ✅ | 9/9 live checks, §K |
 | 3 | A scraper (BeautifulSoup) extracts the page text, which becomes the topic text handed to the script generator. Creator/own-video style references are read into a style profile (structure, tone, pacing) that guides the script. | ✅ | style channel lookup needs a reconnected YouTube account |
 | 4 | Speed (0.75×, 1×, 1.25×, 1.5×) and tone preset (formal, casual, energetic) are chosen before voice generation. | ✅ | live voice runs |

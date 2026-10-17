@@ -114,14 +114,16 @@ class Scorer:
     def text(self, texts: list[str]):
         with self.torch.no_grad():
             x = self.proc(text=texts, return_tensors="pt", padding=True, truncation=True).to(self.device)
-            e = self.model.get_text_features(**x)
+            # text tower + projection, spelled out: get_text_features() returns a tensor in older transformers
+            # releases and an output object in newer ones.
+            e = self.model.text_projection(self.model.text_model(input_ids=x["input_ids"], attention_mask=x["attention_mask"]).pooler_output)
         return self.torch.nn.functional.normalize(e, dim=-1)
 
     def images(self, images):
         t0 = time.time()
         with self.torch.no_grad():
             x = self.proc(images=images, return_tensors="pt").to(self.device)
-            e = self.model.get_image_features(**x)
+            e = self.model.visual_projection(self.model.vision_model(pixel_values=x["pixel_values"]).pooler_output)
         if self.device == "cuda":
             self.torch.cuda.synchronize()
         self.embed_s += time.time() - t0
@@ -150,6 +152,7 @@ def main() -> None:
     ap.add_argument("--make-scripts", action="store_true")
     ap.add_argument("--max-scripts", type=int, default=8)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--tag", default="", help="label added to the output file name, e.g. planv2")
     args = ap.parse_args()
     if args.make_scripts:
         return make_scripts()
@@ -239,13 +242,13 @@ def main() -> None:
     }
     runtime = {
         "device": scorer.device, "gpu": scorer.torch.cuda.get_device_name(0) if scorer.device == "cuda" else None,
-        "torch": scorer.torch.__version__, "python": platform.python_version(), "clip_model": CLIP_ID,
+        "torch": scorer.torch.__version__, "transformers": __import__("transformers").__version__, "python": platform.python_version(), "clip_model": CLIP_ID,
         "model_load_s": round(scorer.load_s, 2), "images_embedded": scorer.images_done,
         "image_embed_total_s": round(scorer.embed_s, 2),
         "images_per_s": round(scorer.images_done / scorer.embed_s, 2) if scorer.embed_s else None,
     }
-    result = {"date": time.strftime("%Y-%m-%d"), "chunk_words": CHUNK_WORDS, "summary": summary, "runtime": runtime, "rows": rows}
-    out = pathlib.Path(args.out or HERE.parent.parent / "docs" / "evidence" / f"footage_relevance_{time.strftime('%Y%m%d')}_{scorer.device}.json")
+    result = {"date": time.strftime("%Y-%m-%d"), "scene_plan_version": getattr(scene_plan, "PLAN_VERSION", "1"), "chunk_words": CHUNK_WORDS, "summary": summary, "runtime": runtime, "rows": rows}
+    out = pathlib.Path(args.out or HERE.parent.parent / "docs" / "evidence" / f"footage_relevance_{args.tag + '_' if args.tag else ''}{time.strftime('%Y%m%d')}_{scorer.device}.json")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, indent=2, ensure_ascii=False))
     print(json.dumps({"summary": summary, "runtime": runtime}, indent=2))

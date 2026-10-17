@@ -14,7 +14,7 @@ Do **not** quote a percentage complete; show the table and let the evidence spea
 | Module (as numbered in the code) | What works today | Evidence | Open items |
 |---|---|---|---|
 | 1 Auth & workspace | Google sign-in, JWT, logout blocklist, 2FA, projects, version history | ✅ sign-in and projects used daily | tokens stored unencrypted; 2FA not re-tested |
-| 2 Input | topic, URL, own reference video/image, creator-style reference | ✅ text; 🟡 URL (SSRF fix written, not yet deployed); 🟡 creator lookup needs reconnected YouTube | image reference = colours only |
+| 2 Input | topic, URL, own reference video/image, creator-style reference | ✅ text; ✅ URL (SSRF fix deployed, 8/8 live checks); 🟡 creator lookup needs reconnected YouTube | image reference = colours only |
 | 3 Script | style/tone/language/length, 3 hooks, trending ideas, style matching with copy guard, consistency checks | ✅ 12-topic eval | no fact-checking |
 | 4 Voice & audio | 15 languages (Edge-TTS), loudness normalising, silence removal, 9 original music tracks | ✅ English | other languages untested end to end |
 | 5–7 Captions, scenes, assembly | Whisper word timings → scenes → footage → word-by-word captions → FFmpeg render | ✅ 5 server runs, 160–230 s | relevance of footage not yet measured |
@@ -22,7 +22,7 @@ Do **not** quote a percentage complete; show the table and let the evidence spea
 | Presenter (extra) | cartoon avatar; photoreal lip-sync (Wav2Lip, CPU) | ✅ rendered earlier | slow, soft mouth |
 | Thumbnails + Studio (extra) | real-photo styles, layered editor, AI image | ✅ API · ❔ editor UI | YouTube needs verified channel |
 | Policy check (extra) | rules + LLM read before publish | ✅ | cannot guarantee no strike |
-| 9 Publishing | YouTube upload, schedule, thumbnail; Facebook code | ✅ YouTube · ❔ Facebook | idempotency fix written, not yet deployed |
+| 9 Publishing | YouTube upload, schedule, thumbnail; Facebook code | ✅ YouTube · ❔ Facebook | idempotency fix deployed and checked |
 | 10 Analytics | stats poll, hook score, suggestions | ❔ | not re-run |
 | 11 Templates / Brand kit | CRUD + watermark/intro/outro | ❔ | not re-run |
 

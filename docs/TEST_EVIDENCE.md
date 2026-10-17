@@ -91,10 +91,24 @@ changes; AI-scene and presenter render paths after the consistency changes; beha
 | P5 | tests, README, `.env.example`, `.gitignore`, `requirements-dev.txt` | full run above | 79 pass; `tsc` 0 errors; production build clean (no `localhost:8000`); eslint unchanged (11 errors) |
 | P6 | `docs/kaggle/` notebook, dataset script, README | notebook is valid JSON; dataset script builds a 6-file zip with no secrets | **never run on Kaggle** |
 
-## G. Blocker and what remains unverified because of it
+## G. Deployment (2026-10-17, after the SSH rule was updated)
 
-On 2026-10-17 the EC2 instance started, but SSH timed out: the security group's port-22 rule lists three addresses and not this
-machine's current one. Changing a firewall rule is the account owner's decision, so it was not changed and the instance was
-stopped again. Consequently **P2 and P3 are not deployed and have not run on the real stack**, and the footage benchmark
-(needs the server's Pexels key) has not run. To finish: add this machine's IP to the SSH rule (or tell me to), then run the
-deployment and the checks listed in `PROJECT_AUDIT.md` "Status after the 2026-10-17 session".
+Backend and frontend were deployed to the EC2 instance and checked live with `backend/scripts/smoke_e2e.py` (run inside the app container).
+
+| Check | Result |
+|---|---|
+| SSRF guard on `/input/submit-url` | 8 / 8 internal targets refused (cloud metadata, localhost, 127.0.0.1, MinIO, Redis, Postgres, `file://`, 10.x); a public page still works |
+| Duplicate-publish claim, real database | published / uploading / canceled jobs skipped; pending / scheduled jobs claimed |
+| Full render (script → hooks → voice+music → video) | passed; render 150-170 s; file validation passed (1080x1920, 24 fps, h264/aac); video-vs-voice gap 0.16-0.21 s |
+| Plain-colour fallback scenes | run 2: 0 (22 / 22 checks). Run 3: **1 fallback scene (21 / 22)**, cause not found; the diagnostic was stopped as out of scope. Treat as an open, intermittent issue |
+
+**Bug found only by running it live:** Edge-TTS 7.2.8 is refused by Microsoft's service (HTTP 403); 7.3.1 works. `requirements.txt` now pins 7.3.1. The running containers got the package by `pip install`; the images have not been rebuilt.
+
+**Mistake made and fixed:** one rsync copied the local `backend/venv` to the server (reload spam); it was removed. Future deploys exclude `venv/`, `models/`, caches.
+
+**Footage-relevance benchmark (CLIP, CPU):** plan v1 scored below the keyword baseline (-0.0082), plan v2 was not worse (+0.0010). The v2 run is partial (46 scenes, 6 scripts) because Pexels' hourly limit ended it. Conclusion: no measured improvement from the LLM footage plan on this metric; CLIP measures literal similarity, so human review is still needed. Raw results: `docs/evidence/`.
+
+**Port 8000** is open in the security group but nothing needs it (nginx serves the site on 80/443); the rule can be removed.
+
+## H. Still not done
+Token encryption and rate limits (P7), LangGraph (P8, only if the supervisor asks), pushing to GitHub, rebuilding images, Facebook, Kaggle notebook run, human footage evaluation.

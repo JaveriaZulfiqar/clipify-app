@@ -135,4 +135,21 @@ Full write-up with tables and reproduction commands: [`BENCHMARK_GUIDE.md`](BENC
   human Spearman 0.38. Did not help poem and story scenes (15 scenes).
 - Duplicate clips: 3-7 % of scenes repeated an earlier clip in the same video; avoidance implemented.
 - Backend tests: **138 passed** (new: topic safety 41, footage pick/re-rank 5, thumbnail checks 10, footage scoring 3).
-- Not deployed or run live: the safety gate model layer, autocomplete endpoint, duplicate avoidance, CLIP re-rank, thumbnail validator.
+- ~~Not deployed~~ see K below: deployed and checked live later the same day, except CLIP re-rank (off) and the thumbnail validator (no real candidates generated).
+
+## K. Deployed and verified live (2026-10-17, EC2 m7i-flex.large)
+Deployed: backend (safety gate, autocomplete, duplicate-clip avoidance, opt-in re-ranker code, thumbnail validator, extended smoke test)
+and the frontend (suggestion dropdown, notices). Worker restarted while idle. Live checks with `backend/scripts/smoke_e2e.py`
+(throw-away user, removed afterwards): **34 checks passed, 0 failed.**
+- SSRF guard 9/9; publish claim 5/5.
+- Autocomplete: 8 suggestions in 0.11 s, repeat prefix 0.004 s (cache), blocked prefix empty, rate limit returned 429 for 11 of 48 rapid requests.
+- Safety gate through the real endpoints: explicit-sexual, weapon-instruction and self-harm topics refused with 422 and a plain reason
+  (also refused server-side by `/script/generate`); ordinary topic passed without a notice; "effects of cocaine" and "Rwandan genocide"
+  passed as *sensitive* with a notice and a calm script. `fact_check` listed 1990, 1994, 800,000 for the genocide script.
+- Full render: 220 s, 7 stock scenes, 0 plain-colour scenes, caption match 0.981, length gap 0.15 s, file validation passed
+  (1080x1920, 24 fps, h264/aac, A/V drift 0.017 s).
+- Safety evaluation with the model layer (`docs/evidence/topic_safety_rules_plus_model_20261017.json`): 36 / 36 matched the labels, 0 serious
+  misses, 0 false blocks. **Caveat:** Groq returned 429 (rate limit) during the last 9 harmless cases, which therefore ran on the rules
+  alone (the log marks them `rules-only`); the fallback behaved as designed. In real use a rate-limited model call degrades to rules-only.
+- Bug in my own smoke script found and fixed (one check returned text instead of a boolean, which broke only the final summary line).
+- Not exercised live: CLIP re-ranker (off by default, torch not installed), thumbnail validator on real candidates, the browser dropdown by hand.

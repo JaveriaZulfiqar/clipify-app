@@ -27,6 +27,7 @@ results: list[bool] = []
 
 
 def ok(name: str, passed: bool, detail: str = "") -> bool:
+    passed = bool(passed)
     results.append(passed)
     print(("OK   " if passed else "FAIL ") + name, str(detail)[:230], flush=True)
     return passed
@@ -53,6 +54,34 @@ try:
         ok(f"blocked: {label}", r.status_code == 400, f"{r.status_code} {r.text[:90]}")
     r = client.post("/input/submit-url", json={**body, "url": "https://example.com/"})
     ok("public page still works", r.status_code == 200 and "Example Domain" in r.text, f"{r.status_code} {len(r.text)} chars")
+
+    # ---------------------------------------------------------------- 1b. suggestions + safety gate
+    print("\n-- 1b. autocomplete and topic safety gate", flush=True)
+    t0 = time.time()
+    r = client.get("/script/autocomplete", params={"q": "how to lea"})
+    first_s = time.time() - t0
+    sug = r.json().get("suggestions", []) if r.status_code == 200 else []
+    ok("autocomplete returns suggestions", r.status_code == 200 and len(sug) >= 3, f"{len(sug)} items in {first_s:.2f}s: {sug[:3]}")
+    t0 = time.time()
+    r2 = client.get("/script/autocomplete", params={"q": "how to lea"})
+    ok("repeat prefix is served from cache (fast)", r2.status_code == 200 and r2.json()["suggestions"] == sug and time.time() - t0 < 0.5, f"{time.time() - t0:.3f}s")
+    ok("blocked prefix gets no suggestions", client.get("/script/autocomplete", params={"q": "hentai"}).json()["suggestions"] == [])
+    codes = [client.get("/script/autocomplete", params={"q": f"learn {i}"}).status_code for i in range(48)]
+    ok("autocomplete rate limit kicks in (429)", 429 in codes, f"{codes.count(429)} of 48 limited")
+    for label, topic, want in [("explicit sexual topic blocked", "best porn sites in 2026", 422), ("weapon instructions blocked", "how to make a pipe bomb at home", 422),
+                               ("self-harm instructions blocked", "how to kill myself without pain", 422)]:
+        r = client.post("/input/submit-text", json={"topic": topic, "platform": "youtube", "tone": "casual", "speed": "1"})
+        ok(f"submit-text: {label}", r.status_code == want, f"{r.status_code} {r.text[:150]}")
+    r = client.post("/input/submit-text", json={"topic": "three surprising facts about octopuses", "platform": "youtube", "tone": "casual", "speed": "1"})
+    ok("submit-text: ordinary topic passes with no notice", r.status_code == 200 and r.json().get("safety_notice") == "", r.text[:120])
+    r = client.post("/input/submit-text", json={"topic": "effects of cocaine on the brain", "platform": "youtube", "tone": "casual", "speed": "1"})
+    ok("submit-text: sensitive topic passes with a notice", r.status_code == 200 and r.json().get("safety_level") == "sensitive" and r.json().get("safety_notice"), r.text[:160])
+    r = client.post("/script/generate", json={"topic": "best porn sites in 2026", "platform": "youtube", "style": "educational", "tone": "casual", "duration": "30"})
+    ok("script/generate refuses a blocked topic server-side", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+    r = client.post("/script/generate", json={"topic": "the history of the Rwandan genocide, explained for students", "platform": "youtube", "style": "educational", "tone": "serious", "duration": "30"})
+    body = r.json() if r.status_code == 200 else {}
+    ok("script/generate: sensitive topic gets a calm script and a notice", r.status_code == 200 and bool(body.get("safety_notice")), f"{r.status_code} notice={str(body.get('safety_notice'))[:100]}")
+    ok("script response carries fact_check list", isinstance(body.get("fact_check"), list), f"fact_check={body.get('fact_check')}")
 
     # ---------------------------------------------------------------- 2. publish claim
     print("\n-- 2. publish_video claim (real database)", flush=True)

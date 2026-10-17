@@ -1,13 +1,22 @@
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.celery_app import celery_app
 from app.database import get_db
 from app.dependencies import get_current_user
 from app.models import User, Artifact, ArtifactType, Account, PublishJob, PublishStatus, PipelineJob
 from app.services.artifacts import get_owned_project
+import asyncio
+
+from app.services import storage, compliance
+from app.models import Project
+from datetime import timedelta
+from app.services.token_refresh import get_valid_google_access_token
+from app.services.youtube_publish import set_thumbnail, explain_thumbnail_error
 from app.tasks import publish_video
 
 router = APIRouter()
@@ -15,15 +24,19 @@ router = APIRouter()
 
 class PublishRequest(BaseModel):
     project_id: str
-    account_id: str
+    account_ids: list[str]
     title: str
     description: str = ""
     watermark: bool = False
+    # ISO 8601 datetime, e.g. "2026-08-20T14:30:00" — omit or leave null to
+    # publish immediately instead of scheduling for later.
+    scheduled_at: str | None = None
 
 
-class PublishResponse(BaseModel):
+class PublishJobRef(BaseModel):
     publish_job_id: str
-    task_id: str
+    account_id: str
+    platform: str
     status: str
 
 
@@ -33,6 +46,9 @@ class PublishStatusResponse(BaseModel):
     platform: str
     external_url: str | None
     error_message: str | None
+    scheduled_at: str | None
+    title: str | None = None
+    published_at: str | None = None
 
 
 def _owned_publish_job(db: Session, job_id: uuid.UUID, user: User) -> PublishJob:
@@ -50,56 +66,204 @@ def health_check():
     return {"status": "ok", "module": "publish"}
 
 
-@router.post("", response_model=PublishResponse)
+@router.post("", response_model=list[PublishJobRef])
 def start_publish(data: PublishRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     try:
         project_uuid = uuid.UUID(data.project_id)
-        account_uuid = uuid.UUID(data.account_id)
+        account_uuids = [uuid.UUID(a) for a in data.account_ids]
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid project_id or account_id")
+
+    if not account_uuids:
+        raise HTTPException(status_code=400, detail="Select at least one account to publish to")
 
     project = get_owned_project(db, project_uuid, user)
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")
 
-    account = db.query(Account).filter(Account.id == account_uuid).first()
-    if account is None or account.user_id != user.id:
-        raise HTTPException(status_code=404, detail="Connected account not found")
+    # Hard limits YouTube itself would reject — fail early with a clear reason.
+    blockers = [i for i in compliance.check_metadata(data.title, data.description) if i["level"] == "block"]
+    if blockers:
+        raise HTTPException(status_code=400, detail="; ".join(f"{b['title']}. {b['fix']}" for b in blockers))
+
+    accounts = db.query(Account).filter(Account.id.in_(account_uuids)).all()
+    accounts_by_id = {a.id: a for a in accounts}
+    for account_uuid in account_uuids:
+        account = accounts_by_id.get(account_uuid)
+        if account is None or account.user_id != user.id:
+            raise HTTPException(status_code=404, detail="Connected account not found")
+        if account.platform not in ("youtube", "facebook"):
+            raise HTTPException(status_code=400, detail="Unsupported platform on this account")
 
     job_ids = [j.id for j in db.query(PipelineJob.id).filter(PipelineJob.project_id == project.id).all()]
-    video_artifact = (
-        db.query(Artifact)
-        # stage filter matters: "assembly" and "export" artifacts share
-        # ArtifactType.video with independent per-stage version counters, so
-        # type alone could publish an aspect-ratio export instead of the
-        # actual assembled video.
-        .filter(Artifact.job_id.in_(job_ids), Artifact.type == ArtifactType.video, Artifact.stage == "assembly")
-        .order_by(Artifact.version_number.desc())
-        .first()
-    )
-    if video_artifact is None:
-        raise HTTPException(status_code=400, detail="This project has no assembled video yet")
 
-    if account.platform not in ("youtube", "facebook"):
-        raise HTTPException(status_code=400, detail="Unsupported platform on this account")
+    # A "both"-platform project can have two independently-assembled videos
+    # (different voiceover/music per platform) — each selected account needs
+    # the one that matches its own platform, not just whichever is newest.
+    video_by_platform: dict[str, Artifact] = {}
+    for account_uuid in account_uuids:
+        platform = accounts_by_id[account_uuid].platform
+        if platform in video_by_platform:
+            continue
+        video_query = db.query(Artifact).filter(
+            Artifact.job_id.in_(job_ids), Artifact.type == ArtifactType.video, Artifact.stage == "assembly",
+        )
+        if project.platform == "both":
+            video_query = video_query.filter((Artifact.platform == platform) | (Artifact.platform.is_(None)))
+        video_artifact = video_query.order_by(Artifact.version_number.desc()).first()
+        if video_artifact is None:
+            raise HTTPException(status_code=400, detail=f"This project has no assembled {platform} video yet")
+        video_by_platform[platform] = video_artifact
 
-    publish_job = PublishJob(
-        project_id=project.id,
-        account_id=account.id,
-        artifact_id=video_artifact.id,
-        platform=account.platform,
-        status=PublishStatus.pending,
-        watermark=data.watermark,
-        title=data.title,
-        description=data.description,
-    )
-    db.add(publish_job)
+    scheduled_dt = None
+    if data.scheduled_at:
+        try:
+            scheduled_dt = datetime.fromisoformat(data.scheduled_at)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid scheduled_at — use ISO 8601 (e.g. 2026-08-20T14:30:00)")
+        if scheduled_dt.tzinfo is None:
+            scheduled_dt = scheduled_dt.replace(tzinfo=timezone.utc)
+        if scheduled_dt <= datetime.now(timezone.utc):
+            raise HTTPException(status_code=400, detail="scheduled_at must be in the future")
+
+    results = []
+    for account_uuid in account_uuids:
+        account = accounts_by_id[account_uuid]
+        publish_job = PublishJob(
+            project_id=project.id,
+            account_id=account.id,
+            artifact_id=video_by_platform[account.platform].id,
+            platform=account.platform,
+            status=PublishStatus.scheduled if scheduled_dt else PublishStatus.pending,
+            watermark=data.watermark,
+            title=data.title,
+            description=data.description,
+            scheduled_at=scheduled_dt,
+        )
+        db.add(publish_job)
+        db.commit()
+        db.refresh(publish_job)
+
+        if scheduled_dt:
+            async_result = publish_video.apply_async(kwargs={"publish_job_id": str(publish_job.id)}, eta=scheduled_dt)
+        else:
+            async_result = publish_video.delay(publish_job_id=str(publish_job.id))
+        publish_job.celery_task_id = async_result.id
+        db.commit()
+
+        results.append(PublishJobRef(
+            publish_job_id=str(publish_job.id), account_id=str(account.id),
+            platform=account.platform, status=publish_job.status.value,
+        ))
+
+    return results
+
+
+@router.delete("/{publish_job_id}")
+def cancel_publish(publish_job_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    job = _owned_publish_job(db, publish_job_id, user)
+    if job.status != PublishStatus.scheduled:
+        raise HTTPException(status_code=400, detail="Only a scheduled (not-yet-started) publish can be canceled")
+    if job.celery_task_id:
+        celery_app.control.revoke(job.celery_task_id)
+    job.status = PublishStatus.canceled
     db.commit()
-    db.refresh(publish_job)
+    return {"status": "canceled"}
 
-    async_result = publish_video.delay(publish_job_id=str(publish_job.id))
 
-    return PublishResponse(publish_job_id=str(publish_job.id), task_id=async_result.id, status="pending")
+class ComplianceRequest(BaseModel):
+    project_id: str
+    platform: str = "youtube"
+    title: str = ""
+    description: str = ""
+
+
+@router.post("/compliance-check")
+def compliance_check(data: ComplianceRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Checks the video, title, description and script against YouTube's
+    published rules before anything is posted (services/compliance.py)."""
+    try:
+        project_uuid = uuid.UUID(data.project_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid project_id")
+    project = get_owned_project(db, project_uuid, user)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    job_ids = [j.id for j in db.query(PipelineJob.id).filter(PipelineJob.project_id == project.id).all()]
+    video = None
+    script_text = ""
+    if job_ids:
+        vq = db.query(Artifact).filter(Artifact.job_id.in_(job_ids), Artifact.type == ArtifactType.video, Artifact.stage == "assembly")
+        if project.platform == "both":
+            vq = vq.filter((Artifact.platform == data.platform) | (Artifact.platform.is_(None)))
+        video = vq.order_by(Artifact.version_number.desc()).first()
+        sq = db.query(Artifact).filter(Artifact.job_id.in_(job_ids), Artifact.type == ArtifactType.script).order_by(Artifact.created_at.desc()).first()
+        if sq is not None:
+            try:
+                script_text = storage.download_bytes(storage.key_from_storage_url(sq.storage_url)).decode("utf-8", errors="ignore")
+            except Exception:
+                script_text = ""
+    meta = (video.metadata_json or {}) if video else {}
+    scenes = meta.get("scenes") or []
+    duration = float(scenes[-1]["end"]) if scenes else None
+    voice = None
+    if job_ids:
+        voice = db.query(Artifact).filter(Artifact.job_id.in_(job_ids), Artifact.type == ArtifactType.voice).order_by(Artifact.created_at.desc()).first()
+    vmeta = (voice.metadata_json or {}) if voice else {}
+    meta = {**meta, "bg_music": vmeta.get("bg_music"), "music_style": vmeta.get("music_style") if vmeta.get("bg_music") else None}
+
+    since = datetime.now(timezone.utc) - timedelta(days=30)
+    others = (
+        db.query(Project).filter(Project.user_id == user.id, Project.id != project.id, Project.created_at >= since)
+        .order_by(Project.created_at.desc()).limit(40).all()
+    )
+    recent = [(p.title or "", "") for p in others]
+    owned_ids = [p.id for p in db.query(Project.id).filter(Project.user_id == user.id).all()]
+    day_ago = datetime.now(timezone.utc) - timedelta(hours=24)
+    uploads_24h = db.query(PublishJob).filter(
+        PublishJob.project_id.in_(owned_ids), PublishJob.platform == data.platform, PublishJob.created_at >= day_ago,
+        PublishJob.status != PublishStatus.failed, PublishJob.status != PublishStatus.canceled,
+    ).count() if owned_ids else 0
+
+    items = compliance.check_metadata(data.title, data.description)
+    items += compliance.check_video(meta, duration, data.platform)
+    items += compliance.check_repetition(data.title, script_text, recent, uploads_24h)
+    review, _sensitive = compliance.ai_review(data.title, script_text)
+    items += review
+    return compliance.summarise(items)
+
+
+@router.post("/{publish_job_id}/retry-thumbnail")
+def retry_thumbnail(publish_job_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Re-sends the project's thumbnail to an already-published YouTube video
+    — for when the first attempt was refused (channel not yet verified)."""
+    job = _owned_publish_job(db, publish_job_id, user)
+    if job.platform != "youtube" or job.status != PublishStatus.published or not job.external_video_id:
+        raise HTTPException(status_code=400, detail="Only a published YouTube video can have its thumbnail retried")
+    artifact = db.query(Artifact).filter(Artifact.id == job.artifact_id).first()
+    account = db.query(Account).filter(Account.id == job.account_id).first()
+    thumb = None
+    if artifact is not None:
+        thumb = (
+            db.query(Artifact)
+            .filter(Artifact.job_id == artifact.job_id, Artifact.type == ArtifactType.thumbnail,
+                    (Artifact.platform == job.platform) | (Artifact.platform.is_(None)))
+            .order_by(Artifact.version_number.desc()).first()
+        )
+    if account is None or thumb is None:
+        raise HTTPException(status_code=400, detail="No thumbnail found for this video — pick one on the Export page first")
+    try:
+        token = asyncio.run(get_valid_google_access_token(db, account))
+        set_thumbnail(token, job.external_video_id, storage.download_bytes(storage.key_from_storage_url(thumb.storage_url)))
+    except Exception as e:
+        msg = explain_thumbnail_error(e)
+        job.error_message = msg
+        db.commit()
+        raise HTTPException(status_code=400, detail=msg)
+    job.error_message = None
+    db.commit()
+    return {"status": "thumbnail_set"}
 
 
 @router.get("/{publish_job_id}/status", response_model=PublishStatusResponse)
@@ -111,6 +275,7 @@ def get_publish_status(publish_job_id: uuid.UUID, db: Session = Depends(get_db),
         platform=job.platform,
         external_url=job.external_url,
         error_message=job.error_message,
+        scheduled_at=job.scheduled_at.isoformat() if job.scheduled_at else None,
     )
 
 
@@ -129,6 +294,8 @@ def list_project_publishes(project_id: uuid.UUID, db: Session = Depends(get_db),
         PublishStatusResponse(
             publish_job_id=str(j.id), status=j.status.value, platform=j.platform,
             external_url=j.external_url, error_message=j.error_message,
+            scheduled_at=j.scheduled_at.isoformat() if j.scheduled_at else None,
+            title=j.title, published_at=j.published_at.isoformat() if j.published_at else None,
         )
         for j in jobs
     ]

@@ -2,14 +2,46 @@
 script's opening hook — heuristics + a Groq call, following script.py's
 existing call_groq pattern rather than a bespoke scoring model.
 """
+import asyncio
 import os
+import re
 
 import httpx
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_MAX_ATTEMPTS = 3
+
+
+async def _post_groq(client: httpx.AsyncClient, payload: dict) -> httpx.Response:
+    """POST to Groq with automatic retry on transient token-per-minute rate
+    limits — mirrors script.py's helper of the same name. The TPM budget is
+    shared org-wide across every Groq call this app makes, so a hook-score
+    or suggestions request right after a script generation routinely trips
+    it; Groq's 429 response says exactly how many seconds until it clears."""
+    response = None
+    for attempt in range(GROQ_MAX_ATTEMPTS):
+        response = await client.post(
+            GROQ_URL,
+            headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
+            json=payload,
+        )
+        if response.status_code != 429:
+            return response
+        try:
+            error = response.json().get("error", {})
+        except ValueError:
+            error = {}
+        if error.get("code") != "rate_limit_exceeded":
+            return response
+        match = re.search(r"try again in ([\d.]+)s", error.get("message", ""))
+        wait_seconds = float(match.group(1)) + 0.5 if match else 2.0
+        if attempt < GROQ_MAX_ATTEMPTS - 1:
+            await asyncio.sleep(wait_seconds)
+    return response
 
 YOUTUBE_ANALYTICS_URL = "https://youtubeanalytics.googleapis.com/v2/reports"
+YOUTUBE_COMMENTS_URL = "https://www.googleapis.com/youtube/v3/commentThreads"
 GRAPH_API_VERSION = "v21.0"
 
 
@@ -70,16 +102,17 @@ async def score_hook_strength(hook_text: str, topic: str) -> float:
         f"Respond with ONLY a number from 0 to 100, nothing else."
     )
     async with httpx.AsyncClient(timeout=20) as client:
-        resp = await client.post(
-            GROQ_URL,
-            headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
-            json={
-                "model": "llama-3.3-70b-versatile",
-                "messages": [{"role": "user", "content": prompt}],
-                "temperature": 0.3,
-                "max_tokens": 10,
-            },
-        )
+        resp = await _post_groq(client, {
+            "model": "openai/gpt-oss-120b",
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0.3,
+            # gpt-oss is a reasoning model — it spends tokens on hidden
+            # reasoning before the answer, so a 10-token budget (fine for
+            # the old non-reasoning Llama model) left zero room for the
+            # actual number and returned empty content every time.
+            "max_tokens": 100,
+            "reasoning_effort": "low",
+        })
     if resp.status_code != 200:
         raise RuntimeError(f"Groq hook-scoring request failed: {resp.text}")
     text = resp.json()["choices"][0]["message"]["content"].strip()
@@ -87,3 +120,56 @@ async def score_hook_strength(hook_text: str, topic: str) -> float:
         return max(0.0, min(100.0, float("".join(c for c in text if c.isdigit() or c == "."))))
     except ValueError:
         return 50.0  # neutral fallback if Groq didn't return a clean number
+
+
+async def fetch_youtube_top_comments(access_token: str, video_id: str, max_results: int = 20) -> list[str]:
+    """Top-level comment text for a video, ranked by relevance — best-effort:
+    comments can be disabled, the video can be too new to have any yet, or
+    the request can fail for reasons unrelated to the caller (quota, a
+    revoked token already caught upstream), so this returns an empty list on
+    any non-200 rather than raising. There's no Facebook equivalent here yet
+    — reading Page comments needs pages_read_engagement, a scope this app
+    doesn't currently request (Facebook publishing itself isn't configured
+    in this deployment)."""
+    async with httpx.AsyncClient(timeout=15) as client:
+        resp = await client.get(YOUTUBE_COMMENTS_URL, headers={"Authorization": f"Bearer {access_token}"}, params={
+            "part": "snippet",
+            "videoId": video_id,
+            "maxResults": max_results,
+            "order": "relevance",
+            "textFormat": "plainText",
+        })
+    if resp.status_code != 200:
+        return []
+    items = resp.json().get("items", [])
+    return [it["snippet"]["topLevelComment"]["snippet"]["textDisplay"] for it in items]
+
+
+async def generate_content_suggestions(video_title: str, topic: str, trend_summary: str, comments: list[str]) -> list[str]:
+    """Groq call turning a performance trend + real viewer comments into
+    concrete suggestions for the creator's *next* video — the Module 10
+    "feed performance back into iterative refinement" loop, surfaced as
+    read-and-decide-yourself suggestions rather than an automatic rewrite."""
+    comments_block = "\n".join(f"- {c}" for c in comments[:15]) or "(no comments yet, or comments are disabled on this video)"
+    prompt = (
+        "You are a short-form video growth strategist. Based on the performance trend and viewer "
+        "comments below, give 3-5 concise, specific, actionable suggestions for the creator's NEXT "
+        "video. Focus on concrete changes — hook style, pacing, topic angles, posting cadence, what "
+        "commenters are asking for — not generic advice like 'post consistently' or 'engage with your audience'.\n\n"
+        f"Video: \"{video_title}\" (topic: {topic})\n"
+        f"Performance trend: {trend_summary}\n"
+        f"Viewer comments:\n{comments_block}\n\n"
+        "Respond as a plain numbered list, one suggestion per line, no preamble or closing remarks."
+    )
+    async with httpx.AsyncClient(timeout=25) as client:
+        resp = await _post_groq(client, {
+            "model": "openai/gpt-oss-120b",
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0.6,
+            "max_tokens": 500,
+        })
+    if resp.status_code != 200:
+        raise RuntimeError(f"Groq suggestion request failed: {resp.text}")
+    text = resp.json()["choices"][0]["message"]["content"].strip()
+    lines = [re.sub(r"^\s*\d+[.)]\s*", "", line).strip("-• ").strip() for line in text.splitlines()]
+    return [line for line in lines if line]

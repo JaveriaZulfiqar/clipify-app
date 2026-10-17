@@ -1,31 +1,131 @@
-"""Thumbnail generation via Replicate-hosted FLUX.1-schnell — raw httpx,
-matching Groq's pattern elsewhere in this codebase rather than pulling in
-Replicate's own SDK for what's fundamentally a couple of REST calls.
+"""Thumbnail generation. Four sources feed the candidate picker:
+
+- Designed layout templates (split / big-number / before-after) composited
+  from real frames of the project's own video with FFmpeg filters — pure
+  image compositing, no model and no account. Layout usually moves CTR more
+  than image quality does, so these sit alongside the raw frame candidates.
+
+- Real frames pulled from the project's own assembled video, with the title
+  text burned over them — needs no external account at all, so this is what
+  runs by default.
+- A genuinely AI-generated background (not a video frame) from Pollinations'
+  free, unlimited, no-API-key Flux endpoint — a free alternative to actual
+  image generation rather than the paid path below.
+- Replicate-hosted FLUX.1-schnell — a paid, higher-quality AI-generated
+  image, used only when REPLICATE_API_TOKEN is configured. Off by default;
+  the two paths above already cover "AI thumbnail" and "real frame" at zero
+  cost.
+
+The title text itself doesn't have to be typed by hand either: when no
+prompt is given, generate_thumbnail_title asks Groq (already used for
+script generation) to write a short, punchy title from the script, MrBeast-
+short-form style — falling back to the script's own opening words if Groq
+is unconfigured or the call fails, so this is a nicety, never a hard
+requirement.
 """
 import asyncio
 import os
+import re
+import shutil
+import subprocess
+import tempfile
+import textwrap
+import urllib.parse
+from pathlib import Path
 
 import httpx
+
+from app.services import image_gen
 
 REPLICATE_API_TOKEN = os.getenv("REPLICATE_API_TOKEN")
 REPLICATE_MODEL = "black-forest-labs/flux-schnell"
 REPLICATE_URL = f"https://api.replicate.com/v1/models/{REPLICATE_MODEL}/predictions"
 
-THUMBNAIL_CONFIGURED = bool(REPLICATE_API_TOKEN)
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+
+THUMBNAIL_CONFIGURED = True  # the FFmpeg fallback needs no configuration
+
+FFMPEG = shutil.which("ffmpeg") or "ffmpeg"
+FFPROBE = shutil.which("ffprobe") or "ffprobe"
 
 
-async def generate_thumbnail(prompt: str) -> bytes:
-    """Generates a 1024x1024 thumbnail image from a text prompt and returns
-    the raw image bytes. Raises RuntimeError with a clear message if
-    REPLICATE_API_TOKEN isn't set — same "not configured yet" pattern as
-    accounts.py's Facebook handling, not a silent failure.
-    """
-    if not THUMBNAIL_CONFIGURED:
-        raise RuntimeError(
-            "Thumbnail generation is not configured yet — REPLICATE_API_TOKEN is unset. "
-            "Get one at replicate.com/account/api-tokens and add it to the server's .env."
-        )
+async def generate_thumbnail_title(script_text: str) -> str:
+    """Best-effort short, punchy thumbnail title derived from the script, so
+    a user never has to type one by hand. Falls back to the script's own
+    opening words if Groq is unconfigured or the call fails — this is a
+    nicety on top of thumbnail generation, never a reason to fail it."""
+    fallback = " ".join(script_text.split()[:6]).strip() or "Watch This"
+    if not GROQ_API_KEY or not script_text.strip():
+        return fallback
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            resp = await client.post(
+                GROQ_URL,
+                headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
+                json={
+                    "model": "openai/gpt-oss-120b",
+                    "messages": [
+                        {"role": "system", "content": (
+                            "Write ONE short, punchy YouTube Shorts/TikTok thumbnail title "
+                            "(max 6 words) for the video described below — the MrBeast/"
+                            "curiosity-hook style. Reply with only the title, no quotes, no punctuation."
+                        )},
+                        {"role": "user", "content": script_text[:1500]},
+                    ],
+                    "temperature": 0.9, "max_tokens": 20,
+                },
+            )
+            resp.raise_for_status()
+            title = resp.json()["choices"][0]["message"]["content"].strip().strip('"').strip("'")
+            return title[:60] if title else fallback
+    except Exception:
+        return fallback
 
+
+async def generate_thumbnail_image_prompt(script_text: str) -> str:
+    """A concrete VISUAL scene description for the AI-generated background
+    candidate — deliberately a separate call from generate_thumbnail_title
+    above. That title is clickbait TEXT ("5 Facts Colleges Don't Tell You");
+    feeding clickbait text straight to an image model produces whatever
+    generic scene loosely matches those words (a literal "watch this" prompt
+    renders essentially random imagery) rather than something that actually
+    looks like the video's topic. This asks for objects/setting/mood instead,
+    so a college-admissions script yields "graduation cap and diploma on a
+    campus lawn" rather than nothing topic-specific at all. Falls back to a
+    generic-but-harmless prompt on any failure — never blocks thumbnail
+    generation over this one nicety."""
+    fallback = "an eye-catching, colorful abstract background, cinematic lighting"
+    if not GROQ_API_KEY or not script_text.strip():
+        return fallback
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            resp = await client.post(
+                GROQ_URL,
+                headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
+                json={
+                    "model": "openai/gpt-oss-120b",
+                    "messages": [
+                        {"role": "system", "content": (
+                            "Describe, in one sentence, a concrete visual scene for a thumbnail image "
+                            "background that matches the topic of the script below — real objects, "
+                            "setting, and mood (e.g. 'a graduation cap and diploma on a sunlit college "
+                            "campus lawn, cinematic'). No on-screen text, no words or letters in the "
+                            "image, no camera/photo jargon. Reply with only the scene description."
+                        )},
+                        {"role": "user", "content": script_text[:1500]},
+                    ],
+                    "temperature": 0.8, "max_tokens": 60,
+                },
+            )
+            resp.raise_for_status()
+            desc = resp.json()["choices"][0]["message"]["content"].strip().strip('"').strip("'")
+            return desc[:250] if desc else fallback
+    except Exception:
+        return fallback
+
+
+async def _generate_thumbnail_replicate(prompt: str) -> bytes:
     headers = {
         "Authorization": f"Bearer {REPLICATE_API_TOKEN}",
         "Content-Type": "application/json",
@@ -61,3 +161,249 @@ async def generate_thumbnail(prompt: str) -> bytes:
         image_resp = await client.get(image_url)
         image_resp.raise_for_status()
         return image_resp.content
+
+
+def _escape_drawtext(text: str) -> str:
+    return (
+        text.replace("\\", "\\\\")
+        .replace(":", "\\:")
+        .replace("'", "’")  # ffmpeg drawtext can't escape a literal quote inside a quoted string
+        .replace("%", "\\%")
+    )
+
+
+def _drawtext_lines(prompt: str) -> str:
+    """Up to 3 centered, bold-outlined lines near the bottom of the frame —
+    drawtext has no built-in wrapping, so lines are pre-wrapped in Python and
+    each rendered as its own drawtext filter stacked bottom-up."""
+    lines = textwrap.wrap(prompt.strip(), width=22, max_lines=3, placeholder="…")[:3] or ["Untitled"]
+    filters = []
+    n = len(lines)
+    for i, line in enumerate(lines):
+        escaped = _escape_drawtext(line.upper())
+        # Bottom line closest to the edge; earlier lines stack upward.
+        offset_from_bottom = (n - i) * 78 - 20
+        filters.append(
+            f"drawtext=text='{escaped}':fontsize=58:fontcolor=white:"
+            f"borderw=6:bordercolor=black@0.85:x=(w-text_w)/2:y=h-{offset_from_bottom}"
+        )
+    return ",".join(filters)
+
+
+def _probe_duration_seconds(path: str) -> float:
+    probe = subprocess.run(
+        [FFPROBE, "-v", "error", "-show_entries", "format=duration",
+         "-of", "default=noprint_wrappers=1:nokey=1", path],
+        capture_output=True, text=True,
+    )
+    try:
+        return float(probe.stdout.strip())
+    except ValueError:
+        return 3.0
+
+
+# Evenly-spread candidate points through the clip (as a fraction of total
+# duration) for the multi-frame picker — a fixed single fraction (the old
+# 0.15 default, kept below for the non-candidate single-shot path) is a
+# coin flip on relevance: whatever b-roll happens to be playing at that one
+# instant. Letting the user see several and pick beats guessing better. Kept
+# to 3 (plus the AI-generated background candidate below) to land around
+# the 3-4 options a MrBeast-style picker actually needs, not a long grid.
+CANDIDATE_FRACTIONS = [0.15, 0.45, 0.75]
+
+
+def _render_frame_thumbnail(video_bytes: bytes, prompt: str, seek_fraction: float = 0.15) -> bytes:
+    """Extracts a frame at `seek_fraction` of the way through the project's
+    assembled video and overlays the prompt as bold caption text — a real
+    thumbnail with zero external dependencies. Runs synchronously (a single
+    fast ffmpeg call, not a multi-minute render) so it's fine to call
+    directly from a request handler, unlike video assembly."""
+    with tempfile.TemporaryDirectory(prefix="clipify_thumb_") as tmp:
+        in_path = os.path.join(tmp, "in.mp4")
+        out_path = os.path.join(tmp, "out.png")
+        with open(in_path, "wb") as f:
+            f.write(video_bytes)
+
+        duration = _probe_duration_seconds(in_path)
+        # Clamped away from the very start/end — skips a possible black/fade
+        # frame without landing so late the clip could already be over.
+        seek = max(0.2, min(duration * seek_fraction, max(duration - 0.2, 0.2)))
+
+        vf = f"scale=1080:1080:force_original_aspect_ratio=increase,crop=1080:1080,{_drawtext_lines(prompt)}"
+        result = subprocess.run(
+            [FFMPEG, "-y", "-ss", f"{seek:.2f}", "-i", in_path, "-vf", vf, "-frames:v", "1", out_path],
+            capture_output=True,
+        )
+        if result.returncode != 0 or not os.path.exists(out_path):
+            raise RuntimeError(f"Thumbnail frame extraction failed: {result.stderr.decode(errors='ignore')}")
+
+        with open(out_path, "rb") as f:
+            return f.read()
+
+
+def generate_thumbnail_from_frame(video_bytes: bytes, prompt: str) -> bytes:
+    return _render_frame_thumbnail(video_bytes, prompt)
+
+
+THUMB_SIZE = 1080
+TEMPLATE_NAMES = ["split", "bignum", "beforeafter"]
+
+
+def _text_block(text: str, *, wrap: int, fontsize: int, line_h: int, x: str, color: str,
+                border: int = 6, center_y: str = "h/2", max_lines: int = 4) -> str:
+    """drawtext chain for a multi-line, vertically centred text block —
+    drawtext has no wrapping, so lines are pre-wrapped here (same approach
+    as _drawtext_lines, which anchors to the bottom instead)."""
+    lines = textwrap.wrap(text.strip().upper(), width=wrap, max_lines=max_lines, placeholder="…")[:max_lines] or ["UNTITLED"]
+    n = len(lines)
+    parts = []
+    for i, line in enumerate(lines):
+        y = f"{center_y}-{n * line_h}/2+{i * line_h}"
+        parts.append(
+            f"drawtext=text='{_escape_drawtext(line)}':fontsize={fontsize}:fontcolor={color}:"
+            f"borderw={border}:bordercolor=black@0.9:x={x}:y={y}"
+        )
+    return ",".join(parts)
+
+
+def _extract_hook(title: str) -> tuple[str, str]:
+    """Splits a title into (big hook, remainder) for the big-number layout:
+    the first number-ish token if there is one ("7 mistakes" -> "7"), else
+    the first word."""
+    match = re.search(r"\d[\d,.]*\s?(?:%|[kKmMbBxX]\b|\+)?", title)
+    if match:
+        hook = match.group(0).strip()
+        rest = " ".join((title[:match.start()] + " " + title[match.end():]).split()).strip(" -:,.")
+        return hook, rest or title
+    words = title.strip().split(None, 1)
+    return (words[0], words[1] if len(words) > 1 else "") if words else ("WOW", "")
+
+
+def _render_template_thumbnail(video_bytes: bytes, title: str, template: str) -> bytes:
+    """One designed layout from frames of the project's own video. Same
+    synchronous single-ffmpeg-call shape as _render_frame_thumbnail."""
+    if template not in TEMPLATE_NAMES:
+        raise ValueError(f"unknown thumbnail template: {template}")
+    S = THUMB_SIZE
+    with tempfile.TemporaryDirectory(prefix="clipify_thumb_tpl_") as tmp:
+        in_path = os.path.join(tmp, "in.mp4")
+        out_path = os.path.join(tmp, "out.png")
+        with open(in_path, "wb") as f:
+            f.write(video_bytes)
+        duration = _probe_duration_seconds(in_path)
+
+        def seek_at(fraction: float) -> str:
+            return f"{max(0.2, min(duration * fraction, max(duration - 0.2, 0.2))):.2f}"
+
+        inputs = ["-ss", seek_at(0.3), "-i", in_path]
+        if template == "split":
+            # Frame on the left, solid panel with a big accent-coloured title on the right.
+            fc = (
+                f"[0:v]scale={S // 2}:{S}:force_original_aspect_ratio=increase,crop={S // 2}:{S}[l];"
+                f"color=c=0x14110f:s={S // 2}x{S}:d=1[p];"
+                f"[p]{_text_block(title, wrap=10, fontsize=68, line_h=84, x='(w-text_w)/2+7', border=5, color='0xffd23f')},"
+                f"drawbox=x=0:y=0:w=14:h=ih:color=0xffd23f:t=fill[r];"
+                f"[l][r]hstack=inputs=2,format=rgb24"
+            )
+        elif template == "bignum":
+            hook, rest = _extract_hook(title)
+            big = hook.upper()
+            size = 380 if len(big) <= 2 else 260 if len(big) <= 4 else 150
+            fc = (
+                f"[0:v]scale={S}:{S}:force_original_aspect_ratio=increase,crop={S}:{S},"
+                f"eq=brightness=-0.28:saturation=1.2,"
+                f"drawtext=text='{_escape_drawtext(big)}':fontsize={size}:fontcolor=0xffd23f:"
+                f"borderw=10:bordercolor=black@0.95:x=(w-text_w)/2:y=h*0.30-text_h/2"
+            )
+            if rest:
+                fc += "," + _text_block(rest, wrap=20, fontsize=70, line_h=86, x="(w-text_w)/2", color="white", center_y="h*0.72", max_lines=3)
+        else:  # beforeafter
+            inputs += ["-ss", seek_at(0.85), "-i", in_path]
+            fc = (
+                f"[0:v]scale={S // 2}:{S}:force_original_aspect_ratio=increase,crop={S // 2}:{S}[a];"
+                f"[1:v]scale={S // 2}:{S}:force_original_aspect_ratio=increase,crop={S // 2}:{S}[b];"
+                f"[a][b]hstack=inputs=2,"
+                f"drawbox=x={S // 2 - 6}:y=0:w=12:h=ih:color=white:t=fill,"
+                f"drawtext=text='BEFORE':fontsize=64:fontcolor=white:box=1:boxcolor=black@0.7:boxborderw=18:x=({S // 2}-text_w)/2:y=48,"
+                f"drawtext=text='AFTER':fontsize=64:fontcolor=0x14110f:box=1:boxcolor=0xffd23f:boxborderw=18:x={S // 2}+({S // 2}-text_w)/2:y=48,"
+                f"{_drawtext_lines(title)}"
+            )
+        result = subprocess.run(
+            [FFMPEG, "-y", *inputs, "-filter_complex", fc, "-frames:v", "1", out_path],
+            capture_output=True,
+        )
+        if result.returncode != 0 or not os.path.exists(out_path):
+            raise RuntimeError(f"Thumbnail template '{template}' failed: {result.stderr.decode(errors='ignore')[-400:]}")
+        with open(out_path, "rb") as f:
+            return f.read()
+
+
+async def _generate_ai_background_thumbnail(image_prompt: str, overlay_text: str) -> bytes | None:
+    """A genuinely AI-generated background (not a video frame), from
+    Pollinations' free, no-key Flux endpoint — `image_prompt` is a visual
+    scene description (generate_thumbnail_image_prompt), not the on-screen
+    title; `overlay_text` (the punchy title) is burned on top separately, the
+    same bold-text-over-image look as the frame candidates. Best-effort:
+    returns None on any failure so the picker just shows one fewer candidate
+    rather than erroring the whole request, same contract as every other
+    free-tier integration in this codebase (Pexels, ai_video.py)."""
+    with tempfile.TemporaryDirectory(prefix="clipify_thumb_ai_") as tmp:
+        bg_path = os.path.join(tmp, "bg.jpg")
+        out_path = os.path.join(tmp, "out.png")
+        fetched = await asyncio.to_thread(image_gen.fetch_image, image_prompt, 1080, 1080, Path(bg_path))
+        if fetched is None:
+            return None
+
+        vf = f"scale=1080:1080:force_original_aspect_ratio=increase,crop=1080:1080,{_drawtext_lines(overlay_text)}"
+        result = subprocess.run(
+            [FFMPEG, "-y", "-i", bg_path, "-vf", vf, "-frames:v", "1", out_path],
+            capture_output=True,
+        )
+        if result.returncode != 0 or not os.path.exists(out_path):
+            return None
+        with open(out_path, "rb") as f:
+            return f.read()
+
+
+async def generate_thumbnail_candidates(video_bytes: bytes, title: str, script_text: str = "") -> list[tuple[str, bytes]]:
+    """Renders one candidate per CANDIDATE_FRACTIONS point plus (best-effort)
+    one genuinely AI-generated background — the set the multi-frame picker
+    shows the user to choose from, instead of committing to a single
+    algorithmic guess. Each item is (label, image_bytes); label is either a
+    seek fraction (frame candidates), "ai" (generated background) or
+    "template:<name>" (designed layout).
+    `title` is the on-screen text burned onto every candidate; `script_text`
+    (when available) additionally grounds the AI background's own visual
+    prompt in the actual topic, not just the punchy title text."""
+    candidates: list[tuple[str, bytes]] = [
+        (str(frac), _render_frame_thumbnail(video_bytes, title, frac)) for frac in CANDIDATE_FRACTIONS
+    ]
+    image_prompt = await generate_thumbnail_image_prompt(script_text or title)
+    ai_image = await _generate_ai_background_thumbnail(image_prompt, title)
+    if ai_image is not None:
+        candidates.append(("ai", ai_image))
+    for template in TEMPLATE_NAMES:
+        # A template failing (odd video, ffmpeg build without a filter) just
+        # means one fewer option — never an error for the whole picker.
+        try:
+            candidates.append((f"template:{template}", _render_template_thumbnail(video_bytes, title, template)))
+        except (RuntimeError, ValueError):
+            continue
+    return candidates
+
+
+async def generate_thumbnail(prompt: str, video_bytes: bytes | None = None) -> bytes:
+    """Generates a thumbnail image from a text prompt. Prefers Replicate's
+    text-to-image model when configured; otherwise (the default) falls back
+    to overlaying the prompt over a real frame from the project's video —
+    raises only if neither path is available (Replicate unconfigured AND no
+    assembled video to pull a frame from yet)."""
+    if REPLICATE_API_TOKEN:
+        return await _generate_thumbnail_replicate(prompt)
+    if video_bytes is None:
+        raise RuntimeError(
+            "This project has no assembled video yet to build a thumbnail from — "
+            "assemble one in Video Assembly first, or add REPLICATE_API_TOKEN to "
+            "generate a thumbnail from the text prompt alone."
+        )
+    return await asyncio.to_thread(generate_thumbnail_from_frame, video_bytes, prompt)

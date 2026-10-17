@@ -11,6 +11,8 @@ class PublishStatus(str, enum.Enum):
     uploading = "uploading"
     published = "published"
     failed = "failed"
+    scheduled = "scheduled"
+    canceled = "canceled"
 
 
 class PublishJob(Base):
@@ -34,3 +36,5 @@ class PublishJob(Base):
     error_message = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     published_at = Column(DateTime(timezone=True), nullable=True)
+    scheduled_at = Column(DateTime(timezone=True), nullable=True)
+    celery_task_id = Column(String, nullable=True)

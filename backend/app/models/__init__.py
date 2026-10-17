@@ -8,6 +8,7 @@ from app.models.token_blocklist import TokenBlocklist
 from app.models.publish_job import PublishJob, PublishStatus  # noqa: F401 (also imported by tasks.py)
 from app.models.video_metrics import VideoMetrics
 from app.models.template import Template
+from app.models.brand_kit import BrandKit
 
 __all__ = [
     "User",
@@ -24,4 +25,5 @@ __all__ = [
     "PublishStatus",
     "VideoMetrics",
     "Template",
+    "BrandKit",
 ]

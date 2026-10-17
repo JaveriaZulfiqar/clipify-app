@@ -1,7 +1,7 @@
 import { useState } from "react";
 import {
   LayoutDashboard, Wand2, Sparkles, LogOut, FileText, Mic, Film, FolderOpen, Link2, Crop, Send,
-  BarChart3, LayoutTemplate, ChevronLeft, ChevronRight, Menu, Settings, Palette, Scissors,
+  BarChart3, LayoutTemplate, PanelLeft, Menu, Settings, Palette, Scissors,
 } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { cn } from "@/lib/utils";
@@ -161,10 +161,14 @@ export function AppSidebar() {
           <Logo compact={collapsed} />
           <button
             onClick={() => setCollapsed((c) => !c)}
-            className={cn("text-muted-foreground transition-colors hover:text-foreground", !collapsed && "ml-auto")}
-            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className={cn(
+              "flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+              !collapsed && "ml-auto",
+            )}
+            title={collapsed ? "Open sidebar" : "Close sidebar"}
+            aria-label={collapsed ? "Open sidebar" : "Close sidebar"}
           >
-            {collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+            <PanelLeft size={18} />
           </button>
         </div>
         <NavSections collapsed={collapsed} />

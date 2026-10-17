@@ -47,6 +47,7 @@ const Voice = () => {
   const [gender,      setGender]      = useState("female");
   const [speed,       setSpeed]       = useState("1");
   const [pitch,       setPitch]       = useState("normal");
+  const [engine,      setEngine]      = useState("edge");
   const [format,      setFormat]      = useState("mp3");
   const [bgMusic,     setBgMusic]     = useState(false);
   const [musicStyle,  setMusicStyle]  = useState("ambient");
@@ -201,7 +202,7 @@ const Voice = () => {
       const blob = await apiFetchBlob("/voice/generate", {
         method: "POST",
         body: JSON.stringify({
-          script, tone, speed, gender, format, pitch,
+          script, tone, speed, gender, format, pitch, engine,
           bg_music: bgMusic, music_style: musicStyle, music_volume: musicVolume,
           platform, language: getCurrentProject()?.language ?? "en",
           ...(projectId ? { project_id: projectId } : {}),
@@ -370,6 +371,21 @@ const Voice = () => {
                     <ToggleBtn value="female" current={gender} onChange={setGender}><User size={14} /> Female</ToggleBtn>
                   </div>
                 </div>
+                {dubbingLanguage === "en" && gender === "female" && (
+                  <div>
+                    <label className={labelClass}>Voice engine</label>
+                    <select className={selectClass} value={engine} onChange={(e) => setEngine(e.target.value)}>
+                      <option value="edge">Standard (Microsoft)</option>
+                      <option value="kokoro">Natural (Kokoro, beta, slower)</option>
+                    </select>
+                    {engine === "kokoro" && (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Open-source voice rated more natural in our listening test (one listener). Takes about 1.5x the audio length to
+                        generate. Pitch is ignored. Falls back to Standard if unavailable.
+                      </p>
+                    )}
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className={labelClass}>Speed</label>

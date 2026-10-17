@@ -45,7 +45,7 @@ is the honest summary, and §3 lists what is not finished.
 |---|---|---|---|
 | 1 | Voiceover with **Edge-TTS** (AWS Polly is not used). 15 languages. **New:** Ava replaces Jenny as the casual female voice after a blind test. | ✅ | §M |
 | 2 | Voice and script are synchronised by Whisper word timings, corrected from the spoken script text. | ✅ | caption match 0.87–0.99 |
-| 3 | Speed and pitch are user controls; tone selects a voice persona. A sentence-by-sentence "expressive" mode exists but is experimental (rated worse). | 🟡 | free endpoint cannot change real pitch or emotion |
+| 3 | Speed and pitch are user controls; tone selects a voice persona. **New:** an optional open-source *Natural (Kokoro)* English female voice on the server CPU (1.64x real time), rated 4.0 vs 2.7 for Edge Ava in a blind test. The expressive mode stays experimental (rated worse). | 🟡 | one listener; Kokoro has no pitch control; Edge still cannot change real pitch or emotion; §Q |
 | 4 | Loudness normalisation (EBU R128) and clean-up. **New:** short pauses are kept (blind test 3.3 vs 1.3 out of 5). | ✅ | |
 | 5 | Background music from nine original, generated tracks (the requirement says "music or effects"). A sound-effects library is not built. | ✅ | live render with music |
 | 6 | Long silences are shortened. **New:** spoken filler words (um, uh, you know …) are removed from English scripts before voice generation. | ✅ | English only; tests plus live voice run, §O |
@@ -143,7 +143,7 @@ is the honest summary, and §3 lists what is not finished.
 - Not built: sound-effects library, character packs, persona stored per channel in the database, trending / featured ranking of templates.
 - Built but unproven: YouTube analytics numbers; non-English voices end to end; Google Trends ideas; the Guided pipeline screen has been type-checked and built but not clicked through by a person.
 - Custom thumbnail attach: works since the channel was phone-verified and YouTube was reconnected (see `TEST_EVIDENCE.md` §P); needs a verified channel for any other user too.
-- GPU work prepared but waiting for a person to run it on Kaggle: expressive voice models, AI-generated scenes, thumbnail generation (`GPU_EXPERIMENTS.md`).
+- GPU experiments were run on Kaggle (2026-10-17): Kokoro adopted as an opt-in voice; Chatterbox and Wan video rejected (speed / quality); SDXL thumbnails showed no click gain over today's prompts (`TEST_EVIDENCE.md` §Q, `THUMBNAIL_EXPERIMENTS.md` §9).
 - Licence risk: the photoreal presenter uses Wav2Lip, whose own README limits it to research / non-commercial use.
 - Infrastructure: packages installed by hand in the running containers (langgraph, edge-tts 7.3.1, youtube-transcript-api) are in `requirements.txt` but the images have not been rebuilt.
 

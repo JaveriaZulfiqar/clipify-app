@@ -1,0 +1,23 @@
+{
+ "s0": {
+  "B": "chatterbox_x0.5",
+  "E": "chatterbox_x0.85",
+  "C": "edge_ava",
+  "A": "kokoro_af_heart",
+  "D": "kokoro_am_adam"
+ },
+ "s1": {
+  "D": "chatterbox_x0.5",
+  "C": "chatterbox_x0.85",
+  "B": "edge_ava",
+  "A": "kokoro_af_heart",
+  "E": "kokoro_am_adam"
+ },
+ "s2": {
+  "C": "chatterbox_x0.5",
+  "A": "chatterbox_x0.85",
+  "D": "edge_ava",
+  "B": "kokoro_af_heart",
+  "E": "kokoro_am_adam"
+ }
+}

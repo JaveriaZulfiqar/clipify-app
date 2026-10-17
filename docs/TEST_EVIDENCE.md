@@ -188,3 +188,17 @@ Not verified: GPU notebooks (never run), real custom-thumbnail attach, YouTube a
 - After the owner reconnected: refresh token stored (encrypted, 235 chars), refresh yields a valid access token, granted scopes include `youtube.force-ssl` and `youtube.upload`, and `channels.status.longUploadsStatus = allowed` (so the pre-flight returns `can_set_thumbnails: true`).
 - **Thumbnail attach:** after the owner verified the channel, a new publish (`clipify_17thoct_test2`, video `hvscMs_yRts`, 14:30 UTC) finished `published` with an empty error message; the four earlier jobs still carry the old 403 text. The owner also confirmed the thumbnail shows on the video. Not tested: a second channel, 9:16 Shorts thumbnails, an unverified channel with the new pre-flight message.
 - GPU experiments (Kaggle T4 x2): Kokoro 10.7-34x real time on GPU, about 2x on CPU; Chatterbox about 1.1-1.2x real time; SDXL 16-20 s per thumbnail, 20 of 20 pass the validator, mean CLIP topic match 0.263 (today's prompts) vs 0.263 (category prompts); Wan2.1-1.3B about 340 s per 2.1 s clip with near-black first frames (not usable). Human ratings pending.
+
+## Q. Voice engines: Kokoro and Chatterbox against Edge Ava (2026-10-17, blind, 1 listener, 3 scripts)
+Ratings `docs/evidence/ratings_voice_javeria.json`, key `key_voice.json`; "natural" 1-5 (1 = robotic or like an ad, 5 = like a real person):
+| Voice | Mean | Per script |
+|---|---|---|
+| **Kokoro `af_heart` (female)** | **4.0** | 4, 4, 4 |
+| Edge Ava (current) | 2.7 | 3, 2, 3 |
+| Chatterbox, emotion 0.5 | 1.7 | 2, 2, 1 |
+| Kokoro `am_adam` (male) | 1.0 | 1, 1, 1 |
+| Chatterbox, emotion 0.85 | 1.0 | 1, 1, 1 |
+Speed (measured): Kokoro on the Kaggle T4 10.7-34x real time, on Kaggle's CPU about 2.0-2.5x, **on the app server's 2 vCPUs 1.64x real time** (21.4 s of speech in 13.0 s once the model is loaded; 29 s the first time). Chatterbox on the T4 about 1.1-1.2x real time and needs a GPU.
+**Decision:** Kokoro female is offered as an opt-in English engine ("Natural, beta") on the Voice page, with Edge-TTS as the automatic fallback. Not adopted: Chatterbox (lowest scores, needs a GPU), Kokoro male (1.0; other male Kokoro voices were not tested). **Limits:** one listener, three English scripts, no pitch control with Kokoro, voice differences may partly reflect taste. A second listener has not rated it.
+
+Live check on the server (`scripts/live_kokoro.py`, 5 of 5): voice generated in 22 s with metadata `engine=kokoro, voice=af_heart`; the male voice request stays on Edge; a full render on the Kokoro voice passes the file validation (caption match 1.0, length gap 0.06 s, audio/video drift 0.011 s). The packages (torch CPU, kokoro, espeak-ng) were installed by hand in the running app container; `requirements-kokoro.txt` lists them, the image has not been rebuilt. The worker container does not have them (voice generation runs in the app container).

@@ -17,7 +17,7 @@ from app.dependencies import get_current_user
 from app.services import rate_limit
 from app.database import get_db
 from app.models import User, ArtifactType
-from app.services import storage, consistency, delivery
+from app.services import storage, consistency, delivery, tts_kokoro
 from app.services.artifacts import get_owned_project, get_or_create_job, save_artifact
 
 router = APIRouter()
@@ -116,6 +116,10 @@ class VoiceRequest(BaseModel):
     # speed / pitch / loudness and chosen pauses (services/delivery.py) and modern voices. EXPERIMENTAL: in a blind listening
     # test (3 scripts, 1 listener) it was rated 1/5 against 3.3/5 for standard, so it is off by default.
     delivery:     str = "standard"
+    # "edge" (default): Microsoft Edge-TTS. "kokoro": the open Kokoro-82M female voice, English only, run on the server CPU
+    # (services/tts_kokoro.py). If Kokoro is not installed, or the language/gender is not covered, Edge-TTS is used instead and
+    # the saved metadata says which engine really spoke.
+    engine:       str = "edge"
 
 
 def _clean_for_tts(text: str) -> str:
@@ -244,7 +248,15 @@ async def generate_voice(
                 log.warning("expressive delivery failed, using standard delivery: %r", e)
                 if data.language == "en":
                     voice = VOICE_MAP.get(data.tone, {}).get(data.gender, "en-US-JennyNeural")
-        if delivery_used == "standard":
+        engine_used = "edge"
+        if delivery_used == "standard" and data.engine == "kokoro" and data.language == "en" and data.gender == "female" and tts_kokoro.available():
+            try:
+                kokoro_path = str(job_dir / "raw_voice.wav")
+                await asyncio.to_thread(tts_kokoro.synthesize, spoken_text, kokoro_path, tts_kokoro.speed_from_setting(data.speed))
+                raw_voice_path, engine_used, voice = kokoro_path, "kokoro", tts_kokoro.VOICE
+            except Exception as e:  # noqa: BLE001 — never lose the voiceover over an engine preference
+                log.warning("kokoro failed, using edge-tts: %r", e)
+        if delivery_used == "standard" and engine_used == "edge":
             await _synthesize(spoken_text, voice, rate, pitch_val, raw_voice_path)
 
         # Step 4 — Normalize audio quality using ffmpeg (FE-4)
@@ -337,7 +349,7 @@ async def generate_voice(
                 "script_text": spoken_text[:20000],
                 "seconds": round(voice_seconds, 2) if voice_seconds else None,
                 "pace_warning": pace_warning,
-                "delivery": delivery_used, "voice": voice, "segments": segments_spoken,
+                "delivery": delivery_used, "voice": voice, "engine": engine_used, "segments": segments_spoken,
             }, platform=data.platform)
 
         # Step 9 — Return file, then clean up the per-job scratch directory

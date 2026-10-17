@@ -29,7 +29,7 @@ const labelClass  = "text-sm font-medium text-foreground mb-2 block";
 const cardClass   = "rounded-xl border border-border bg-card p-5";
 const selectClass = "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary";
 
-type Result = { script: string; hooks: string[]; word_count: number; estimated_duration: string };
+type Result = { script: string; hooks: string[]; word_count: number; estimated_duration: string; safety_notice?: string; fact_check?: string[] };
 
 const Script = () => {
   const navigate = useNavigate();
@@ -400,6 +400,14 @@ const Script = () => {
                     <span className="rounded-md border border-border bg-secondary px-2 py-1 text-xs text-muted-foreground">{result.word_count} words</span>
                     <span className="rounded-md border border-border bg-secondary px-2 py-1 text-xs text-muted-foreground">~{result.estimated_duration}</span>
                   </div>
+                  {result.safety_notice && (
+                    <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-500">{result.safety_notice}</div>
+                  )}
+                  {!!result.fact_check?.length && (
+                    <div className="rounded-lg border border-border bg-secondary/50 p-3 text-xs text-muted-foreground">
+                      <span className="font-medium text-foreground">Check before you publish:</span> the AI wrote these numbers or years and nobody supplied them, so they may be wrong: {result.fact_check.join(", ")}.
+                    </div>
+                  )}
 
                   {/* Hooks — horizontal-scroll row instead of a separate full-width section */}
                   <div className="pt-1">

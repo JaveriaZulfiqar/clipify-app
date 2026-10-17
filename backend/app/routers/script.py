@@ -5,6 +5,7 @@ import io
 import uuid
 import logging
 import asyncio
+import time
 import httpx
 from dotenv import load_dotenv
 from fastapi import APIRouter, HTTPException, Depends
@@ -18,7 +19,7 @@ from app.models import User, ArtifactType, Artifact, PipelineJob
 from app.services import storage
 from app.services.artifacts import get_owned_project, get_or_create_job, save_artifact
 from app.services.feedback import get_top_performing_scripts
-from app.services import creator_style, consistency
+from app.services import creator_style, consistency, topic_safety, topic_suggest
 
 logger = logging.getLogger(__name__)
 
@@ -304,6 +305,10 @@ class ScriptResponse(BaseModel):
     platform:           str
     word_count:         int
     estimated_duration: str
+    # Sensitive topic: a plain-language note for the person. Numbers and years the model wrote that nobody gave it —
+    # worth checking before publishing (the model can state wrong facts confidently).
+    safety_notice:      str = ""
+    fact_check:         List[str] = []
 
 
 @router.get("/health")
@@ -314,6 +319,21 @@ def health_check():
 @router.get("/styles")
 def get_styles():
     return {"styles": ["storytelling", "listicle", "news", "cash-cow", "educational", "motivational"]}
+
+
+_autocomplete_limit = topic_suggest.RateLimiter()
+
+
+@router.get("/autocomplete")
+async def autocomplete(q: str = "", lang: str = "en", user: User = Depends(get_current_user)):
+    """Instant completions while the person types (see services/topic_suggest.py). Empty list on any failure."""
+    if not _autocomplete_limit.allow(str(user.id)):
+        raise HTTPException(status_code=429, detail="Too many suggestion requests, slow down a moment")
+    return {"suggestions": await topic_suggest.autocomplete(q, lang if lang.isalpha() and len(lang) <= 5 else "en")}
+
+
+_trending_cache: dict[tuple[str, str], tuple[float, list]] = {}
+TRENDING_TTL = 1800
 
 
 class TrendingRequest(BaseModel):
@@ -330,6 +350,13 @@ class TrendingTopic(BaseModel):
 async def get_trending_topics(data: TrendingRequest, user: User = Depends(get_current_user)):
     if not data.query.strip():
         raise HTTPException(status_code=400, detail="Query cannot be empty")
+    rule = topic_safety.check_rules(data.query)
+    if rule and rule.level == "block":
+        return []                                    # nothing is suggested around a refused topic
+    cache_key = (data.query.strip().lower(), data.platform)
+    cached = _trending_cache.get(cache_key)
+    if cached and time.time() - cached[0] < TRENDING_TTL:
+        return cached[1]
     try:
         platform_label = "YouTube Shorts" if data.platform == "youtube" else "Facebook Reels"
 
@@ -369,6 +396,11 @@ HASHTAGS: #tag1 #tag2 #tag3 #tag4 #tag5
                 await asyncio.sleep(1.5 * (attempt + 1))
         if not topics:
             raise last_err or ValueError("No topics parsed from response")
+        kept = set(topic_safety.filter_suggestions([t.title for t in topics]))
+        topics = [t for t in topics if t.title in kept]
+        if len(_trending_cache) >= 200:
+            _trending_cache.pop(next(iter(_trending_cache)))
+        _trending_cache[cache_key] = (time.time(), topics[:20])
         return topics[:20]
     except Exception as e:
         log.exception("trending search failed")
@@ -400,6 +432,11 @@ async def generate_script(
     if not data.topic.strip():
         raise HTTPException(status_code=400, detail="Topic cannot be empty")
 
+    # Safety gate: what the person typed is checked before any script is written (see services/topic_safety.py).
+    verdict = await topic_safety.assess(f"{data.topic}\n{data.user_prompt}")
+    if verdict.level == "block":
+        raise HTTPException(status_code=422, detail=verdict.message())
+
     try:
         is_enhance = bool(data.current_script.strip())
         top_scripts: list[dict] = []  # only populated on the fresh-generation path below
@@ -420,7 +457,9 @@ async def generate_script(
                 f"2. CRITICAL LENGTH REQUIREMENT: the script MUST be between {length_range(data.duration)[0]} and "
                 f"{length_range(data.duration)[1]} words (aim for {target_word_count(data.duration)}) so it fills "
                 f"{data.duration} seconds at natural spoken pace (~2.5 words/second) — neither shorter nor longer\n"
-                f"3. Make it more engaging and shareable\n\n"
+                f"3. Make it more engaging and shareable\n"
+                f"4. Do not invent statistics, dates, quotes, names or sources — keep the facts already in the script "
+                f"and only add what you are sure is true; otherwise speak in general terms\n\n"
                 f"Also generate exactly 3 alternative opening hooks.\n\n"
                 f"Respond in this EXACT format and nothing else:\n"
                 f"SCRIPT:\n[enhanced script here]\n\nHOOK_1:\n[first hook]\n\nHOOK_2:\n[second hook]\n\nHOOK_3:\n[third hook]"
@@ -466,7 +505,9 @@ Requirements:
    {data.duration} seconds). Both too short and too long fail the requirement. Add supporting detail or examples
    if you are under the range, and cut the weakest sentences if you are over it, staying tight and free of filler.
 5. Make it attention-grabbing and shareable
-{f"6. Additional instructions from user: {data.user_prompt}" if data.user_prompt.strip() else ""}
+6. Do not invent statistics, dates, quotes, names or sources. Use only facts you are sure are true; otherwise speak in
+   general terms ("many", "often", "for years") instead of a made-up number
+{f"7. Additional instructions from user: {data.user_prompt}" if data.user_prompt.strip() else ""}
 
 Also generate exactly 3 alternative opening hooks for this script.
 
@@ -487,6 +528,9 @@ HOOK_3:
         # Generate, then check with plain code. A failed check (length, hooks,
         # language, too close to a reference) triggers a rewrite that names the
         # exact problem — passing runs make exactly one model call.
+        handling = topic_safety.safe_handling(verdict)
+        if handling:
+            prompt += "\n\n" + handling
         target_words = target_word_count(data.duration)
         best: tuple[str, list[str], list[str], float] | None = None  # script, hooks, problems, overlap
         fixed_notes: list[str] = []
@@ -500,6 +544,8 @@ HOOK_3:
             hooks = [consistency.speakable(h) for h in hooks]
             problems = consistency.check_script(script, hooks, target_words, data.language)
             ratio = creator_style.overlap_ratio(script, ref_sources) if (not is_enhance and ref_sources) else 0.0
+            if topic_safety.check_output(script + " " + " ".join(hooks)):
+                problems.append("the text contains content YouTube does not allow — rewrite it for a general audience without that content")
             if ratio > creator_style.MAX_OVERLAP:
                 problems.append("you reused wording from the reference — use completely different sentences and examples, keeping only its structure and tone")
             score = len(problems) * 10 + abs(len(script.split()) - target_words) / max(target_words, 1)
@@ -511,6 +557,9 @@ HOOK_3:
             fixed_notes.extend(problems)
             extra = "\n\nIMPORTANT — your previous attempt had these problems, fix all of them: " + "; ".join(problems) + "."
         script, hooks, remaining, overlap = best
+        if topic_safety.check_output(script + " " + " ".join(hooks)):
+            raise HTTPException(status_code=422, detail="The generated script contained content YouTube does not allow. Try rewording the topic.")
+        fact_check = consistency.unverified_specifics(script, " ".join([data.topic, data.user_prompt, data.current_script, *ref_sources]))
         # A rewrite that still misses a check is better than an error: the user
         # can edit it, and the remaining problems are recorded below.
         if len(hooks) < 3:
@@ -545,6 +594,8 @@ HOOK_3:
                     "fixed": fixed_notes[:6], "remaining": remaining, "reference_overlap": round(overlap, 3),
                     "style_strength": data.style_strength if ref_sources else None,
                 },
+                "safety": {"level": verdict.level, "category": verdict.category, "source": verdict.source},
+                "fact_check": fact_check,
             }, platform=data.platform)
 
         return ScriptResponse(
@@ -554,12 +605,21 @@ HOOK_3:
             platform=data.platform,
             word_count=word_count,
             estimated_duration=estimated_duration,
+            safety_notice=sensitive_notice(verdict),
+            fact_check=fact_check,
         )
 
     except HTTPException:
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Script generation failed: {str(e)}")
+
+
+def sensitive_notice(v: "topic_safety.Verdict") -> str:
+    if v.level != "sensitive":
+        return ""
+    why = v.reason or f"This topic touches {v.category.replace('_', ' ') or 'a sensitive area'}."
+    return f"{why} The script was written in a calm, factual way, but read it against YouTube's rules before you publish."
 
 
 class HooksRequest(BaseModel):

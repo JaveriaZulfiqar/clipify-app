@@ -15,7 +15,7 @@ import difflib
 import re
 import subprocess
 
-PROMPT_VERSION = "2026-10-08.1"
+PROMPT_VERSION = "2026-10-17.1"
 
 LENGTH_MIN_RATIO = 0.85   # of the requested word count
 LENGTH_MAX_RATIO = 1.35
@@ -232,3 +232,22 @@ def speech_pace_warning(words: int, seconds: float | None) -> str | None:
     if wps > 4.6:
         return f"voiceover may be cut short ({wps:.1f} words/s)"
     return None
+
+
+_SPECIFIC = re.compile(r"\b(?:1[0-9]{3}|20[0-9]{2})\b|\b\d[\d,.]*\s?(?:%|(?:percent|million|billion|thousand|km|kg|miles|degrees)\b)|\b\d{2,}[\d,.]*\b", re.I)
+
+
+def unverified_specifics(script: str, given: str, limit: int = 8) -> list[str]:
+    """Numbers, percentages and years in the script that do not appear in anything the person or a reference supplied.
+    The model may have recalled them correctly or invented them; we cannot tell, so they are listed for a human to check."""
+    known = re.sub(r"[,\s]", "", given.lower())
+    out: list[str] = []
+    for m in _SPECIFIC.finditer(script):
+        tok = m.group(0).strip()
+        digits = re.sub(r"[^\d]", "", tok)
+        if len(digits) < 2 or re.sub(r"[,\s]", "", tok.lower()) in known or tok in out:
+            continue
+        out.append(tok)
+        if len(out) >= limit:
+            break
+    return out

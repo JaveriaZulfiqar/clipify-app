@@ -26,6 +26,12 @@ const Input = () => {
   const [trendingTopics, setTrendingTopics] = useState<TrendingTopic[]>([]);
   const [trendLoading, setTrendLoading]     = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Instant "as you type" completions (like the YouTube search box); the slower AI ideas list is a separate step below.
+  const [completions, setCompletions] = useState<string[]>([]);
+  const [activeIdx, setActiveIdx] = useState(-1);
+  const completionAbort = useRef<AbortController | null>(null);
+  const skipNextComplete = useRef(false);
+  const ideasRequest = useRef(0);
   const [refs, setRefs] = useState<RefItem[]>([]);
   const [creatorUrl, setCreatorUrl] = useState("");
   const [refNote, setRefNote] = useState("");
@@ -56,10 +62,42 @@ const Input = () => {
     finally { setRefBusy(""); }
   };
 
+  // Fast path: completions after a 120 ms pause; a newer keystroke cancels the older request.
+  useEffect(() => {
+    const q = topic.replace(/\s+/g, " ").trim();
+    if (skipNextComplete.current) { skipNextComplete.current = false; return; }
+    if (q.length < 2 || q.length > 80 || topic.includes("\n")) { setCompletions([]); setActiveIdx(-1); return; }
+    const t = setTimeout(async () => {
+      completionAbort.current?.abort();
+      const ctl = new AbortController();
+      completionAbort.current = ctl;
+      try {
+        const r = await apiFetch<{ suggestions: string[] }>(`/script/autocomplete?q=${encodeURIComponent(q)}`, { signal: ctl.signal });
+        setCompletions(r.suggestions); setActiveIdx(-1);
+      } catch { /* aborted, offline or rate limited: just show nothing */ }
+    }, 120);
+    return () => clearTimeout(t);
+  }, [topic]);
+
+  const pickCompletion = (text: string) => {
+    skipNextComplete.current = true;
+    setTopic(text); setCompletions([]); setActiveIdx(-1);
+  };
+
+  const onTopicKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (!completions.length) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); setActiveIdx((i) => (i + 1) % completions.length); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActiveIdx((i) => (i <= 0 ? completions.length - 1 : i - 1)); }
+    else if (e.key === "Enter" && activeIdx >= 0) { e.preventDefault(); pickCompletion(completions[activeIdx]); }
+    else if (e.key === "Escape") { setCompletions([]); setActiveIdx(-1); }
+  };
+
+  // Slow path: AI viral ideas (one model call, cached on the server). Waits for a longer pause, ignores stale answers.
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     if (!topic.trim() || topic.trim().length < 3) { setTrendingTopics([]); return; }
     debounceRef.current = setTimeout(async () => {
+      const mine = ++ideasRequest.current;
       setTrendLoading(true);
       try {
         const platformVal = platform === "YouTube Shorts" ? "youtube" : "facebook";
@@ -67,10 +105,10 @@ const Input = () => {
           method: "POST",
           body: JSON.stringify({ query: topic.trim(), platform: platformVal }),
         });
-        setTrendingTopics(topics);
+        if (mine === ideasRequest.current) setTrendingTopics(topics);
       } catch { /* silent fail */ }
-      finally { setTrendLoading(false); }
-    }, 600);
+      finally { if (mine === ideasRequest.current) setTrendLoading(false); }
+    }, 1000);
   }, [topic, platform]);
 
   const inputClass =
@@ -147,13 +185,36 @@ const Input = () => {
                 <div className="rounded-lg bg-primary/10 p-2 text-primary"><FileText size={16} /></div>
                 <h2 className="text-sm font-semibold text-foreground">Enter Your Topic</h2>
               </div>
-              <textarea
-                rows={5}
-                className={inputClass}
-                placeholder="Describe your video idea or paste your script topic here..."
-                value={topic}
-                onChange={(e) => setTopic(e.target.value)}
-              />
+              <div className="relative">
+                <textarea
+                  rows={5}
+                  className={inputClass}
+                  placeholder="Describe your video idea or paste your script topic here..."
+                  value={topic}
+                  onChange={(e) => setTopic(e.target.value)}
+                  onKeyDown={onTopicKeyDown}
+                  onBlur={() => setTimeout(() => setCompletions([]), 150)}
+                  role="combobox"
+                  aria-expanded={completions.length > 0}
+                  aria-autocomplete="list"
+                />
+                {completions.length > 0 && (
+                  <ul role="listbox" className="absolute left-0 right-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-lg border border-border bg-card shadow-lg">
+                    {completions.map((c, i) => (
+                      <li
+                        key={c}
+                        role="option"
+                        aria-selected={i === activeIdx}
+                        onMouseDown={(e) => { e.preventDefault(); pickCompletion(c); }}
+                        onMouseEnter={() => setActiveIdx(i)}
+                        className={`cursor-pointer px-3 py-2 text-sm ${i === activeIdx ? "bg-primary/10 text-primary" : "text-foreground"}`}
+                      >
+                        {c}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
               <div className="flex items-center justify-between mt-1">
                 <span className="text-xs text-muted-foreground">{wordCount} words</span>
                 {trendLoading && (
@@ -339,6 +400,11 @@ const Input = () => {
               <p className="text-sm text-foreground mb-3">
                 {result.content.length > 300 ? result.content.slice(0, 300) + "..." : result.content}
               </p>
+              {result.safety_notice && (
+                <div className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-500">
+                  Sensitive topic. {result.safety_notice} The script will be written in a calm, factual way, but check YouTube's rules before you publish.
+                </div>
+              )}
               <div className="flex flex-wrap gap-2 mb-3">
                 {[result.platform, result.tone, result.speed].map((val) => (
                   <span key={val} className="rounded-md border border-primary/30 bg-primary/10 px-2 py-1 text-xs text-primary">{val}</span>

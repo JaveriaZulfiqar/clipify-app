@@ -112,3 +112,15 @@ Backend and frontend were deployed to the EC2 instance and checked live with `ba
 
 ## H. Still not done
 Token encryption and rate limits (P7), LangGraph (P8, only if the supervisor asks), pushing to GitHub, rebuilding images, Facebook, Kaggle notebook run, human footage evaluation.
+
+## I. Topic safety gate (2026-10-17)
+
+- Unit tests: 44 new tests in `backend/tests/test_topic_safety.py` (hard rules, innocent-use false positives such as "Essex"
+  and "naked mole rat", rule/model merge, cache, model-down behaviour, suggestion filter, rate limiter, numbers check).
+  Whole suite: **123 passed**.
+- Measured on a 36-case hand-labelled set (`scripts/topic_safety_eval.py`), **rules only**
+  (`docs/evidence/topic_safety_rules_only_20261017.json`): 10 / 12 clear "block" cases caught by rules; 2 missed
+  (a scam and a Roman-Urdu harassment request, which need the model); 0 of 14 ordinary topics blocked; 2 ordinary topics
+  (naked mole rat, kill a Linux process) get a soft "sensitive" flag that the model layer is meant to clear.
+- **Not yet measured:** the model layer (needs the server's Groq key) and the live endpoints. Deploy, then run
+  `topic_safety_eval.py` without `--rules-only` and record the result here.

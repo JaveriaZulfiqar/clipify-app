@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.dependencies import get_current_user
 from app.models import Account, User
-from app.services import creator_style, url_safety
+from app.services import creator_style, topic_safety, url_safety
 from app.services.token_refresh import get_valid_google_access_token
 
 router = APIRouter()
@@ -45,11 +45,18 @@ def test_endpoint():
 
 
 @router.post("/submit-text")
-def submit_text(request: TextInputRequest, user: User = Depends(get_current_user)):
+async def submit_text(request: TextInputRequest, user: User = Depends(get_current_user)):
     if not request.topic.strip():
         raise HTTPException(status_code=400, detail="Topic cannot be empty")
-    
+
+    # Safety gate before the topic goes to the script engine (services/topic_safety.py).
+    verdict = await topic_safety.assess(request.topic)
+    if verdict.level == "block":
+        raise HTTPException(status_code=422, detail=verdict.message())
+
     return {
+        "safety_level": verdict.level,
+        "safety_notice": (verdict.reason or f"This topic touches {verdict.category.replace('_', ' ') or 'a sensitive area'}.") if verdict.level == "sensitive" else "",
         "status": "success",
         "source": "text",
         "content": request.topic,

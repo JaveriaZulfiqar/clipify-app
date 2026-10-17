@@ -107,3 +107,38 @@ No model is trained or fine-tuned in this project. All models are used as publis
 - **Presenter** → Wav2Lip → loudness-reactive animation; cartoon avatar needs no model.
 - **Images** → FLUX Space → Pollinations (needs key) → none (callers skip).
 - **Voice** → no fallback voice engine (single point of failure).
+
+## Topic suggestions, safety gate and fact notices (added 2026-10-17)
+
+**Instant suggestions.** `GET /script/autocomplete` (`services/topic_suggest.py`) returns up to 8 completions in well under a
+second by asking the same autocomplete service the YouTube search box uses; repeated prefixes come from a 1-hour cache.
+It is not a model, because a model cannot answer in 100 ms. The AI "viral ideas" list (`/script/trending`) stays as a slower
+second step, now cached 30 minutes and ignoring stale answers. The upstream endpoint is unofficial: on failure the list is
+simply empty.
+
+**Safety gate** (`services/topic_safety.py`). Runs in `/input/submit-text` (before the topic moves to the script engine) and
+at the start of `/script/generate`, on the topic plus the user's instructions:
+1. *Rules* (plain code): hard rules block (explicit sexual content, anything sexual involving minors, instructions for
+   weapons / drugs / self-harm, calls to kill a group, gore). The model cannot override a hard rule. Soft rules only mark a
+   topic for a closer look.
+2. *Model* (one Groq call, cached 1 h): allow / sensitive / block against YouTube's Community Guidelines categories, with a
+   one-sentence reason and a safer angle. If the model is down the rules still apply.
+3. *Sensitive* topics are allowed; the script prompt gets safe-handling instructions and the person sees a notice.
+4. *Output check*: hard rules are applied again to the script and hooks (a clean topic can still produce bad text); a hit
+   triggers a rewrite, and a second hit refuses the script.
+5. Suggestions (autocomplete and AI ideas) hide sexual, minor-related, self-harm, hate, extremism, dangerous and scam items.
+Limits: rules are English-only; other languages and spelling tricks rely on the model; both layers can be wrong. The
+pre-publish policy check (`compliance.py`) still runs afterwards. Only YouTube's rules are modelled (the only connected platform).
+
+**Fewer invented facts.** The prompt tells the model not to invent statistics, dates, quotes, names or sources. This cannot
+guarantee truth: a language model can still state wrong facts confidently. As a cheap safeguard, `consistency.unverified_specifics`
+lists numbers and years in the script that nobody supplied, and the Script page shows them as "check before you publish".
+
+**References are priorities, not percentages.** The prompt states an order (rules > topic > user instructions > style
+reference > past examples) and a strength (`light` / `balanced` / `strong`) for a style reference. A model cannot follow "30 %
+of this, 70 % of that" reliably, so no such number is promised; the copy guard (`creator_style.overlap_ratio`) is what actually
+limits how close the result may be.
+
+**MCP and LangGraph.** MCP *is* used: `mcp_server.py` exposes `get_trends`, `get_hashtags` and `get_competitor_topics` over
+stdio and `routers/script.py` lets the model call `get_trends` while generating ideas (one subprocess per call, which is part
+of why that list is slow). LangGraph is not used; see `PROJECT_AUDIT.md` §6 (P8) for where it would earn a place.

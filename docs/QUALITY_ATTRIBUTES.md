@@ -11,7 +11,7 @@ Nothing here is a load-test claim beyond what is stated: the system has not been
 | Voice | Edge-TTS is a remote service (about 2-3 s). Optional Kokoro runs on the server CPU at **1.64x real time (measured)**, in the app container. | Kokoro blocks one thread per request while it speaks (run in a thread pool); heavy use needs its own service. |
 | Language model | Groq free tier: shared per-minute limit and a **daily cap of 200,000 tokens (measured, it was exhausted on 2026-10-18)**. Friendly 429 with a wait time instead of a crash. | The real ceiling for the number of scripts per day is the provider's quota, not the servers. A paid tier or a second provider is the fix. |
 | Protection | Per-user rate limits on every endpoint that spends quota or CPU (Redis, in-memory fallback). **Measured:** the 31st call in a window returns 429. | Limits are hand-chosen, not tuned on traffic. |
-| Database / files | PostgreSQL and S3-compatible storage (MinIO here; S3 in the cloud) with Alembic migrations (14). **In place** | One database instance, no replica or backup schedule: **Not done**. |
+| Database / files | PostgreSQL and S3-compatible storage (MinIO here; S3 in the cloud) with Alembic migrations (13). **In place** | One database instance; no replica or backup schedule is configured in the repo: **Not done**. |
 | GPU work | Not required to run the product. Kaggle was used only to evaluate models (voice, video, thumbnails). | AI video (Wan) was **measured at about 340 s per 2 s clip** on a T4: not viable in the app. |
 
 ## 2. Maintainability

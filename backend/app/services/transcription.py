@@ -9,7 +9,13 @@ from functools import lru_cache
 
 from faster_whisper import WhisperModel
 
-WHISPER_MODEL_SIZE = os.getenv("WHISPER_MODEL_SIZE", "base.en")
+# "base" (multilingual), not "base.en" — the English-only variant silently
+# mis-transcribes any other language into garbled English-sounding nonsense
+# instead of erroring, since it has no other-language vocabulary at all.
+# Caught this only once multi-language dubbing (voice.py's LANGUAGE_VOICE_MAP)
+# actually produced non-English audio for this same transcription step to
+# caption-sync — .en had been silently wrong for that path from day one.
+WHISPER_MODEL_SIZE = os.getenv("WHISPER_MODEL_SIZE", "base")
 WHISPER_COMPUTE_TYPE = os.getenv("WHISPER_COMPUTE_TYPE", "int8")
 
 
@@ -27,9 +33,16 @@ def _get_model() -> WhisperModel:
     return WhisperModel(WHISPER_MODEL_SIZE, device="cpu", compute_type=WHISPER_COMPUTE_TYPE)
 
 
-def transcribe_words(audio_path: str) -> list[WordTiming]:
+def transcribe_words(audio_path: str, language: str | None = None) -> list[WordTiming]:
+    """`language`, if given, is a short code ("en", "es", "hi", ...) —
+    matches voice.py's LANGUAGE_VOICE_MAP codes exactly, so callers that
+    know the voiceover's language (assemble_video, via the voice artifact's
+    own metadata) can pass it straight through and skip auto-detection.
+    None lets faster-whisper detect the language itself — the right choice
+    when the language isn't already known, e.g. an arbitrary uploaded video
+    in the long-form repurposing flow."""
     model = _get_model()
-    segments, _info = model.transcribe(audio_path, word_timestamps=True)
+    segments, _info = model.transcribe(audio_path, word_timestamps=True, language=language)
     words: list[WordTiming] = []
     for segment in segments:
         for w in segment.words:

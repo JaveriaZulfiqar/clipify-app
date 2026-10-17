@@ -68,17 +68,19 @@ class AdvanceRequest(BaseModel):
     to_stage: str
 
 
-def _stage_state(db: Session, job_id: uuid.UUID, stage: str) -> StageState:
+def _stage_state(db: Session, job_id: uuid.UUID, stage: str, platform: str | None = None) -> StageState:
     artifact_type = STAGE_ARTIFACT_TYPE[stage]
-    artifacts = (
-        db.query(Artifact)
+    query = db.query(Artifact).filter(
         # Both filters matter: "assembly" and "export" artifacts share
         # ArtifactType.video, so type alone would pull export variants into
         # this stage's view too.
-        .filter(Artifact.job_id == job_id, Artifact.type == artifact_type, Artifact.stage == stage)
-        .order_by(Artifact.version_number.desc())
-        .all()
+        Artifact.job_id == job_id, Artifact.type == artifact_type, Artifact.stage == stage,
     )
+    if platform:
+        # None-platform rows are pre-dual-platform-feature artifacts (or any
+        # single-platform project's) — still the right thing to show.
+        query = query.filter((Artifact.platform == platform) | (Artifact.platform.is_(None)))
+    artifacts = query.order_by(Artifact.version_number.desc()).all()
     latest = artifacts[0] if artifacts else None
     return StageState(
         latest=ArtifactSummary(
@@ -92,13 +94,13 @@ def _stage_state(db: Session, job_id: uuid.UUID, stage: str) -> StageState:
     )
 
 
-def _build_state(db: Session, job: PipelineJob) -> PipelineStateResponse:
+def _build_state(db: Session, job: PipelineJob, platform: str | None = None) -> PipelineStateResponse:
     return PipelineStateResponse(
         job_id=job.id,
         project_id=job.project_id,
         current_stage=job.current_stage.value,
         status=job.status.value,
-        stages={stage: _stage_state(db, job.id, stage) for stage in STAGE_ARTIFACT_TYPE},
+        stages={stage: _stage_state(db, job.id, stage, platform) for stage in STAGE_ARTIFACT_TYPE},
     )
 
 
@@ -108,13 +110,16 @@ def health_check():
 
 
 @router.get("/by-project/{project_id}", response_model=PipelineStateResponse)
-def get_state_by_project(project_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def get_state_by_project(
+    project_id: uuid.UUID, platform: str | None = None,
+    db: Session = Depends(get_db), user: User = Depends(get_current_user),
+):
     project = get_owned_project(db, project_id, user)
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")
     job = get_or_create_job(db, project)
     db.commit()
-    return _build_state(db, job)
+    return _build_state(db, job, platform if project.platform == "both" else None)
 
 
 @router.get("/{job_id}/state", response_model=PipelineStateResponse)

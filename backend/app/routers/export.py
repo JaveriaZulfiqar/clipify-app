@@ -9,7 +9,7 @@ import uuid
 
 from celery.result import AsyncResult
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.celery_app import celery_app
@@ -17,17 +17,58 @@ from app.database import get_db
 from app.dependencies import get_current_user
 from app.models import User, Artifact, ArtifactType, PipelineJob
 from app.services import storage
-from app.services.artifacts import get_owned_project, get_or_create_job, save_artifact
-from app.services.thumbnail import generate_thumbnail, THUMBNAIL_CONFIGURED
-from app.services.visual_effects import EXPORT_ASPECT_FILTERS
-from app.tasks import export_video_variant
+from app.services.artifacts import get_owned_project, get_or_create_job, save_artifact, get_latest_video_artifact as _latest_video_artifact
+from app.services.thumbnail import generate_thumbnail, generate_thumbnail_candidates, generate_thumbnail_title
+from app.services.thumbnail_styles import STYLES as THUMBNAIL_STYLES, generate_styled_thumbnails
+from app.services.visual_effects import (
+    EXPORT_ASPECT_FILTERS, CAPTION_POSITIONS, CAPTION_STYLES, CAPTION_FONTS, DEFAULT_CAPTION_FONT,
+)
+from app.tasks import export_video_variant, recaption_video
 
 router = APIRouter()
+
+
+def _latest_script_text(db: Session, project, platform: str | None) -> str:
+    """Reads the actual script content server-side rather than trusting
+    whatever the frontend happens to have cached — Export is several pages
+    downstream of Script Engine, and a stale/empty client-side project.script
+    (e.g. after navigating in fresh, or an older project from a previous
+    session) was silently producing a generic "Watch This" thumbnail title
+    with no visible error, since the frontend had nothing real to send."""
+    job_ids = [j.id for j in db.query(PipelineJob.id).filter(PipelineJob.project_id == project.id).all()]
+    query = db.query(Artifact).filter(Artifact.job_id.in_(job_ids), Artifact.type == ArtifactType.script)
+    if platform:
+        query = query.filter((Artifact.platform == platform) | (Artifact.platform.is_(None)))
+    artifact = query.order_by(Artifact.version_number.desc()).first()
+    if artifact is None:
+        return ""
+    try:
+        return storage.download_bytes(storage.key_from_storage_url(artifact.storage_url)).decode("utf-8", errors="ignore")
+    except Exception:
+        return ""
+
+
+def _video_bytes_for_thumbnail(video_artifact: Artifact) -> bytes:
+    """Prefers the pre-caption "graded.mp4" sibling assemble_video saves
+    alongside final.mp4 — pulling a frame from final.mp4 instead would grab
+    whatever caption text was already burned into the video at that
+    timestamp, which then collides with the thumbnail's own prompt text
+    overlay. Falls back to final.mp4 for videos assembled before this sibling
+    file existed."""
+    key = storage.key_from_storage_url(video_artifact.storage_url)
+    if key.endswith("final.mp4"):
+        graded_key = key[: -len("final.mp4")] + "graded.mp4"
+        try:
+            return storage.download_bytes(graded_key)
+        except Exception:
+            pass
+    return storage.download_bytes(key)
 
 
 class ExportVariantRequest(BaseModel):
     project_id: str
     aspect_ratio: str  # "1:1" | "16:9" | "9:16"
+    platform: str | None = None  # which platform's assembled video, for a "both" project
 
 
 class ExportVariantResponse(BaseModel):
@@ -40,17 +81,38 @@ class ExportTaskStatusResponse(BaseModel):
     status: str  # PENDING | STARTED | SUCCESS | FAILURE
     artifact_id: str | None = None
     error: str | None = None
+    checks: dict | None = None  # scene-regeneration consistency report
 
 
 class ThumbnailRequest(BaseModel):
     project_id: str
-    prompt: str
+    # Optional — left blank, the title is auto-written from script_text via
+    # Groq (generate_thumbnail_title). Typing one here always overrides that.
+    prompt: str = ""
+    script_text: str = ""
+    platform: str | None = None  # which platform this thumbnail is for, for a "both" project
 
 
 class ThumbnailResponse(BaseModel):
     artifact_id: str
     storage_url: str
-    preview_url: str
+    title: str = ""
+
+
+class ThumbnailCandidateItem(BaseModel):
+    artifact_id: str
+    storage_url: str
+    source: str = "frame"  # "frame", "ai" (generated background) or "template:<split|bignum|beforeafter>"
+
+
+class ThumbnailCandidatesResponse(BaseModel):
+    candidates: list[ThumbnailCandidateItem]
+    title: str
+
+
+class ThumbnailSelectRequest(BaseModel):
+    project_id: str
+    artifact_id: str
 
 
 @router.get("/health")
@@ -77,13 +139,14 @@ def export_video(data: ExportVariantRequest, db: Session = Depends(get_db), user
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")
 
+    platform = project.platform if project.platform != "both" else data.platform
     job_ids = [j.id for j in db.query(PipelineJob.id).filter(PipelineJob.project_id == project.id).all()]
-    video_artifact = (
-        db.query(Artifact)
-        .filter(Artifact.job_id.in_(job_ids), Artifact.type == ArtifactType.video, Artifact.stage == "assembly")
-        .order_by(Artifact.version_number.desc())
-        .first()
+    video_query = db.query(Artifact).filter(
+        Artifact.job_id.in_(job_ids), Artifact.type == ArtifactType.video, Artifact.stage == "assembly",
     )
+    if platform:
+        video_query = video_query.filter((Artifact.platform == platform) | (Artifact.platform.is_(None)))
+    video_artifact = video_query.order_by(Artifact.version_number.desc()).first()
     if video_artifact is None:
         raise HTTPException(status_code=400, detail="This project has no assembled video yet")
 
@@ -100,7 +163,7 @@ def get_export_task_status(task_id: str, user: User = Depends(get_current_user))
     # place, same trust model as a presigned S3 URL.
     result = AsyncResult(task_id, app=celery_app)
     if result.state == "SUCCESS":
-        return ExportTaskStatusResponse(task_id=task_id, status="SUCCESS", artifact_id=result.result.get("artifact_id"))
+        return ExportTaskStatusResponse(task_id=task_id, status="SUCCESS", artifact_id=result.result.get("artifact_id"), checks=result.result.get("checks"))
     if result.state == "FAILURE":
         return ExportTaskStatusResponse(task_id=task_id, status="FAILURE", error=str(result.info))
     return ExportTaskStatusResponse(task_id=task_id, status=result.state)
@@ -108,11 +171,6 @@ def get_export_task_status(task_id: str, user: User = Depends(get_current_user))
 
 @router.post("/thumbnail", response_model=ThumbnailResponse)
 async def create_thumbnail(data: ThumbnailRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    if not THUMBNAIL_CONFIGURED:
-        raise HTTPException(
-            status_code=501,
-            detail="Thumbnail generation is not configured yet — REPLICATE_API_TOKEN is unset.",
-        )
     try:
         project_uuid = uuid.UUID(data.project_id)
     except ValueError:
@@ -122,8 +180,27 @@ async def create_thumbnail(data: ThumbnailRequest, db: Session = Depends(get_db)
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")
 
+    platform = project.platform if project.platform != "both" else data.platform
+
+    # Feeds the FFmpeg fallback (see thumbnail.py) a real frame from this
+    # project's assembled video — only needed when there's no Replicate
+    # token to generate a thumbnail from the prompt text alone.
+    video_bytes = None
+    job_ids = [j.id for j in db.query(PipelineJob.id).filter(PipelineJob.project_id == project.id).all()]
+    video_query = db.query(Artifact).filter(
+        Artifact.job_id.in_(job_ids), Artifact.type == ArtifactType.video, Artifact.stage == "assembly",
+    )
+    if platform:
+        video_query = video_query.filter((Artifact.platform == platform) | (Artifact.platform.is_(None)))
+    video_artifact = video_query.order_by(Artifact.version_number.desc()).first()
+    if video_artifact is not None:
+        video_bytes = _video_bytes_for_thumbnail(video_artifact)
+
+    script_text = data.script_text.strip() or _latest_script_text(db, project, platform)
+    title = data.prompt.strip() or await generate_thumbnail_title(script_text)
+
     try:
-        image_bytes = await generate_thumbnail(data.prompt)
+        image_bytes = await generate_thumbnail(title, video_bytes)
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail=str(e))
 
@@ -131,7 +208,257 @@ async def create_thumbnail(data: ThumbnailRequest, db: Session = Depends(get_db)
     storage.ensure_bucket()
     key = f"thumbnail/{user.id}/{job.id}/{uuid.uuid4()}.png"
     storage_url = storage.upload_fileobj(io.BytesIO(image_bytes), key, content_type="image/png")
-    artifact = save_artifact(db, job, "thumbnail", ArtifactType.thumbnail, storage_url, metadata={"prompt": data.prompt})
+    artifact = save_artifact(db, job, "thumbnail", ArtifactType.thumbnail, storage_url, metadata={"prompt": title}, platform=platform)
 
-    preview_url = storage.presigned_url(key, expires_in=3600)
-    return ThumbnailResponse(artifact_id=str(artifact.id), storage_url=storage_url, preview_url=preview_url)
+    # No presigned MinIO/S3 URL handed to the browser here — on a real
+    # deploy that host is only reachable from the server itself (see
+    # storage.download_bytes' docstring), which is exactly why the preview
+    # was rendering blank. The frontend fetches the image the same way it
+    # already fetches the source video preview: through the existing
+    # authenticated /projects/{id}/versions/{artifact_id}/download route.
+    return ThumbnailResponse(artifact_id=str(artifact.id), storage_url=storage_url, title=title)
+
+
+@router.post("/thumbnail/candidates", response_model=ThumbnailCandidatesResponse)
+async def create_thumbnail_candidates(data: ThumbnailRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Multi-frame picker — renders one candidate per
+    thumbnail.CANDIDATE_FRACTIONS instead of committing to a single
+    algorithmically-picked frame (see generate_thumbnail_from_frame's
+    fixed-0.15 default, which was a coin flip on relevance). Each candidate
+    is saved as its own thumbnail Artifact so the frontend can preview them
+    through the existing authenticated download route; whichever one the
+    user picks gets "promoted" to latest by /thumbnail/select below.
+    """
+    try:
+        project_uuid = uuid.UUID(data.project_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid project_id")
+
+    project = get_owned_project(db, project_uuid, user)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    platform = project.platform if project.platform != "both" else data.platform
+
+    job_ids = [j.id for j in db.query(PipelineJob.id).filter(PipelineJob.project_id == project.id).all()]
+    video_query = db.query(Artifact).filter(
+        Artifact.job_id.in_(job_ids), Artifact.type == ArtifactType.video, Artifact.stage == "assembly",
+    )
+    if platform:
+        video_query = video_query.filter((Artifact.platform == platform) | (Artifact.platform.is_(None)))
+    video_artifact = video_query.order_by(Artifact.version_number.desc()).first()
+    if video_artifact is None:
+        raise HTTPException(
+            status_code=400,
+            detail="This project has no assembled video yet — candidate thumbnails are real frames pulled from it",
+        )
+    video_bytes = _video_bytes_for_thumbnail(video_artifact)
+    script_text = data.script_text.strip() or _latest_script_text(db, project, platform)
+    title = data.prompt.strip() or await generate_thumbnail_title(script_text)
+
+    try:
+        candidates = await generate_thumbnail_candidates(video_bytes, title, script_text)
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+    job = get_or_create_job(db, project)
+    storage.ensure_bucket()
+    items: list[ThumbnailCandidateItem] = []
+    for label, image_bytes in candidates:
+        key = f"thumbnail/{user.id}/{job.id}/{uuid.uuid4()}.png"
+        storage_url = storage.upload_fileobj(io.BytesIO(image_bytes), key, content_type="image/png")
+        source = "ai" if label == "ai" else label if label.startswith("template:") else "frame"
+        artifact = save_artifact(
+            db, job, "thumbnail", ArtifactType.thumbnail, storage_url,
+            metadata={"prompt": title, "candidate": True, "source": source, "seek_fraction": label},
+            platform=platform,
+        )
+        items.append(ThumbnailCandidateItem(artifact_id=str(artifact.id), storage_url=storage_url, source=source))
+
+    return ThumbnailCandidatesResponse(candidates=items, title=title)
+
+
+class StyledThumbnailRequest(BaseModel):
+    project_id: str
+    style: str  # a key of thumbnail_styles.STYLES
+    prompt: str = ""  # thumbnail title; blank = written from the script
+    script_text: str = ""
+    platform: str | None = None
+
+
+@router.get("/thumbnail/styles")
+def list_thumbnail_styles():
+    return {"styles": [{"key": k, **v} for k, v in THUMBNAIL_STYLES.items()]}
+
+
+@router.post("/thumbnail/styled", response_model=ThumbnailCandidatesResponse)
+async def create_styled_thumbnails(data: StyledThumbnailRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Style-driven thumbnails (thumbnail_styles.py): realistic, topic-
+    specific images composed in the chosen layout. Unlike the frame candidates
+    above this needs no assembled video — only the topic/script."""
+    if data.style not in THUMBNAIL_STYLES:
+        raise HTTPException(status_code=400, detail=f"Unknown thumbnail style: {data.style}")
+    try:
+        project_uuid = uuid.UUID(data.project_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid project_id")
+    project = get_owned_project(db, project_uuid, user)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    platform = project.platform if project.platform != "both" else data.platform
+    script_text = data.script_text.strip() or _latest_script_text(db, project, platform)
+    title = data.prompt.strip() or await generate_thumbnail_title(script_text or project.title)
+    try:
+        images = await generate_styled_thumbnails(data.style, title, script_text)
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+    job = get_or_create_job(db, project)
+    storage.ensure_bucket()
+    items: list[ThumbnailCandidateItem] = []
+    for image_bytes in images:
+        key = f"thumbnail/{user.id}/{job.id}/{uuid.uuid4()}.png"
+        storage_url = storage.upload_fileobj(io.BytesIO(image_bytes), key, content_type="image/png")
+        artifact = save_artifact(
+            db, job, "thumbnail", ArtifactType.thumbnail, storage_url,
+            metadata={"prompt": title, "candidate": True, "source": f"style:{data.style}"}, platform=platform,
+        )
+        items.append(ThumbnailCandidateItem(artifact_id=str(artifact.id), storage_url=storage_url, source=f"style:{data.style}"))
+    return ThumbnailCandidatesResponse(candidates=items, title=title)
+
+
+@router.post("/thumbnail/select", response_model=ThumbnailResponse)
+def select_thumbnail_candidate(data: ThumbnailSelectRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Promotes one candidate to the version everything else (publish's
+    thumbnail-attach step, pipeline stage view, ProjectVersions) treats as
+    "the" thumbnail — every one of those already just queries for the
+    latest thumbnail Artifact, so this only needs to create a new Artifact
+    row pointing at the chosen candidate's already-uploaded image, no
+    re-render or re-upload."""
+    try:
+        project_uuid = uuid.UUID(data.project_id)
+        artifact_uuid = uuid.UUID(data.artifact_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid id")
+
+    project = get_owned_project(db, project_uuid, user)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    job_ids = [j.id for j in db.query(PipelineJob.id).filter(PipelineJob.project_id == project.id).all()]
+    candidate = db.query(Artifact).filter(
+        Artifact.id == artifact_uuid, Artifact.job_id.in_(job_ids), Artifact.type == ArtifactType.thumbnail,
+    ).first()
+    if candidate is None:
+        raise HTTPException(status_code=404, detail="Thumbnail candidate not found")
+
+    job = get_or_create_job(db, project)
+    metadata = dict(candidate.metadata_json or {})
+    metadata["candidate"] = False
+    artifact = save_artifact(
+        db, job, "thumbnail", ArtifactType.thumbnail, candidate.storage_url,
+        metadata=metadata, platform=candidate.platform,
+    )
+    return ThumbnailResponse(artifact_id=str(artifact.id), storage_url=artifact.storage_url)
+
+
+class CaptionsResponse(BaseModel):
+    artifact_id: str
+    srt_text: str
+    caption_style: str
+    caption_position: str
+    caption_font: str
+    caption_font_size: int
+    caption_y: float | None = None  # dragged vertical position, % from top; None = use the preset
+    positions: list[str]
+    fonts: list[str]
+
+
+@router.get("/captions", response_model=CaptionsResponse)
+def get_captions(
+    project_id: str, platform: str | None = None,
+    db: Session = Depends(get_db), user: User = Depends(get_current_user),
+):
+    """Feeds the caption editor — the raw SRT text plus current style/
+    position, read back from the video artifact's own metadata (saved
+    alongside it at assembly time) rather than re-transcribing anything."""
+    try:
+        project_uuid = uuid.UUID(project_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid project_id")
+
+    project = get_owned_project(db, project_uuid, user)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    resolved_platform = project.platform if project.platform != "both" else platform
+    artifact = _latest_video_artifact(db, project, resolved_platform)
+    if artifact is None:
+        raise HTTPException(status_code=400, detail="This project has no assembled video yet")
+
+    meta = artifact.metadata_json or {}
+    srt_text = meta.get("captions_srt")
+    if not srt_text:
+        raise HTTPException(
+            status_code=400,
+            detail="This video was assembled before caption editing existed — re-assemble it once to enable this",
+        )
+    style = meta.get("caption_style") or "bold"
+    return CaptionsResponse(
+        artifact_id=str(artifact.id), srt_text=srt_text,
+        caption_style=style,
+        caption_position=meta.get("caption_position") or "bottom",
+        caption_font=meta.get("caption_font") or DEFAULT_CAPTION_FONT,
+        caption_font_size=meta.get("caption_font_size") or CAPTION_STYLES.get(style, CAPTION_STYLES["bold"])["font_size"],
+        caption_y=meta.get("caption_y"),
+        positions=list(CAPTION_POSITIONS.keys()),
+        fonts=CAPTION_FONTS,
+    )
+
+
+class RecaptionRequest(BaseModel):
+    project_id: str
+    srt_text: str
+    caption_style: str = "bold"
+    caption_position: str = "bottom"
+    caption_font: str | None = None
+    caption_font_size: int | None = None
+    caption_y: float | None = Field(default=None, ge=0, le=100)
+    platform: str | None = None
+
+
+class RecaptionResponse(BaseModel):
+    task_id: str
+    status: str
+
+
+@router.post("/recaption", response_model=RecaptionResponse)
+def recaption(data: RecaptionRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Fixes a caption typo, or moves/restyles captions, by re-burning the
+    edited SRT onto the existing assembled video (recaption_video) — no
+    re-transcription, no re-render of scenes. The corrected video becomes
+    the new latest version, same as any other artifact update."""
+    try:
+        project_uuid = uuid.UUID(data.project_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid project_id")
+
+    project = get_owned_project(db, project_uuid, user)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    if data.caption_position not in CAPTION_POSITIONS:
+        raise HTTPException(status_code=400, detail=f"Unsupported caption position: {data.caption_position}")
+
+    resolved_platform = project.platform if project.platform != "both" else data.platform
+    artifact = _latest_video_artifact(db, project, resolved_platform)
+    if artifact is None:
+        raise HTTPException(status_code=400, detail="This project has no assembled video yet")
+
+    async_result = recaption_video.delay(
+        artifact_id=str(artifact.id), srt_text=data.srt_text,
+        caption_style=data.caption_style, caption_position=data.caption_position,
+        caption_font=data.caption_font, caption_font_size=data.caption_font_size,
+        caption_y=data.caption_y,
+    )
+    return RecaptionResponse(task_id=async_result.id, status="pending")

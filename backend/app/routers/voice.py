@@ -1,4 +1,7 @@
+import asyncio
+import logging
 import os
+import re
 import shutil
 import subprocess
 import uuid
@@ -13,7 +16,7 @@ import edge_tts
 from app.dependencies import get_current_user
 from app.database import get_db
 from app.models import User, ArtifactType
-from app.services import storage
+from app.services import storage, consistency
 from app.services.artifacts import get_owned_project, get_or_create_job, save_artifact
 
 router = APIRouter()
@@ -22,6 +25,27 @@ VOICE_MAP = {
     "formal":    {"male": "en-US-GuyNeural",    "female": "en-US-AriaNeural"},
     "casual":    {"male": "en-US-AndrewNeural", "female": "en-US-JennyNeural"},
     "energetic": {"male": "en-US-EricNeural",   "female": "en-US-MichelleNeural"},
+}
+
+# Multi-language dubbing — edge-tts only ships one or two standard neural
+# voices per non-English locale (no formal/casual/energetic personas the way
+# en-US does above), so this maps language -> gender only. Voice IDs
+# confirmed against a live `edge_tts.list_voices()` call, not guessed.
+LANGUAGE_VOICE_MAP: dict[str, dict[str, str]] = {
+    "es": {"male": "es-ES-AlvaroNeural",  "female": "es-ES-ElviraNeural"},
+    "fr": {"male": "fr-FR-HenriNeural",   "female": "fr-FR-DeniseNeural"},
+    "de": {"male": "de-DE-ConradNeural",  "female": "de-DE-KatjaNeural"},
+    "hi": {"male": "hi-IN-MadhurNeural",  "female": "hi-IN-SwaraNeural"},
+    "pt": {"male": "pt-BR-AntonioNeural", "female": "pt-BR-FranciscaNeural"},
+    "ar": {"male": "ar-SA-HamedNeural",   "female": "ar-SA-ZariyahNeural"},
+    "ja": {"male": "ja-JP-KeitaNeural",   "female": "ja-JP-NanamiNeural"},
+    "ko": {"male": "ko-KR-InJoonNeural",  "female": "ko-KR-SunHiNeural"},
+    "zh": {"male": "zh-CN-YunxiNeural",   "female": "zh-CN-XiaoxiaoNeural"},
+    "ru": {"male": "ru-RU-DmitryNeural",  "female": "ru-RU-SvetlanaNeural"},
+    "it": {"male": "it-IT-DiegoNeural",   "female": "it-IT-ElsaNeural"},
+    "id": {"male": "id-ID-ArdiNeural",    "female": "id-ID-GadisNeural"},
+    "tr": {"male": "tr-TR-AhmetNeural",   "female": "tr-TR-EmelNeural"},
+    "ur": {"male": "ur-PK-AsadNeural",    "female": "ur-PK-UzmaNeural"},
 }
 
 SPEED_MAP = {"0.75": "-25%", "1": "+0%", "1.25": "+25%", "1.5": "+50%"}
@@ -37,7 +61,24 @@ FFMPEG = shutil.which("ffmpeg") or "ffmpeg"
 OUTPUT_DIR = Path(__file__).parent.parent / "outputs"
 OUTPUT_DIR.mkdir(exist_ok=True)
 
+log = logging.getLogger("uvicorn.error")
+
 MUSIC_DIR = Path(__file__).parent.parent / "music"
+
+# Every track is composed and synthesised by scripts/generate_music.py — no
+# samples or recordings — so none of them can be claimed by Content ID.
+MUSIC_STYLES = [
+    {"key": "ambient", "label": "Ambient", "hint": "Calm, floating pads — explainers and relaxed topics"},
+    {"key": "upbeat", "label": "Upbeat", "hint": "Driving 120 bpm beat — energetic tips and listicles"},
+    {"key": "cinematic", "label": "Cinematic", "hint": "Deep, dramatic strings and low drums — storytelling"},
+    {"key": "lofi", "label": "Lo-Fi", "hint": "Warm electric piano and a lazy beat — study and chill"},
+    {"key": "inspiring", "label": "Inspiring", "hint": "Bright piano and a gentle build — motivation, success"},
+    {"key": "suspense", "label": "Suspense", "hint": "Dark, tense and slow — mysteries and true crime"},
+    {"key": "chill", "label": "Chill", "hint": "Soft, mellow groove — lifestyle and everyday topics"},
+    {"key": "happy", "label": "Happy", "hint": "Bouncy and bright — fun facts and good news"},
+    {"key": "corporate", "label": "Corporate", "hint": "Clean and confident — business and tech"},
+]
+MUSIC_KEYS = {m["key"] for m in MUSIC_STYLES}
 
 
 class VoiceRequest(BaseModel):
@@ -51,6 +92,56 @@ class VoiceRequest(BaseModel):
     music_style:  str = "ambient"
     music_volume: int = 30
     project_id:   str | None = None
+    # Only meaningful for a "both"-platform project, where YouTube and
+    # Facebook can each have their own voice/music/volume settings — tags the
+    # saved artifact so the two stay independent version histories.
+    platform:     str = "youtube"
+    # Short code ("en", "es", "hi", …) — see LANGUAGE_VOICE_MAP. "en" (the
+    # default) keeps today's tone-based VOICE_MAP behavior unchanged; any
+    # other value picks that language's voice by gender instead of tone,
+    # since edge-tts doesn't have distinct tone personas per locale.
+    language:     str = "en"
+
+
+def _clean_for_tts(text: str) -> str:
+    """Strips what a speech engine can't say: emoji, markdown marks, and
+    [stage directions]. Used on retries, after the original text failed."""
+    text = re.sub(r"\[[^\]]{0,60}\]", " ", text)
+    text = re.sub(r"[*_#`~>|]+", " ", text)
+    text = re.sub(r"[\U00010000-\U0010ffff\u2600-\u27bf\ufe0f\u200d]", "", text)
+    return re.sub(r"[ \t]+", " ", text).strip()
+
+
+async def _synthesize(script: str, voice: str, rate: str, pitch: str, path: str) -> None:
+    """edge-tts talks to a Microsoft service that sometimes drops a request
+    (NoAudioReceived, timeouts). Retry up to 3 times, cleaning the text from
+    the second attempt on."""
+    last: Exception | None = None
+    for attempt in range(3):
+        text = script if attempt == 0 else _clean_for_tts(script)
+        try:
+            await edge_tts.Communicate(text=text, voice=voice, rate=rate, pitch=pitch).save(path)
+            if os.path.exists(path) and os.path.getsize(path) > 1000:
+                return
+            last = RuntimeError("the speech service returned no audio")
+        except Exception as e:  # noqa: BLE001 — any failure is worth one more try
+            last = e
+        log.warning("edge-tts attempt %d failed: %r", attempt + 1, last)
+        await asyncio.sleep(1.5 * (attempt + 1))
+    raise last or RuntimeError("speech generation failed")
+
+
+@router.get("/music-styles")
+def list_music_styles(user: User = Depends(get_current_user)):
+    """Background-music choices whose track file is present on the server."""
+    return [m for m in MUSIC_STYLES if (MUSIC_DIR / f"{m['key']}.mp3").exists()]
+
+
+@router.get("/music-preview/{style}")
+def music_preview(style: str, user: User = Depends(get_current_user)):
+    if style not in MUSIC_KEYS or not (MUSIC_DIR / f"{style}.mp3").exists():
+        raise HTTPException(status_code=404, detail="Unknown music style")
+    return FileResponse(MUSIC_DIR / f"{style}.mp3", media_type="audio/mpeg")
 
 
 @router.get("/health")
@@ -92,14 +183,19 @@ async def generate_voice(
 
     try:
         # Step 2 — Resolve settings
-        voice     = VOICE_MAP.get(data.tone, {}).get(data.gender, "en-US-JennyNeural")
+        if data.language != "en" and data.language in LANGUAGE_VOICE_MAP:
+            voice = LANGUAGE_VOICE_MAP[data.language].get(data.gender, LANGUAGE_VOICE_MAP[data.language]["female"])
+        else:
+            voice = VOICE_MAP.get(data.tone, {}).get(data.gender, "en-US-JennyNeural")
         rate      = SPEED_MAP.get(data.speed, "+0%")
         pitch_val = PITCH_MAP.get(data.pitch, "+0Hz")
 
         # Step 3 — Generate voiceover with edge_tts
+        # Pre-step: what is read aloud (and later shown as captions) is the script
+        # with markdown, stage directions, emoji and links removed.
+        spoken_text = consistency.speakable(data.script) or data.script
         raw_voice_path = str(job_dir / "raw_voice.mp3")
-        communicate = edge_tts.Communicate(text=data.script, voice=voice, rate=rate, pitch=pitch_val)
-        await communicate.save(raw_voice_path)
+        await _synthesize(spoken_text, voice, rate, pitch_val, raw_voice_path)
 
         # Step 4 — Normalize audio quality using ffmpeg (FE-4)
         normalized_path = str(job_dir / "normalized_voice.mp3")
@@ -120,7 +216,7 @@ async def generate_voice(
         # Step 6 — Background music mixing using ffmpeg (FE-5, FE-7)
         if data.bg_music:
             music_file = MUSIC_DIR / f"{data.music_style}.mp3"
-            if music_file.exists():
+            if data.music_style in MUSIC_KEYS and music_file.exists():
                 mixed_path = str(job_dir / "mixed.mp3")
                 music_vol = (data.music_volume / 100) * 0.5
                 subprocess.run([
@@ -156,6 +252,13 @@ async def generate_voice(
             media_type = "audio/mpeg"
             filename   = "clipify-voiceover.mp3"
 
+        # Post-step: natural speech is about 2-3 words a second; far outside that
+        # the audio is probably cut off or full of gaps. Recorded, never blocking.
+        voice_seconds = consistency.probe_duration(output_path)
+        pace_warning = consistency.speech_pace_warning(len(spoken_text.split()), voice_seconds)
+        if pace_warning:
+            log.warning("voice check: %s", pace_warning)
+
         # Step 8 — Persist the final artifact to object storage (S3/MinIO).
         # Phase 1 wires this storage_url into an Artifact row for version
         # history; for now we just make sure nothing lives only on local disk.
@@ -172,7 +275,14 @@ async def generate_voice(
             save_artifact(db, pipeline_job, "voice", ArtifactType.voice, storage_url, metadata={
                 "tone": data.tone, "gender": data.gender, "speed": data.speed,
                 "pitch": data.pitch, "format": data.format, "bg_music": data.bg_music,
-            })
+                "music_style": data.music_style, "music_volume": data.music_volume,
+                "platform": data.platform, "language": data.language,
+                # The exact text that was spoken: assembly uses it to correct
+                # words Whisper mis-hears when it builds captions and scenes.
+                "script_text": spoken_text[:20000],
+                "seconds": round(voice_seconds, 2) if voice_seconds else None,
+                "pace_warning": pace_warning,
+            }, platform=data.platform)
 
         # Step 9 — Return file, then clean up the per-job scratch directory
         # once it's been streamed to the client (the durable copy is in
@@ -192,7 +302,9 @@ async def generate_voice(
         raise
     except subprocess.CalledProcessError as e:
         shutil.rmtree(job_dir, ignore_errors=True)
+        log.error("voice generation: ffmpeg failed: %s", e.stderr.decode(errors="ignore")[-800:])
         raise HTTPException(status_code=500, detail=f"Voice generation failed: {e.stderr.decode(errors='ignore')}")
     except Exception as e:
         shutil.rmtree(job_dir, ignore_errors=True)
+        log.exception("voice generation failed (script %d chars, voice settings %s/%s)", len(data.script), data.tone, data.gender)
         raise HTTPException(status_code=500, detail=f"Voice generation failed: {str(e)}")

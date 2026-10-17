@@ -17,17 +17,32 @@ spoken words (stock_footage.py), falling back to a solid brand-color card
 when no key is configured, nothing matched, or the download failed — stock
 footage is a quality improvement over the original solid-color placeholder,
 not a hard dependency the render can fail on.
+
+Scenes are rendered to disk one at a time and joined with FFmpeg's concat
+demuxer rather than building every scene as a MoviePy clip up front and
+handing the whole list to concatenate_videoclips. Storytelling-style scripts
+routinely produce 20-30+ scenes (5s target scene length); each stock clip is
+a live ffmpeg subprocess reader with its own decode buffers the moment it's
+opened, regardless of concatenation method, so having them all open at once
+scales worker memory with scene count — confirmed via dmesg as the cause of
+OOM kills on an 8GB box (see task_failure handling in celery_app.py, added
+alongside this fix). One scene open at a time keeps peak memory roughly flat
+regardless of how many scenes a script produces.
 """
 import os
 import random
+import shutil
+import subprocess
 import tempfile
 from pathlib import Path
 
-from moviepy import ColorClip, VideoFileClip, AudioFileClip, concatenate_videoclips
+from moviepy import ColorClip, VideoFileClip
 from moviepy.video.fx import Loop
 
-from app.services import stock_footage
-from app.services.video_editing import Scene
+from app.services import ai_video, consistency, presenter, stock_footage
+from app.services.video_editing import Scene, scene_text as _scene_text
+
+FFMPEG = shutil.which("ffmpeg") or "ffmpeg"
 
 # Amber/near-black brand palette (matches frontend/src/index.css), cycled per
 # scene as the fallback when no stock clip is available for it.
@@ -39,10 +54,6 @@ BACKGROUND_COLORS = [
 ]
 
 FRAME_SIZE = (1080, 1920)  # 9:16 — matches visual_effects.py's aspect crop target
-
-
-def _scene_text(scene: Scene) -> str:
-    return " ".join(w.word for w in scene.words)
 
 
 def _fit_vertical(clip):
@@ -58,66 +69,254 @@ def _fit_vertical(clip):
     return clip.cropped(x1=(w2 - target_w) / 2, y1=(h2 - target_h) / 2, width=target_w, height=target_h)
 
 
-def _stock_clip(scene: Scene, duration: float, work_dir: Path):
-    """Returns a ready-to-use VideoFileClip trimmed/looped to `duration`, or
-    None if stock footage isn't available for this scene (missing API key,
-    no search results, or a download/decode failure)."""
-    url = stock_footage.search_video(_scene_text(scene))
-    if not url:
-        return None
+def _fit_to_duration(path: Path, duration: float, random_start: bool = True) -> VideoFileClip:
+    """Loads a downloaded/generated clip, crops it to fill FRAME_SIZE, and
+    trims or loops it to exactly `duration` — the shared finishing step for
+    both Pexels stock and AI-generated clips, which arrive at whatever raw
+    resolution/length their source gives, never already scene-shaped."""
+    clip = VideoFileClip(str(path)).without_audio()
+    clip = _fit_vertical(clip)
+    if clip.duration >= duration:
+        max_start = clip.duration - duration
+        start = random.uniform(0, max_start) if (max_start > 0 and random_start) else 0
+        clip = clip.subclipped(start, start + duration)
+    else:
+        clip = clip.with_effects([Loop(duration=duration)])
+    return clip.with_duration(duration)
+
+
+def generate_segment_clip(
+    text: str, duration: float, work_dir: Path, index: int = 0, ai_video_enabled: bool = False,
+    skip_ids: set[str] | None = None, ai_text: str | None = None, query: str | None = None,
+):
+    """The AI-video -> Pexels stock -> solid-color fallback chain, keyed off
+    plain text instead of a Scene object. `_scene_clip` (below) is the
+    assembly-time caller; `regenerate_scene` (tasks.py) is the other one —
+    it redoes a single already-assembled scene's visuals later, once the
+    original Scene/word-timing object no longer exists, using only the
+    scene's persisted text.
+
+    `skip_ids`: stock clips that must not be picked again (the one being
+    replaced, and ones already tried). `query`: a ready-made stock search
+    (from scene_plan.py); the scene's own words are the fallback when it
+    finds nothing. A chosen clip whose sampled frames are black or blank is
+    skipped. The returned clip carries `stock_id` (the Pexels id, or None) and
+    `source` ("ai" | "stock" | "color") so callers can record what was used."""
+    if ai_video_enabled:
+        clip_path = ai_video.generate_ai_clip(ai_text or text, duration, work_dir)
+        if clip_path is not None:
+            try:
+                clip = _fit_to_duration(clip_path, duration)
+                if consistency.frame_problem(clip) is None:
+                    clip.stock_id = None
+                    clip.source = "ai"
+                    return clip
+                clip.close()
+            except Exception:
+                pass
+    skip = skip_ids or set()
+    candidates = stock_footage.find_videos(query) if query else []
+    if not candidates:
+        candidates = stock_footage.find_videos(text)
+    for cand in candidates:
+        if cand["id"] in skip:
+            continue
+        try:
+            dest = work_dir / f"stock_{cand['id']}.mp4"
+            if not dest.exists():
+                stock_footage.download_video(cand["link"], str(dest))
+            clip = _fit_to_duration(dest, duration)
+            if consistency.frame_problem(clip) is not None:
+                clip.close()
+                continue
+            clip.stock_id = cand["id"]
+            clip.source = "stock"
+            return clip
+        except Exception:
+            continue
+    color = BACKGROUND_COLORS[index % len(BACKGROUND_COLORS)]
+    clip = ColorClip(size=FRAME_SIZE, color=color, duration=duration)
+    clip.stock_id = None
+    clip.source = "color"
+    return clip
+
+
+PRESENTER_CARD = 460  # px, square talking-head card
+
+
+def _presenter_card(scene: Scene, work_dir: Path, portrait_path: str, voiceover_path: str, presenter_style: str, fast: bool = False):
+    """Slices out this scene's own moment of the real voiceover and animates
+    the shared portrait to it (lip-synced when it can be, voice-reactive
+    otherwise). Returns the card video's path, or None (never raises) so the
+    scene just keeps its footage on any failure."""
+    slice_path = work_dir / f"presenter_audio_{abs(hash((scene.start, scene.end))) % 10_000_000}.mp3"
     try:
-        dest = work_dir / f"stock_{abs(hash(url)) % 10_000_000}.mp4"
-        if not dest.exists():
-            stock_footage.download_video(url, str(dest))
-        clip = VideoFileClip(str(dest)).without_audio()
-        clip = _fit_vertical(clip)
-        if clip.duration >= duration:
-            max_start = clip.duration - duration
-            start = random.uniform(0, max_start) if max_start > 0 else 0
-            clip = clip.subclipped(start, start + duration)
-        else:
-            clip = clip.with_effects([Loop(duration=duration)])
-        return clip.with_duration(duration)
+        subprocess.run(
+            [FFMPEG, "-y", "-i", voiceover_path, "-ss", f"{scene.start:.3f}", "-to", f"{scene.end:.3f}",
+             "-c:a", "libmp3lame", str(slice_path)],
+            check=True, capture_output=True,
+        )
     except Exception:
         return None
+    return presenter.generate_presenter_clip(str(slice_path), portrait_path, work_dir, presenter_style, fast=fast)
 
 
-def _scene_clip(scene: Scene, index: int, work_dir: Path):
+def _overlay_presenter(background, card_path: Path, duration: float, slot: str):
+    """Picture-in-picture: the presenter in a rounded card with a white edge
+    and shadow over this scene's footage, so the background still changes
+    every cut. `slot` is where it sits ("top" or "bottom") — opposite the
+    captions so the two never collide."""
+    import numpy as np
+    from moviepy import CompositeVideoClip, ImageClip
+    from PIL import Image, ImageDraw, ImageFilter
+
+    size, pad = PRESENTER_CARD, 12
+    card = VideoFileClip(str(card_path)).without_audio().resized((size, size))
+    card = card.with_effects([Loop(duration=duration)]) if card.duration < duration else card.subclipped(0, duration)
+    card = card.with_duration(duration)
+    radius = size // 6
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, size - 1, size - 1), radius=radius, fill=255)
+    card = card.with_mask(ImageClip(np.asarray(mask, dtype=np.float32) / 255.0, is_mask=True).with_duration(duration))
+
+    box = size + 2 * pad
+    frame_img = Image.new("RGBA", (box + 60, box + 60), (0, 0, 0, 0))
+    shadow = Image.new("RGBA", frame_img.size, (0, 0, 0, 0))
+    ImageDraw.Draw(shadow).rounded_rectangle((30, 40, 30 + box, 40 + box), radius=radius + pad, fill=(0, 0, 0, 150))
+    frame_img.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(14)))
+    ImageDraw.Draw(frame_img).rounded_rectangle((30, 30, 30 + box, 30 + box), radius=radius + pad, fill=(255, 255, 255, 255))
+    frame_clip = ImageClip(np.asarray(frame_img)).with_duration(duration)
+
+    w, h = FRAME_SIZE
+    x = w - size - 48
+    y = 150 if slot == "top" else h - size - 330
+    return CompositeVideoClip(
+        [background, frame_clip.with_position((x - pad - 30, y - pad - 30)), card.with_position((x, y))], size=FRAME_SIZE,
+    ).with_duration(duration)
+
+
+def _scene_clip(
+    scene: Scene, index: int, work_dir: Path, ai_video_enabled: bool = False,
+    presenter_style: str | None = None, presenter_portrait_path: str | None = None, voiceover_path: str | None = None,
+    presenter_slot: str = "top", presenter_fast: bool = False, visual: dict | None = None,
+):
     duration = max(scene.end - scene.start, 0.5)
-    stock = _stock_clip(scene, duration, work_dir)
-    if stock is not None:
-        return stock
-    color = BACKGROUND_COLORS[index % len(BACKGROUND_COLORS)]
-    return ColorClip(size=FRAME_SIZE, color=color, duration=duration)
+    visual = visual or {}
+    background = generate_segment_clip(
+        _scene_text(scene), duration, work_dir, index, ai_video_enabled,
+        ai_text=visual.get("image"), query=visual.get("query"),
+    )
+    if presenter_style and presenter_portrait_path and voiceover_path:
+        card = _presenter_card(scene, work_dir, presenter_portrait_path, voiceover_path, presenter_style, fast=presenter_fast)
+        if card is not None:
+            try:
+                combined = _overlay_presenter(background, card, duration, presenter_slot)
+                combined.stock_id = getattr(background, "stock_id", None)
+                combined.source = getattr(background, "source", None)
+                return combined
+            except Exception:
+                pass
+    return background
 
 
-def assemble_scenes(scenes: list[Scene], voiceover_path: str, output_path: str, work_dir: str | None = None) -> str:
+def assemble_scenes(
+    scenes: list[Scene], voiceover_path: str, output_path: str,
+    work_dir: str | None = None, on_progress=None, ai_video_enabled: bool = False,
+    presenter_style: str | None = None, presenter_portrait_path: str | None = None,
+    presenter_slot: str = "top", stock_ids_out: list | None = None, presenter_fast: bool = False,
+    visuals: list | None = None, sources_out: list | None = None,
+) -> str:
+    """`on_progress`, if given, is called as on_progress(index, total) after
+    each scene finishes rendering — the one part of assembly slow enough
+    (and long enough per-item) to be worth reporting mid-loop rather than
+    just once before/after, for a live pipeline-status broadcast."""
     if not scenes:
         raise ValueError("No scenes to assemble")
 
     wd = Path(work_dir) if work_dir else Path(tempfile.mkdtemp(prefix="clipify_stock_"))
     wd.mkdir(parents=True, exist_ok=True)
 
-    clips = [_scene_clip(s, i, wd) for i, s in enumerate(scenes)]
-    video = concatenate_videoclips(clips, method="compose")
+    scene_paths: list[Path] = []
+    for i, s in enumerate(scenes):
+        clip = _scene_clip(
+            s, i, wd, ai_video_enabled=ai_video_enabled,
+            presenter_style=presenter_style, presenter_portrait_path=presenter_portrait_path, voiceover_path=voiceover_path,
+            presenter_slot=presenter_slot, presenter_fast=presenter_fast,
+            visual=visuals[i] if visuals and i < len(visuals) else None,
+        )
+        if stock_ids_out is not None:
+            stock_ids_out.append(getattr(clip, "stock_id", None))
+        if sources_out is not None:
+            sources_out.append(getattr(clip, "source", None))
+        scene_path = wd / f"scene_{i:03d}.mp4"
+        clip.write_videofile(
+            str(scene_path), fps=24, codec="libx264", audio=False,
+            threads=os.cpu_count() or 2, logger=None,
+        )
+        clip.close()
+        scene_paths.append(scene_path)
+        if on_progress:
+            on_progress(i + 1, len(scenes))
 
-    audio = AudioFileClip(voiceover_path)
-    video = video.with_audio(audio).with_duration(audio.duration)
+    # Stream-copy concat — every scene file shares the same codec/fps/frame
+    # size (all normalized by _fit_vertical/ColorClip to FRAME_SIZE and
+    # written with the same encoder settings above), so this is a cheap
+    # container-level join, not a re-decode.
+    concat_list = wd / "concat.txt"
+    concat_list.write_text("\n".join(f"file '{p.resolve()}'" for p in scene_paths))
+    joined_path = wd / "joined.mp4"
+    subprocess.run(
+        [FFMPEG, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_list), "-c", "copy", str(joined_path)],
+        check=True, capture_output=True,
+    )
 
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-    video.write_videofile(
-        output_path,
-        fps=24,
-        codec="libx264",
-        audio_codec="aac",
-        threads=os.cpu_count() or 2,
-        logger=None,
+    # Mux the voiceover in a final pass. "-shortest" clamps to the shorter of
+    # video/audio — scene boundaries come from this same voiceover's word
+    # timings (video_editing.plan_scenes), so the two are already
+    # near-identical length; this only trims rounding drift, matching what
+    # the previous with_duration(audio.duration) call did.
+    subprocess.run(
+        [FFMPEG, "-y", "-i", str(joined_path), "-i", voiceover_path,
+         "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-shortest", str(output_path)],
+        check=True, capture_output=True,
     )
-    video.close()
-    audio.close()
-    for c in clips:
-        try:
-            c.close()
-        except Exception:
-            pass
     return output_path
+
+
+def normalize_clip_for_concat(src_path: str, dst_path: str) -> None:
+    """Re-encodes an arbitrary clip (a Brand Kit's intro/outro, unknown
+    resolution/codec/fps/audio) to match this pipeline's own output shape so
+    it can be concatenated onto the assembled video."""
+    subprocess.run(
+        [FFMPEG, "-y", "-i", src_path,
+         "-vf", f"scale={FRAME_SIZE[0]}:{FRAME_SIZE[1]}:force_original_aspect_ratio=increase,"
+                f"crop={FRAME_SIZE[0]}:{FRAME_SIZE[1]},fps=24",
+         "-c:v", "libx264", "-preset", "veryfast",
+         "-c:a", "aac", "-ar", "44100", "-ac", "2",
+         dst_path],
+        check=True, capture_output=True,
+    )
+
+
+def splice_clips(parts: list[str], output_path: str) -> None:
+    """Concatenates already-normalized clips via the concat *filter* (not
+    the stream-copy demuxer used in assemble_scenes above) — tolerant of the
+    minor stream-parameter drift real-world uploaded clips tend to have
+    even after normalize_clip_for_concat, at the cost of one more re-encode.
+    Requires every input to have both a video and an audio stream — a
+    soundless intro/outro clip will fail here; callers should catch that and
+    fall back to the un-spliced video rather than failing the whole render.
+    """
+    inputs: list[str] = []
+    filter_inputs = []
+    for i, p in enumerate(parts):
+        inputs += ["-i", p]
+        filter_inputs.append(f"[{i}:v][{i}:a]")
+    filter_complex = f"{''.join(filter_inputs)}concat=n={len(parts)}:v=1:a=1[outv][outa]"
+    subprocess.run(
+        [FFMPEG, "-y", *inputs, "-filter_complex", filter_complex,
+         "-map", "[outv]", "-map", "[outa]",
+         "-c:v", "libx264", "-preset", "veryfast", "-c:a", "aac", output_path],
+        check=True, capture_output=True,
+    )

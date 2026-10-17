@@ -15,7 +15,7 @@ import difflib
 import re
 import subprocess
 
-PROMPT_VERSION = "2026-10-17.1"
+PROMPT_VERSION = "2026-10-18.1"
 
 LENGTH_MIN_RATIO = 0.85   # of the requested word count
 LENGTH_MAX_RATIO = 1.35

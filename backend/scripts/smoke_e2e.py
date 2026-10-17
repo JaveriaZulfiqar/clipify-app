@@ -83,6 +83,23 @@ try:
     ok("script/generate: sensitive topic gets a calm script and a notice", r.status_code == 200 and bool(body.get("safety_notice")), f"{r.status_code} notice={str(body.get('safety_notice'))[:100]}")
     ok("script response carries fact_check list", isinstance(body.get("fact_check"), list), f"fact_check={body.get('fact_check')}")
 
+    # ---------------------------------------------------------------- 1c. voice delivery
+    print("\n-- 1c. voice: expressive vs standard delivery", flush=True)
+    import tempfile
+    from app.services import consistency as _c
+    vtext = ("Octopuses have three hearts, and two of them stop when they swim. Why would evolution allow that? "
+             "Swimming is expensive for an animal with no bones. But crawling does not stop the heart! So the octopus mostly walks. "
+             "It is a trade between speed and endurance, and endurance wins.")
+    durs = {}
+    for mode in ("standard", "expressive"):
+        t0 = time.time()
+        rv = client.post("/voice/generate", json={"script": vtext, "tone": "casual", "speed": "1", "gender": "female", "delivery": mode})
+        with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as f:
+            f.write(rv.content)
+        durs[mode] = _c.probe_duration(f.name) or 0
+        ok(f"voice {mode}", rv.status_code == 200 and len(rv.content) > 20000 and durs[mode] > 5, f"{rv.status_code} {len(rv.content)} bytes {durs[mode]:.1f}s in {time.time() - t0:.1f}s")
+    ok("expressive keeps pauses (longer than standard)", durs["expressive"] > durs["standard"], f"standard={durs['standard']:.1f}s expressive={durs['expressive']:.1f}s")
+
     # ---------------------------------------------------------------- 2. publish claim
     print("\n-- 2. publish_video claim (real database)", flush=True)
     from app.tasks import publish_video

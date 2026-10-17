@@ -153,3 +153,9 @@ and the frontend (suggestion dropdown, notices). Worker restarted while idle. Li
   alone (the log marks them `rules-only`); the fallback behaved as designed. In real use a rate-limited model call degrades to rules-only.
 - Bug in my own smoke script found and fixed (one check returned text instead of a boolean, which broke only the final summary line).
 - Not exercised live: CLIP re-ranker (off by default, torch not installed), thumbnail validator on real candidates, the browser dropdown by hand.
+
+## L. Voice delivery and hooks, deployed and checked live (2026-10-18)
+Backend tests 157 passed (new: delivery planner, join with real audio, hook checks). Live smoke test: **37 passed, 0 failed**, including voice in
+both modes (standard 19.3 s generated in 2.8 s; expressive 19.4 s in 11.2 s; no fallback to standard in the server log) and a full render
+(180 s, 8 stock scenes, 0 plain-colour, file validation passed). Hooks and voice measurements: see `AI_PIPELINE_AND_PROMPTS.md`.
+Not measured: how the voices *sound* to people (needs listeners: `scripts/voice_ab.py`).

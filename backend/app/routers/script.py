@@ -20,6 +20,7 @@ from app.services import storage
 from app.services.artifacts import get_owned_project, get_or_create_job, save_artifact
 from app.services.feedback import get_top_performing_scripts
 from app.services import creator_style, consistency, topic_safety, topic_suggest
+from app.services import hooks as hook_craft
 
 logger = logging.getLogger(__name__)
 
@@ -460,7 +461,8 @@ async def generate_script(
                 f"3. Make it more engaging and shareable\n"
                 f"4. Do not invent statistics, dates, quotes, names or sources — keep the facts already in the script "
                 f"and only add what you are sure is true; otherwise speak in general terms\n\n"
-                f"Also generate exactly 3 alternative opening hooks.\n\n"
+                f"{hook_craft.HOOK_RULES}\n{hook_craft.SPOKEN_STYLE}\n\n"
+                f"Also generate exactly 3 alternative opening hooks (follow the HOOK CRAFT rules).\n\n"
                 f"Respond in this EXACT format and nothing else:\n"
                 f"SCRIPT:\n[enhanced script here]\n\nHOOK_1:\n[first hook]\n\nHOOK_2:\n[second hook]\n\nHOOK_3:\n[third hook]"
             )
@@ -509,7 +511,10 @@ Requirements:
    general terms ("many", "often", "for years") instead of a made-up number
 {f"7. Additional instructions from user: {data.user_prompt}" if data.user_prompt.strip() else ""}
 
-Also generate exactly 3 alternative opening hooks for this script.
+{hook_craft.HOOK_RULES}
+{hook_craft.SPOKEN_STYLE}
+
+Also generate exactly 3 alternative opening hooks for this script (follow the HOOK CRAFT rules; the script's own first line must follow them too).
 
 Respond in this EXACT format and nothing else:
 SCRIPT:
@@ -543,6 +548,8 @@ HOOK_3:
             script = consistency.speakable(script)
             hooks = [consistency.speakable(h) for h in hooks]
             problems = consistency.check_script(script, hooks, target_words, data.language)
+            if (data.language or "").strip().lower() == "english":          # the cliché list is English
+                problems += hook_craft.problems(hooks, script)
             ratio = creator_style.overlap_ratio(script, ref_sources) if (not is_enhance and ref_sources) else 0.0
             if topic_safety.check_output(script + " " + " ".join(hooks)):
                 problems.append("the text contains content YouTube does not allow — rewrite it for a general audience without that content")
@@ -559,7 +566,7 @@ HOOK_3:
         script, hooks, remaining, overlap = best
         if topic_safety.check_output(script + " " + " ".join(hooks)):
             raise HTTPException(status_code=422, detail="The generated script contained content YouTube does not allow. Try rewording the topic.")
-        fact_check = consistency.unverified_specifics(script, " ".join([data.topic, data.user_prompt, data.current_script, *ref_sources]))
+        fact_check = consistency.unverified_specifics(script + " " + " ".join(hooks), " ".join([data.topic, data.user_prompt, data.current_script, *ref_sources]))
         # A rewrite that still misses a check is better than an error: the user
         # can edit it, and the remaining problems are recorded below.
         if len(hooks) < 3:
@@ -686,6 +693,9 @@ The video script (for context — do not rewrite it):
 {style_block}{exclude_block}
 Write exactly 3 alternative opening hooks (each 1-2 spoken sentences, strong in the first 3 seconds) that could replace the script's opening.
 
+{hook_craft.HOOK_RULES}
+{hook_craft.SPOKEN_STYLE}
+
 Respond in this EXACT format and nothing else:
 
 HOOK_1:
@@ -699,6 +709,13 @@ HOOK_3:
 
     try:
         hooks = [consistency.speakable(h) for h in _parse_hooks(await call_groq(prompt))]
+        # One rewrite when a hook is a cliché / too long, naming exactly what is wrong (plain-code check, services/hooks.py).
+        weak = hook_craft.problems(hooks) if data.language.strip().lower() == "english" else []
+        if weak and len(hooks) == 3:
+            retry = await call_groq(prompt + "\n\nIMPORTANT — fix these problems from your previous attempt: " + "; ".join(weak) + ".", temperature=0.6)
+            better = [consistency.speakable(h) for h in _parse_hooks(retry)]
+            if len(better) == 3 and len(hook_craft.problems(better)) <= len(weak):
+                hooks = better
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Hook generation failed: {str(e)}")
     if len(hooks) < 3:

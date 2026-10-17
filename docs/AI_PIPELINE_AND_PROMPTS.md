@@ -142,3 +142,27 @@ limits how close the result may be.
 **MCP and LangGraph.** MCP *is* used: `mcp_server.py` exposes `get_trends`, `get_hashtags` and `get_competitor_topics` over
 stdio and `routers/script.py` lets the model call `get_trends` while generating ideas (one subprocess per call, which is part
 of why that list is slow). LangGraph is not used; see `PROJECT_AUDIT.md` §6 (P8) for where it would earn a place.
+
+## Voice delivery and hook craft (added 2026-10-18)
+Feedback from a first viewer: the voice felt flat and the hooks like a low-value ad. Causes found in the code and what changed:
+- **Flat delivery.** The whole script went to Edge-TTS in one call at one speed and pitch, and a clean-up step deleted every pause
+  over 0.5 s. Now (`services/delivery.py`, `routers/voice.py`, `delivery: "expressive"` default): the script is split into sentences,
+  each sentence gets a delivery from its job (hook slower and emphatic, question lifts then a beat, exclamation faster and louder,
+  a number slowed so it lands, "But/Until…" preceded by a pause, closing line slower and warmer; plain sentences vary slightly), each
+  is spoken separately (3 at a time), trimmed and joined with planned pauses. Ranges are capped (speed -15..+12 %, pitch ±10 Hz, volume
+  ±8 %). Standard delivery now keeps a 0.3 s pause instead of deleting long silences. English uses Microsoft's newer multilingual voices
+  (Ava "Expressive", Andrew "Warm / Confident"). Any failure falls back to standard delivery.
+- **Hooks.** The prompt only said "strong in the first 3 seconds". `services/hooks.py` now gives a craft brief (concrete fact, claim
+  against assumption, vivid image or direct question; under 14 words; no ad clichés; no invented personal claims or numbers) and a
+  plain-code check that triggers one rewrite naming the problem. Numbers in the hooks are included in the "check before you publish" list.
+- **Measured** (`docs/evidence/hooks_eval_20261018.json`, 12 topics x 3 hooks, live Groq): hooks flagged weak by the checker 13/36 (36 %)
+  with the old prompt, 0/36 with the new one; mean length 15.4 → 11.2 words; 0/36 invented first-person claims (an earlier draft of the
+  rules, which asked for "a first-person moment", produced fake testimonials like "I learned French in a month": removed).
+  Limit: the new prompt is told about the habits the checker looks for, so this shows rule-following, not better hooks.
+- **Voice, measured and not measured** (`voice_delivery_tuning_20261018.json`, 3 scripts): phrase-to-phrase pitch spread 1.76 semitones
+  (old) vs 2.63 at intensity 2 (+49 %), loudness spread 0.76 vs 2.07 dB; intensity 1 was barely different from flat, 3 was no better
+  than 2. These are proxies from noisy measurements, **not evidence that it sounds human**; a blind listening page is `scripts/voice_ab.py`.
+  Cost: an expressive voiceover takes about 11 s to generate against 2.8 s for standard (eight short requests plus joining).
+- **Ceiling of this approach:** the free Edge-TTS endpoint offers no emotion styles or per-word emphasis, so the "emotion" here is
+  sentence-level speed, pitch, loudness and pauses. A model that is told an emotion (e.g. an open-source expressive TTS on a GPU) is
+  the next experiment: proposed, not run, licences unverified.

@@ -1,0 +1,499 @@
+{
+ "summary": {
+  "old": {
+   "hooks": 36,
+   "weak": 13,
+   "weak_rate": 0.361,
+   "mean_words": 15.4
+  },
+  "new": {
+   "hooks": 36,
+   "weak": 0,
+   "weak_rate": 0.0,
+   "mean_words": 11.2
+  },
+  "new_with_retry": {
+   "hooks": 36,
+   "weak": 0,
+   "weak_rate": 0.0,
+   "mean_words": 11.2
+  }
+ },
+ "results": {
+  "old": [
+   {
+    "topic": "Three surprising facts about volcanoes",
+    "hooks": [
+     "What if I told you volcanoes can pop up out of the ocean and create islands in seconds?",
+     "Did you know a single eruption can fling ash around the world and actually cool the planet?",
+     "Imagine a volcano that glows at night, melting snow and powering tiny ecosystems, without even erupting."
+    ],
+    "weak": [
+     "it uses the ad cliché \"what if i told you\"",
+     "it is 17 words — a hook should be under 16",
+     null
+    ]
+   },
+   {
+    "topic": "Why sleep matters more than the gym for fat loss",
+    "hooks": [
+     "Think hitting the gym burns belly fat? Sleep does the real heavy lifting.",
+     "Skipping sleep for more reps? Your body's fat-burning engine actually shuts down at night.",
+     "Want faster fat loss? Forget extra cardio and grab seven hours of shut-eye."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "The real story of the Titanic's last night",
+    "hooks": [
+     "What if I told you the Titanic's final night was less about a giant iceberg and more about a silent, deadly crack?",
+     "Picture this: a massive ship gliding into darkness, then, snap, water rushes in faster than anyone expects.",
+     "Ever wonder why the \"unsinkable\" ship went down in minutes? The answer starts with a single, faint crack."
+    ],
+    "weak": [
+     "it uses the ad cliché \"what if i told you\"",
+     "it is 17 words — a hook should be under 16",
+     "it is 18 words — a hook should be under 16"
+    ]
+   },
+   {
+    "topic": "Five habits that quietly ruin your focus",
+    "hooks": [
+     "Ever feel your brain slipping away? Those tiny habits are the silent thieves of focus.",
+     "What if I told you a few everyday moves are killing your concentration? Let's expose them.",
+     "Your focus isn't broken, it's being hijacked by habits you don't even notice."
+    ],
+    "weak": [
+     null,
+     "it uses the ad cliché \"what if i told you\"",
+     null
+    ]
+   },
+   {
+    "topic": "How black holes actually work",
+    "hooks": [
+     "What if I told you there's a cosmic vacuum that even light can't escape?",
+     "Imagine a spot in space where time literally slows down, welcome to a black hole.",
+     "Ever wonder how a star can collapse into a point so dense it bends reality?"
+    ],
+    "weak": [
+     "it uses the ad cliché \"what if i told you\"",
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "Morning routine of people who never feel tired",
+    "hooks": [
+     "Ever wonder how some people wake up feeling unstoppable, no alarm needed?",
+     "Imagine starting every day already buzzing with energy, no coffee crash, just pure drive.",
+     "What if your mornings could be so effortless you'd never feel tired again?"
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "What happened to the Library of Alexandria",
+    "hooks": [
+     "Imagine the world's biggest brain got wiped out in a single blaze, what really happened to the Library of Alexandria?",
+     "Ever wonder why we still talk about a lost library that vanished in fire? Let's uncover the truth behind Alexandria's ruin.",
+     "What if I told you the greatest collection of ancient knowledge burned because of a careless Roman fleet? Here's the story."
+    ],
+    "weak": [
+     "it is 20 words — a hook should be under 16",
+     "it is 21 words — a hook should be under 16",
+     "it uses the ad cliché \"what if i told you\""
+    ]
+   },
+   {
+    "topic": "Why your phone battery dies faster every year",
+    "hooks": [
+     "Your phone's battery seems to die overnight? That's not a glitch, it's aging.",
+     "Notice your charger barely gets you to 50% now? Your battery is losing capacity each year.",
+     "Ever wonder why your phone runs out of juice faster than last year? It's the silent wear of lithium cells."
+    ],
+    "weak": [
+     null,
+     null,
+     "it is 20 words — a hook should be under 16"
+    ]
+   },
+   {
+    "topic": "The cheapest ways to learn a language fast",
+    "hooks": [
+     "What if you could become fluent without spending a dime?",
+     "Imagine mastering a language faster than you thought, free.",
+     "Want a cheap shortcut to fluency? Let's dive in."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "How octopuses think with their arms",
+    "hooks": [
+     "What if your hands could think on their own? Meet the octopus, whose arms have brains.",
+     "Imagine having eight mini-brains buzzing at once, that's an octopus's reality.",
+     "Your brain controls your arms, but an octopus flips the script: its arms do the thinking."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "Why the ocean is salty",
+    "hooks": [
+     "Ever wonder why the sea tastes like chips? Rivers are dumping minerals straight into it.",
+     "Think the ocean's just salty water? It's actually a massive mineral dump from the land.",
+     "What if I told you the ocean's flavor comes from rocks? Here's how rivers make it salty."
+    ],
+    "weak": [
+     null,
+     null,
+     "it uses the ad cliché \"what if i told you\""
+    ]
+   },
+   {
+    "topic": "How vaccines train your immune system",
+    "hooks": [
+     "Ever wonder how a tiny jab can turn your body into a super-hero?",
+     "Think a vaccine is just a needle? It's actually a crash course for your immune system.",
+     "What if I told you a single shot teaches your body to beat the worst bugs before they even arrive?"
+    ],
+    "weak": [
+     null,
+     null,
+     "it uses the ad cliché \"what if i told you\""
+    ]
+   }
+  ],
+  "new": [
+   {
+    "topic": "Three surprising facts about volcanoes",
+    "hooks": [
+     "Imagine a volcano popping up from the ocean in seconds.",
+     "Ever seen ash cool the whole planet for years?",
+     "Some volcanoes glow at night, melting snow without erupting."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "Why sleep matters more than the gym for fat loss",
+    "hooks": [
+     "Think gym burns fat? Sleep actually does the heavy lifting.",
+     "Can't lose belly? Your lack of sleep is the real culprit.",
+     "Ever notice cravings spike after a late night? Hormones are screaming."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "The real story of the Titanic's last night",
+    "hooks": [
+     "When the iceberg struck, the Titanic barely flinched, then chaos erupted.",
+     "Ever wonder why the Titanic's lights went out before it sank?",
+     "Crew heard a faint crack, but most passengers never saw the iceberg."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "Five habits that quietly ruin your focus",
+    "hooks": [
+     "Ever catch yourself scrolling every few minutes? That tiny habit shreds your focus.",
+     "Think multitasking saves time? It actually splits your brain in two.",
+     "Your desk looks tidy, but hidden clutter is stealing your attention."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "How black holes actually work",
+    "hooks": [
+     "Imagine a star collapsing until not even light can escape.",
+     "What if you stepped past a boundary where time itself stretches?",
+     "There's a point of infinite density that pulls everything inward."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "Morning routine of people who never feel tired",
+    "hooks": [
+     "They skip the alarm and still wake up the moment light hits the room.",
+     "Ever watch someone sip cold water and instantly feel alive?",
+     "While most hit snooze, they stretch straight into sunrise."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "What happened to the Library of Alexandria",
+    "hooks": [
+     "Imagine a fire on Caesar's ships turning the world's biggest library to ash.",
+     "What if the greatest ancient knowledge vanished because of a single harbor blaze?",
+     "The Library of Alexandria burned not once, but three times across centuries."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "Why your phone battery dies faster every year",
+    "hooks": [
+     "Your phone's battery loses a percent each year, no magic, just chemistry.",
+     "Ever wonder why your charger feels slower as the phone ages?",
+     "That low-battery warning appears sooner because the cells shrink over time."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "The cheapest ways to learn a language fast",
+    "hooks": [
+     "What if you could start speaking Spanish with just free apps?",
+     "Imagine learning French just by labeling your coffee mug.",
+     "Most people think language lessons cost money, actually, libraries have everything you need."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "How octopuses think with their arms",
+    "hooks": [
+     "Imagine an arm that thinks on its own, octopus arms do just that.",
+     "Octopus arms have their own brains, so they can decide without the head.",
+     "Ever seen a limb test a shell and pick it, all by itself?"
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "Why the ocean is salty",
+    "hooks": [
+     "Ever wonder why the sea tastes like tears?",
+     "Rivers are actually the ocean's salty delivery trucks.",
+     "All that salt comes from tiny rocks grinding into water."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "How vaccines train your immune system",
+    "hooks": [
+     "Ever wonder why a tiny protein can teach your body to fight disease?",
+     "Your immune system gets a rehearsal, not a full battle, with each shot.",
+     "Think vaccines just poke you, actually they're a practice run for real infections."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   }
+  ],
+  "new_with_retry": [
+   {
+    "topic": "Three surprising facts about volcanoes",
+    "hooks": [
+     "Imagine a volcano popping up from the ocean in seconds.",
+     "Ever seen ash cool the whole planet for years?",
+     "Some volcanoes glow at night, melting snow without erupting."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "Why sleep matters more than the gym for fat loss",
+    "hooks": [
+     "Think gym burns fat? Sleep actually does the heavy lifting.",
+     "Can't lose belly? Your lack of sleep is the real culprit.",
+     "Ever notice cravings spike after a late night? Hormones are screaming."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "The real story of the Titanic's last night",
+    "hooks": [
+     "When the iceberg struck, the Titanic barely flinched, then chaos erupted.",
+     "Ever wonder why the Titanic's lights went out before it sank?",
+     "Crew heard a faint crack, but most passengers never saw the iceberg."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "Five habits that quietly ruin your focus",
+    "hooks": [
+     "Ever catch yourself scrolling every few minutes? That tiny habit shreds your focus.",
+     "Think multitasking saves time? It actually splits your brain in two.",
+     "Your desk looks tidy, but hidden clutter is stealing your attention."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "How black holes actually work",
+    "hooks": [
+     "Imagine a star collapsing until not even light can escape.",
+     "What if you stepped past a boundary where time itself stretches?",
+     "There's a point of infinite density that pulls everything inward."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "Morning routine of people who never feel tired",
+    "hooks": [
+     "They skip the alarm and still wake up the moment light hits the room.",
+     "Ever watch someone sip cold water and instantly feel alive?",
+     "While most hit snooze, they stretch straight into sunrise."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "What happened to the Library of Alexandria",
+    "hooks": [
+     "Imagine a fire on Caesar's ships turning the world's biggest library to ash.",
+     "What if the greatest ancient knowledge vanished because of a single harbor blaze?",
+     "The Library of Alexandria burned not once, but three times across centuries."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "Why your phone battery dies faster every year",
+    "hooks": [
+     "Your phone's battery loses a percent each year, no magic, just chemistry.",
+     "Ever wonder why your charger feels slower as the phone ages?",
+     "That low-battery warning appears sooner because the cells shrink over time."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "The cheapest ways to learn a language fast",
+    "hooks": [
+     "What if you could start speaking Spanish with just free apps?",
+     "Imagine learning French just by labeling your coffee mug.",
+     "Most people think language lessons cost money, actually, libraries have everything you need."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "How octopuses think with their arms",
+    "hooks": [
+     "Imagine an arm that thinks on its own, octopus arms do just that.",
+     "Octopus arms have their own brains, so they can decide without the head.",
+     "Ever seen a limb test a shell and pick it, all by itself?"
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "Why the ocean is salty",
+    "hooks": [
+     "Ever wonder why the sea tastes like tears?",
+     "Rivers are actually the ocean's salty delivery trucks.",
+     "All that salt comes from tiny rocks grinding into water."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   },
+   {
+    "topic": "How vaccines train your immune system",
+    "hooks": [
+     "Ever wonder why a tiny protein can teach your body to fight disease?",
+     "Your immune system gets a rehearsal, not a full battle, with each shot.",
+     "Think vaccines just poke you, actually they're a practice run for real infections."
+    ],
+    "weak": [
+     null,
+     null,
+     null
+    ]
+   }
+  ]
+ },
+ "date": "2026-10-17"
+}

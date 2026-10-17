@@ -1,0 +1,143 @@
+{
+ "Three surprising facts about volcanoes": {
+  "old": {
+   "pauses_over_200ms": 10,
+   "total_pause_s": 3.54,
+   "pitch_spread_semitones": 4.52,
+   "phrases": 10,
+   "between_phrase_pitch_sd_semitones": 2.58,
+   "between_phrase_loudness_sd_db": 0.57,
+   "seconds": 29.78
+  },
+  "x0": {
+   "pauses_over_200ms": 12,
+   "total_pause_s": 4.24,
+   "pitch_spread_semitones": 3.78,
+   "phrases": 13,
+   "between_phrase_pitch_sd_semitones": 2.13,
+   "between_phrase_loudness_sd_db": 2.06,
+   "seconds": 32.71
+  },
+  "x1": {
+   "pauses_over_200ms": 10,
+   "total_pause_s": 3.8,
+   "pitch_spread_semitones": 4.06,
+   "phrases": 11,
+   "between_phrase_pitch_sd_semitones": 2.12,
+   "between_phrase_loudness_sd_db": 1.33,
+   "seconds": 32.96
+  },
+  "x2": {
+   "pauses_over_200ms": 13,
+   "total_pause_s": 4.25,
+   "pitch_spread_semitones": 3.99,
+   "phrases": 14,
+   "between_phrase_pitch_sd_semitones": 2.89,
+   "between_phrase_loudness_sd_db": 2.86,
+   "seconds": 34.5
+  },
+  "x3": {
+   "pauses_over_200ms": 14,
+   "total_pause_s": 4.67,
+   "pitch_spread_semitones": 4.0,
+   "phrases": 14,
+   "between_phrase_pitch_sd_semitones": 2.53,
+   "between_phrase_loudness_sd_db": 2.28,
+   "seconds": 35.15
+  }
+ },
+ "Poem: the harbour at dusk": {
+  "old": {
+   "pauses_over_200ms": 8,
+   "total_pause_s": 3.04,
+   "pitch_spread_semitones": 4.27,
+   "phrases": 8,
+   "between_phrase_pitch_sd_semitones": 1.51,
+   "between_phrase_loudness_sd_db": 0.72,
+   "seconds": 20.54
+  },
+  "x0": {
+   "pauses_over_200ms": 8,
+   "total_pause_s": 3.19,
+   "pitch_spread_semitones": 3.99,
+   "phrases": 9,
+   "between_phrase_pitch_sd_semitones": 1.63,
+   "between_phrase_loudness_sd_db": 1.81,
+   "seconds": 21.03
+  },
+  "x1": {
+   "pauses_over_200ms": 8,
+   "total_pause_s": 3.3,
+   "pitch_spread_semitones": 3.94,
+   "phrases": 9,
+   "between_phrase_pitch_sd_semitones": 1.65,
+   "between_phrase_loudness_sd_db": 2.06,
+   "seconds": 21.77
+  },
+  "x2": {
+   "pauses_over_200ms": 9,
+   "total_pause_s": 3.57,
+   "pitch_spread_semitones": 3.88,
+   "phrases": 10,
+   "between_phrase_pitch_sd_semitones": 2.45,
+   "between_phrase_loudness_sd_db": 1.8,
+   "seconds": 22.64
+  },
+  "x3": {
+   "pauses_over_200ms": 8,
+   "total_pause_s": 3.3,
+   "pitch_spread_semitones": 3.88,
+   "phrases": 9,
+   "between_phrase_pitch_sd_semitones": 1.57,
+   "between_phrase_loudness_sd_db": 1.19,
+   "seconds": 22.67
+  }
+ },
+ "Story: the brass key": {
+  "old": {
+   "pauses_over_200ms": 11,
+   "total_pause_s": 3.89,
+   "pitch_spread_semitones": 3.83,
+   "phrases": 11,
+   "between_phrase_pitch_sd_semitones": 1.2,
+   "between_phrase_loudness_sd_db": 0.98,
+   "seconds": 25.41
+  },
+  "x0": {
+   "pauses_over_200ms": 11,
+   "total_pause_s": 3.8,
+   "pitch_spread_semitones": 3.7,
+   "phrases": 12,
+   "between_phrase_pitch_sd_semitones": 2.75,
+   "between_phrase_loudness_sd_db": 1.62,
+   "seconds": 25.26
+  },
+  "x1": {
+   "pauses_over_200ms": 11,
+   "total_pause_s": 4.24,
+   "pitch_spread_semitones": 3.54,
+   "phrases": 12,
+   "between_phrase_pitch_sd_semitones": 2.36,
+   "between_phrase_loudness_sd_db": 1.39,
+   "seconds": 26.32
+  },
+  "x2": {
+   "pauses_over_200ms": 12,
+   "total_pause_s": 4.35,
+   "pitch_spread_semitones": 3.77,
+   "phrases": 13,
+   "between_phrase_pitch_sd_semitones": 2.54,
+   "between_phrase_loudness_sd_db": 1.54,
+   "seconds": 27.35
+  },
+  "x3": {
+   "pauses_over_200ms": 11,
+   "total_pause_s": 3.99,
+   "pitch_spread_semitones": 3.7,
+   "phrases": 12,
+   "between_phrase_pitch_sd_semitones": 2.42,
+   "between_phrase_loudness_sd_db": 1.37,
+   "seconds": 26.46
+  }
+ }
+}

@@ -16,7 +16,7 @@ import edge_tts
 from app.dependencies import get_current_user
 from app.database import get_db
 from app.models import User, ArtifactType
-from app.services import storage, consistency
+from app.services import storage, consistency, delivery
 from app.services.artifacts import get_owned_project, get_or_create_job, save_artifact
 
 router = APIRouter()
@@ -25,6 +25,15 @@ VOICE_MAP = {
     "formal":    {"male": "en-US-GuyNeural",    "female": "en-US-AriaNeural"},
     "casual":    {"male": "en-US-AndrewNeural", "female": "en-US-JennyNeural"},
     "energetic": {"male": "en-US-EricNeural",   "female": "en-US-MichelleNeural"},
+}
+
+# Voices used by "expressive" delivery for English. These are Microsoft's newer "Multilingual" neural voices (Ava is tagged
+# "Expressive", Andrew "Warm / Confident"); they take the same speed / pitch / volume controls. Non-English languages keep
+# LANGUAGE_VOICE_MAP. Which of the two sets sounds better is a listening judgement: see scripts/voice_ab.py.
+EXPRESSIVE_VOICES = {
+    "formal":    {"male": "en-US-ChristopherNeural",       "female": "en-US-AriaNeural"},
+    "casual":    {"male": "en-US-AndrewMultilingualNeural", "female": "en-US-AvaMultilingualNeural"},
+    "energetic": {"male": "en-US-BrianMultilingualNeural",  "female": "en-US-EmmaMultilingualNeural"},
 }
 
 # Multi-language dubbing — edge-tts only ships one or two standard neural
@@ -101,6 +110,9 @@ class VoiceRequest(BaseModel):
     # other value picks that language's voice by gender instead of tone,
     # since edge-tts doesn't have distinct tone personas per locale.
     language:     str = "en"
+    # "expressive" (default): sentence-by-sentence delivery with its own speed / pitch / loudness and chosen pauses
+    # (services/delivery.py), modern voices for English. "standard": the original single-call, constant delivery.
+    delivery:     str = "expressive"
 
 
 def _clean_for_tts(text: str) -> str:
@@ -112,7 +124,7 @@ def _clean_for_tts(text: str) -> str:
     return re.sub(r"[ \t]+", " ", text).strip()
 
 
-async def _synthesize(script: str, voice: str, rate: str, pitch: str, path: str) -> None:
+async def _synthesize(script: str, voice: str, rate: str, pitch: str, path: str, volume: str = "+0%") -> None:
     """edge-tts talks to a Microsoft service that sometimes drops a request
     (NoAudioReceived, timeouts). Retry up to 3 times, cleaning the text from
     the second attempt on."""
@@ -120,7 +132,7 @@ async def _synthesize(script: str, voice: str, rate: str, pitch: str, path: str)
     for attempt in range(3):
         text = script if attempt == 0 else _clean_for_tts(script)
         try:
-            await edge_tts.Communicate(text=text, voice=voice, rate=rate, pitch=pitch).save(path)
+            await edge_tts.Communicate(text=text, voice=voice, rate=rate, pitch=pitch, volume=volume).save(path)
             if os.path.exists(path) and os.path.getsize(path) > 1000:
                 return
             last = RuntimeError("the speech service returned no audio")
@@ -129,6 +141,26 @@ async def _synthesize(script: str, voice: str, rate: str, pitch: str, path: str)
         log.warning("edge-tts attempt %d failed: %r", attempt + 1, last)
         await asyncio.sleep(1.5 * (attempt + 1))
     raise last or RuntimeError("speech generation failed")
+
+
+async def _expressive_voice(text: str, voice: str, tone: str, rate: str, pitch: str, job_dir: Path) -> tuple[str, int]:
+    """Speaks the script sentence by sentence with a planned delivery for each, then joins the clips with planned pauses."""
+    segs = delivery.plan(text, tone)
+    if not segs:
+        raise ValueError("no sentences to speak")
+    base_rate, base_pitch = delivery.parse_percent(rate), delivery.parse_percent(pitch)
+    paths = [str(job_dir / f"seg_{i:03d}.mp3") for i in range(len(segs))]
+    gate = asyncio.Semaphore(3)          # a few at a time: the speech service drops requests when hammered
+
+    async def one(i: int, seg: "delivery.Segment") -> None:
+        r, p, v = seg.prosody(base_rate, base_pitch)
+        async with gate:
+            await _synthesize(seg.text, voice, r, p, paths[i], v)
+
+    await asyncio.gather(*(one(i, sg) for i, sg in enumerate(segs)))
+    out = str(job_dir / "raw_voice.mp3")
+    await asyncio.to_thread(delivery.join, paths, [sg.pause_after for sg in segs], out, FFMPEG)
+    return out, len(segs)
 
 
 @router.get("/music-styles")
@@ -183,8 +215,11 @@ async def generate_voice(
 
     try:
         # Step 2 — Resolve settings
+        expressive = data.delivery != "standard"
         if data.language != "en" and data.language in LANGUAGE_VOICE_MAP:
             voice = LANGUAGE_VOICE_MAP[data.language].get(data.gender, LANGUAGE_VOICE_MAP[data.language]["female"])
+        elif expressive and data.tone in EXPRESSIVE_VOICES:
+            voice = EXPRESSIVE_VOICES[data.tone].get(data.gender, "en-US-AvaMultilingualNeural")
         else:
             voice = VOICE_MAP.get(data.tone, {}).get(data.gender, "en-US-JennyNeural")
         rate      = SPEED_MAP.get(data.speed, "+0%")
@@ -195,7 +230,17 @@ async def generate_voice(
         # with markdown, stage directions, emoji and links removed.
         spoken_text = consistency.speakable(data.script) or data.script
         raw_voice_path = str(job_dir / "raw_voice.mp3")
-        await _synthesize(spoken_text, voice, rate, pitch_val, raw_voice_path)
+        delivery_used, segments_spoken = "standard", 1
+        if expressive:
+            try:
+                raw_voice_path, segments_spoken = await _expressive_voice(spoken_text, voice, data.tone, rate, pitch_val, job_dir)
+                delivery_used = "expressive"
+            except Exception as e:  # noqa: BLE001 — never lose the voiceover over a delivery nicety
+                log.warning("expressive delivery failed, using standard delivery: %r", e)
+                if data.language == "en":
+                    voice = VOICE_MAP.get(data.tone, {}).get(data.gender, "en-US-JennyNeural")
+        if delivery_used == "standard":
+            await _synthesize(spoken_text, voice, rate, pitch_val, raw_voice_path)
 
         # Step 4 — Normalize audio quality using ffmpeg (FE-4)
         normalized_path = str(job_dir / "normalized_voice.mp3")
@@ -205,13 +250,18 @@ async def generate_voice(
             normalized_path
         ], check=True, capture_output=True)
 
-        # Step 5 — Remove silences using ffmpeg (FE-6)
+        # Step 5 — Shorten long silences using ffmpeg (FE-6). Expressive delivery has its own planned pauses, so it skips
+        # this step. In standard delivery a long silence is cut down to 0.3 s instead of being deleted outright (it used to be
+        # removed completely, which rushed the delivery).
         silence_removed_path = str(job_dir / "silence_removed.mp3")
-        subprocess.run([
-            FFMPEG, "-y", "-i", normalized_path,
-            "-af", "silenceremove=stop_periods=-1:stop_duration=0.5:stop_threshold=-40dB",
-            silence_removed_path
-        ], check=True, capture_output=True)
+        if delivery_used == "expressive":
+            silence_removed_path = normalized_path
+        else:
+            subprocess.run([
+                FFMPEG, "-y", "-i", normalized_path,
+                "-af", "silenceremove=stop_periods=-1:stop_duration=0.5:stop_silence=0.3:stop_threshold=-40dB",
+                silence_removed_path
+            ], check=True, capture_output=True)
 
         # Step 6 — Background music mixing using ffmpeg (FE-5, FE-7)
         if data.bg_music:
@@ -282,6 +332,7 @@ async def generate_voice(
                 "script_text": spoken_text[:20000],
                 "seconds": round(voice_seconds, 2) if voice_seconds else None,
                 "pace_warning": pace_warning,
+                "delivery": delivery_used, "voice": voice, "segments": segments_spoken,
             }, platform=data.platform)
 
         # Step 9 — Return file, then clean up the per-job scratch directory

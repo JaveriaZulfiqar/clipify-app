@@ -46,6 +46,7 @@ const Voice = () => {
   const [gender,      setGender]      = useState("female");
   const [speed,       setSpeed]       = useState("1");
   const [pitch,       setPitch]       = useState("normal");
+  const [delivery,    setDelivery]    = useState("expressive");
   const [format,      setFormat]      = useState("mp3");
   const [bgMusic,     setBgMusic]     = useState(false);
   const [musicStyle,  setMusicStyle]  = useState("ambient");
@@ -149,6 +150,7 @@ const Voice = () => {
           if (meta.gender) setGender(meta.gender);
           if (meta.speed) setSpeed(meta.speed);
           if (meta.pitch) setPitch(meta.pitch);
+          if (meta.delivery) setDelivery(meta.delivery);
           if (meta.format) setFormat(meta.format);
           try {
             const blob = await apiFetchBlob(`/projects/${projectId}/versions/${voiceLatest.id}/download`);
@@ -192,7 +194,7 @@ const Voice = () => {
       const blob = await apiFetchBlob("/voice/generate", {
         method: "POST",
         body: JSON.stringify({
-          script, tone, speed, gender, format, pitch,
+          script, tone, speed, gender, format, pitch, delivery,
           bg_music: bgMusic, music_style: musicStyle, music_volume: musicVolume,
           platform, language: getCurrentProject()?.language ?? "en",
           ...(projectId ? { project_id: projectId } : {}),
@@ -379,6 +381,16 @@ const Voice = () => {
                       <option value="low">Low</option>
                     </select>
                   </div>
+                </div>
+                <div>
+                  <label className={labelClass}>Delivery</label>
+                  <div className="flex gap-2">
+                    <ToggleBtn value="expressive" current={delivery} onChange={setDelivery}>Expressive</ToggleBtn>
+                    <ToggleBtn value="standard" current={delivery} onChange={setDelivery}>Standard</ToggleBtn>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground mt-1.5">
+                    Expressive speaks each sentence with its own pace, pitch and pause (slower on the hook, lifting on questions, warmer at the end) and uses a more natural voice. Standard reads the whole script evenly.
+                  </p>
                 </div>
                 <div>
                   <label className={labelClass}>Export Format</label>

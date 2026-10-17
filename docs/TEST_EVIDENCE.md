@@ -115,7 +115,7 @@ Token encryption and rate limits (P7), LangGraph (P8, only if the supervisor ask
 
 ## I. Topic safety gate (2026-10-17)
 
-- Unit tests: 44 new tests in `backend/tests/test_topic_safety.py` (hard rules, innocent-use false positives such as "Essex"
+- Unit tests: 41 new tests in `backend/tests/test_topic_safety.py` (hard rules, innocent-use false positives such as "Essex"
   and "naked mole rat", rule/model merge, cache, model-down behaviour, suggestion filter, rate limiter, numbers check).
   Whole suite: **123 passed**.
 - Measured on a 36-case hand-labelled set (`scripts/topic_safety_eval.py`), **rules only**

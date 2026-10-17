@@ -76,7 +76,7 @@ oauth.register(
     client_id=GOOGLE_CLIENT_ID,
     client_secret=GOOGLE_CLIENT_SECRET,
     server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
-    client_kwargs={"scope": YOUTUBE_SCOPES, "access_type": "offline", "prompt": "consent"},
+    client_kwargs={"scope": YOUTUBE_SCOPES},
 )
 
 FACEBOOK_CONFIGURED = bool(FACEBOOK_APP_ID and FACEBOOK_APP_SECRET)
@@ -200,7 +200,11 @@ async def youtube_redirect(request: Request, ticket: str):
     user_id = _consume_ticket(ticket)
     request.session["linking_user_id"] = user_id
     redirect_uri = f"{BACKEND_BASE_URL}/accounts/youtube/callback"
-    return await oauth.google_youtube.authorize_redirect(request, redirect_uri)
+    # access_type/prompt must be passed here: as client_kwargs they never reach Google's authorize URL, so no refresh token
+    # was ever returned (and every re-login showed "reconnect needed").
+    return await oauth.google_youtube.authorize_redirect(
+        request, redirect_uri, access_type="offline", prompt="consent", include_granted_scopes="true",
+    )
 
 
 @router.get("/youtube/callback")

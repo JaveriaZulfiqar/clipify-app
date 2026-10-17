@@ -16,3 +16,5 @@ backend/models/*.onnx
 frontend/dist/
 .pytest_cache/
 docs/kaggle/*.zip
+.venv-test/
+.work/

@@ -51,7 +51,8 @@ const MEDIA_TYPES = new Set<Artifact["type"]>(["voice", "video", "thumbnail"]);
 const ProjectVersions = () => {
   const { projectId } = useParams<{ projectId: string }>();
   const navigate = useNavigate();
-  const location = useLocation();  const [project, setProject] = useState<ProjectDetail | null>(null);
+  const location = useLocation();
+  const [project, setProject] = useState<ProjectDetail | null>(null);
   const [artifacts, setArtifacts] = useState<Artifact[]>([]);
   const [publishes, setPublishes] = useState<PublishItem[]>([]);
   const [loading, setLoading] = useState(true);

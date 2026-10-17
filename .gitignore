@@ -10,3 +10,9 @@ dist/
 *.sqlite3
 backend/app/outputs/
 backend/clipify_voice_output.*
+# runtime files and large model weights (downloaded on first use, see backend/app/services/lipsync.py)
+backend/celerybeat-schedule*
+backend/models/*.onnx
+frontend/dist/
+.pytest_cache/
+docs/kaggle/*.zip

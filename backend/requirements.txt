@@ -27,3 +27,25 @@ moviepy
 # Phase 4 — publishing
 google-api-python-client==2.184.0
 google-auth==2.42.1
+
+# Realtime pipeline status — WS support for uvicorn (already resolved
+# transitively today; pinned explicitly so it isn't silently dropped by an
+# unrelated dependency change).
+websockets
+
+# AI video generation (ai_video.py) — talks to a free Hugging Face Space,
+# not a paid inference API (see that module's docstring for why).
+gradio_client
+
+# Two-factor auth (routers/auth.py) — TOTP, free (no SMS gateway needed).
+pyotp==2.9.0
+qrcode[pil]==8.0
+
+# lipsync.py: face detection (OpenCV 5 dropped the Haar cascades it uses)
+opencv-python-headless>=4.11,<5
+
+# faster-whisper calls av.open(metadata_errors=...), which PyAV 17+ rejects (it broke all rendering after an image rebuild pulled av 19)
+av>=14,<17
+
+# reads the spoken words of a public YouTube video (style references); works from this server's IP
+youtube-transcript-api>=1.0

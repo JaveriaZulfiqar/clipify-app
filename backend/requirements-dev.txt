@@ -1,0 +1,9 @@
+# Just enough to run the backend tests (`pytest backend/tests`) without installing the whole media stack.
+# Tests that need a missing package skip themselves; the video-file tests also need `ffmpeg` on PATH.
+pytest>=8
+httpx==0.27.0
+fastapi==0.111.0
+python-jose[cryptography]==3.3.0
+python-dotenv
+boto3
+numpy

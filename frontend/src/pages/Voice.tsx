@@ -46,7 +46,7 @@ const Voice = () => {
   const [gender,      setGender]      = useState("female");
   const [speed,       setSpeed]       = useState("1");
   const [pitch,       setPitch]       = useState("normal");
-  const [delivery,    setDelivery]    = useState("expressive");
+  const [delivery,    setDelivery]    = useState("standard");
   const [format,      setFormat]      = useState("mp3");
   const [bgMusic,     setBgMusic]     = useState(false);
   const [musicStyle,  setMusicStyle]  = useState("ambient");
@@ -385,11 +385,11 @@ const Voice = () => {
                 <div>
                   <label className={labelClass}>Delivery</label>
                   <div className="flex gap-2">
-                    <ToggleBtn value="expressive" current={delivery} onChange={setDelivery}>Expressive</ToggleBtn>
                     <ToggleBtn value="standard" current={delivery} onChange={setDelivery}>Standard</ToggleBtn>
+                    <ToggleBtn value="expressive" current={delivery} onChange={setDelivery}>Expressive (experimental)</ToggleBtn>
                   </div>
                   <p className="text-[11px] text-muted-foreground mt-1.5">
-                    Expressive speaks each sentence with its own pace, pitch and pause (slower on the hook, lifting on questions, warmer at the end) and uses a more natural voice. Standard reads the whole script evenly.
+                    Standard reads the whole script in one go. Expressive is experimental: it speaks each sentence with its own pace, pitch and pause, and in our first listening test it sounded worse than Standard.
                   </p>
                 </div>
                 <div>

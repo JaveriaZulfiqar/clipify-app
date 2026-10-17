@@ -159,3 +159,7 @@ Backend tests 157 passed (new: delivery planner, join with real audio, hook chec
 both modes (standard 19.3 s generated in 2.8 s; expressive 19.4 s in 11.2 s; no fallback to standard in the server log) and a full render
 (180 s, 8 stock scenes, 0 plain-colour, file validation passed). Hooks and voice measurements: see `AI_PIPELINE_AND_PROMPTS.md`.
 Not measured: how the voices *sound* to people (needs listeners: `scripts/voice_ab.py`).
+
+## M. Voice listening test (2026-10-18)
+One listener, 3 scripts, blind: original 3.3/5, expressive (classic voice) 1.0, expressive (modern voice) 1.0. Expressive delivery reverted to
+experimental / off by default and redeployed. Hook results in section L stand (they are rule-following measurements, not quality ratings).

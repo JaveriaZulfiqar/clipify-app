@@ -110,9 +110,10 @@ class VoiceRequest(BaseModel):
     # other value picks that language's voice by gender instead of tone,
     # since edge-tts doesn't have distinct tone personas per locale.
     language:     str = "en"
-    # "expressive" (default): sentence-by-sentence delivery with its own speed / pitch / loudness and chosen pauses
-    # (services/delivery.py), modern voices for English. "standard": the original single-call, constant delivery.
-    delivery:     str = "expressive"
+    # "standard" (default): the original single-call delivery. "expressive": sentence-by-sentence delivery with its own
+    # speed / pitch / loudness and chosen pauses (services/delivery.py) and modern voices. EXPERIMENTAL: in a blind listening
+    # test (3 scripts, 1 listener) it was rated 1/5 against 3.3/5 for standard, so it is off by default.
+    delivery:     str = "standard"
 
 
 def _clean_for_tts(text: str) -> str:
@@ -215,7 +216,7 @@ async def generate_voice(
 
     try:
         # Step 2 — Resolve settings
-        expressive = data.delivery != "standard"
+        expressive = data.delivery == "expressive"
         if data.language != "en" and data.language in LANGUAGE_VOICE_MAP:
             voice = LANGUAGE_VOICE_MAP[data.language].get(data.gender, LANGUAGE_VOICE_MAP[data.language]["female"])
         elif expressive and data.tone in EXPRESSIVE_VOICES:
@@ -251,15 +252,15 @@ async def generate_voice(
         ], check=True, capture_output=True)
 
         # Step 5 — Shorten long silences using ffmpeg (FE-6). Expressive delivery has its own planned pauses, so it skips
-        # this step. In standard delivery a long silence is cut down to 0.3 s instead of being deleted outright (it used to be
-        # removed completely, which rushed the delivery).
+        # this step. (Keeping a short pause instead of deleting long silences is an untested idea; the version that was rated
+        # 3.3/5 in the listening test deletes them, so that is what runs.)
         silence_removed_path = str(job_dir / "silence_removed.mp3")
         if delivery_used == "expressive":
             silence_removed_path = normalized_path
         else:
             subprocess.run([
                 FFMPEG, "-y", "-i", normalized_path,
-                "-af", "silenceremove=stop_periods=-1:stop_duration=0.5:stop_silence=0.3:stop_threshold=-40dB",
+                "-af", "silenceremove=stop_periods=-1:stop_duration=0.5:stop_threshold=-40dB",
                 silence_removed_path
             ], check=True, capture_output=True)
 

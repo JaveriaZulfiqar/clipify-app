@@ -166,3 +166,15 @@ Feedback from a first viewer: the voice felt flat and the hooks like a low-value
 - **Ceiling of this approach:** the free Edge-TTS endpoint offers no emotion styles or per-word emphasis, so the "emotion" here is
   sentence-level speed, pitch, loudness and pauses. A model that is told an emotion (e.g. an open-source expressive TTS on a GPU) is
   the next experiment: proposed, not run, licences unverified.
+
+### Listening-test result and revert (2026-10-18)
+First blind listening test (`scripts/voice_ab.py`, 3 scripts, **one listener**, 1 = robotic / ad-like, 5 = natural):
+original delivery **3.3** (3, 3, 4), expressive + classic voice **1.0** (1, 1, 1), expressive + modern voice **1.0** (1, 1, 1)
+(`docs/evidence/voice_ratings_rater1_20261018.json`). The sentence-by-sentence delivery sounded **worse** than what existed, so it is
+now **experimental and off by default** (`delivery: "standard"`), and the untested pause-keeping change to standard delivery was
+reverted. Likely causes (not proven): each sentence is spoken as a separate request, so the intonation restarts at every join, and
+the pitch / speed / loudness offsets are applied as steps rather than as natural movement. The test also could not separate the
+effect of the modern voices because they were only tried together with the splicing. A second test (`scripts/voice_ab2.py`) changes one thing
+at a time as a single request: modern vs classic voice, female voices, and pause handling.
+The measurable proxies (between-phrase pitch and loudness spread) went up while the listener's rating went down: **those proxies do not
+measure "sounds human"** and should not be used to claim quality.

@@ -178,3 +178,14 @@ effect of the modern voices because they were only tried together with the splic
 at a time as a single request: modern vs classic voice, female voices, and pause handling.
 The measurable proxies (between-phrase pitch and loudness spread) went up while the listener's rating went down: **those proxies do not
 measure "sounds human"** and should not be used to claim quality.
+
+### Second listening test and what shipped (2026-10-18)
+Blind, 3 scripts, one listener, single request per clip (`scripts/voice_ab2.py`, ratings in `docs/evidence/voice_ratings_test2_rater1_20261018.json`):
+Andrew with pauses kept **3.33**, Ava (modern female) **3.00**, Andrew original **1.33**, Jenny **1.00**, Andrew multilingual **1.00**.
+- Keeping a 0.3 s pause instead of deleting long silences moved the *same voice* from 1.33 to 3.33: adopted for all voices (`stop_silence=0.3`).
+- Ava replaces Jenny as the casual female voice (3.0 vs 1.0). Male casual stays Andrew (classic); formal and energetic voices were not tested and are unchanged.
+- The listener's observation: the speed/pitch offsets mostly *stretch* words (time-stretching) rather than change the voice's real pitch,
+  which sounds artificial. That is a limit of the free endpoint's prosody controls, and the reason expressive delivery stays experimental
+  (backend flag only, no longer in the UI).
+- Caution on reading the numbers: ratings are relative within a page. The same "original" recipe scored 3.3 beside the expressive versions and
+  1.3 beside the pause-kept and Ava versions. One listener, three scripts: treat the ranking as a direction, not a measurement.

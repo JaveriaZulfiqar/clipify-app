@@ -121,10 +121,17 @@ def find_videos(query_text: str, limit: int = 15) -> list[dict]:
                     link = _best_video_file(video)
                     if link and vid not in seen:
                         seen.add(vid)
-                        found.append({"id": vid, "link": link})
+                        found.append({"id": vid, "link": link, "image": video.get("image")})
     except httpx.HTTPError:
         pass
     return found
+
+
+def prefer_unused(candidates: list[dict], skip: set[str], avoid: set[str]) -> list[dict]:
+    """Candidate order for picking a clip: never the ones in `skip` (explicitly rejected), clips not yet used in this video
+    first, and clips already used earlier in the video only as a last resort (a repeat beats a plain-colour card)."""
+    ok = [c for c in candidates if c["id"] not in skip]
+    return [c for c in ok if c["id"] not in avoid] + [c for c in ok if c["id"] in avoid]
 
 
 def search_video(query_text: str) -> str | None:

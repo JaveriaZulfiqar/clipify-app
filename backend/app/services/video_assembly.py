@@ -39,7 +39,7 @@ from pathlib import Path
 from moviepy import ColorClip, VideoFileClip
 from moviepy.video.fx import Loop
 
-from app.services import ai_video, consistency, presenter, stock_footage
+from app.services import ai_video, clip_rerank, consistency, presenter, stock_footage
 from app.services.video_editing import Scene, scene_text as _scene_text
 
 FFMPEG = shutil.which("ffmpeg") or "ffmpeg"
@@ -88,6 +88,7 @@ def _fit_to_duration(path: Path, duration: float, random_start: bool = True) -> 
 def generate_segment_clip(
     text: str, duration: float, work_dir: Path, index: int = 0, ai_video_enabled: bool = False,
     skip_ids: set[str] | None = None, ai_text: str | None = None, query: str | None = None,
+    avoid_ids: set[str] | None = None,
 ):
     """The AI-video -> Pexels stock -> solid-color fallback chain, keyed off
     plain text instead of a Scene object. `_scene_clip` (below) is the
@@ -116,11 +117,16 @@ def generate_segment_clip(
                 pass
     skip = skip_ids or set()
     candidates = stock_footage.find_videos(query) if query else []
-    if not candidates:
+    if clip_rerank.enabled():
+        # The same pool the human-rated benchmark used: the planned query's results plus the scene's own words' results.
+        seen = {c["id"] for c in candidates}
+        candidates += [c for c in stock_footage.find_videos(text) if c["id"] not in seen]
+        candidates = clip_rerank.rerank(text, candidates)
+    elif not candidates:
         candidates = stock_footage.find_videos(text)
-    for cand in candidates:
-        if cand["id"] in skip:
-            continue
+    # `avoid_ids`: clips already used earlier in this video — preferred last, so one clip does not appear twice when a
+    # fresh alternative exists.
+    for cand in stock_footage.prefer_unused(candidates, skip, avoid_ids or set()):
         try:
             dest = work_dir / f"stock_{cand['id']}.mp4"
             if not dest.exists():
@@ -199,12 +205,13 @@ def _scene_clip(
     scene: Scene, index: int, work_dir: Path, ai_video_enabled: bool = False,
     presenter_style: str | None = None, presenter_portrait_path: str | None = None, voiceover_path: str | None = None,
     presenter_slot: str = "top", presenter_fast: bool = False, visual: dict | None = None,
+    avoid_ids: set[str] | None = None,
 ):
     duration = max(scene.end - scene.start, 0.5)
     visual = visual or {}
     background = generate_segment_clip(
         _scene_text(scene), duration, work_dir, index, ai_video_enabled,
-        ai_text=visual.get("image"), query=visual.get("query"),
+        ai_text=visual.get("image"), query=visual.get("query"), avoid_ids=avoid_ids,
     )
     if presenter_style and presenter_portrait_path and voiceover_path:
         card = _presenter_card(scene, work_dir, presenter_portrait_path, voiceover_path, presenter_style, fast=presenter_fast)
@@ -237,13 +244,16 @@ def assemble_scenes(
     wd.mkdir(parents=True, exist_ok=True)
 
     scene_paths: list[Path] = []
+    used_stock: set[str] = set()
     for i, s in enumerate(scenes):
         clip = _scene_clip(
             s, i, wd, ai_video_enabled=ai_video_enabled,
             presenter_style=presenter_style, presenter_portrait_path=presenter_portrait_path, voiceover_path=voiceover_path,
             presenter_slot=presenter_slot, presenter_fast=presenter_fast,
-            visual=visuals[i] if visuals and i < len(visuals) else None,
+            visual=visuals[i] if visuals and i < len(visuals) else None, avoid_ids=used_stock,
         )
+        if getattr(clip, "stock_id", None):
+            used_stock.add(clip.stock_id)
         if stock_ids_out is not None:
             stock_ids_out.append(getattr(clip, "stock_id", None))
         if sources_out is not None:

@@ -1,0 +1,19 @@
+{
+ "raters": 1,
+ "pictures_rated": 111,
+ "mean_human_rating_by_strategy": {
+  "baseline_first": {
+   "n": 40,
+   "mean": 0.725
+  },
+  "planned_first": {
+   "n": 40,
+   "mean": 0.6
+  },
+  "clip_pick": {
+   "n": 40,
+   "mean": 1.05
+  }
+ },
+ "spearman_clip_vs_human": 0.381
+}

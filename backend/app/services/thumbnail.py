@@ -35,7 +35,7 @@ from pathlib import Path
 
 import httpx
 
-from app.services import image_gen
+from app.services import image_gen, thumbnail_checks
 
 REPLICATE_API_TOKEN = os.getenv("REPLICATE_API_TOKEN")
 REPLICATE_MODEL = "black-forest-labs/flux-schnell"
@@ -389,6 +389,12 @@ async def generate_thumbnail_candidates(video_bytes: bytes, title: str, script_t
             candidates.append((f"template:{template}", _render_template_thumbnail(video_bytes, title, template)))
         except (RuntimeError, ValueError):
             continue
+    # Technical sanity check (services/thumbnail_checks.py): a malformed, blank or too-small candidate is dropped before the
+    # user sees it. Never raises, and never removes every candidate.
+    try:
+        candidates, _ = thumbnail_checks.filter_candidates(candidates)
+    except Exception:  # noqa: BLE001
+        pass
     return candidates
 
 

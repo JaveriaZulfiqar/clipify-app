@@ -1,6 +1,6 @@
 # Kaggle GPU proof of concept
 
-**Status: proposed, not run.** No result in this repository comes from this notebook yet.
+**Status: superseded and run.** The notebook that was actually run is `footage_score_kaggle.ipynb` (keyless scoring of a frozen candidate set on a Kaggle T4 GPU and CPU); results are in `docs/BENCHMARK_GUIDE.md`. The older end-to-end notebook below was never run.
 
 ## What it is for
 The supervisor asked whether a GPU can help. The honest answer for this app: the deployed pipeline runs on a CPU server and

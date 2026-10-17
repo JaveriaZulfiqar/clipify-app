@@ -7,3 +7,5 @@ python-jose[cryptography]==3.3.0
 python-dotenv
 boto3
 numpy
+pillow
+opencv-python-headless>=4.11,<5

@@ -68,7 +68,7 @@ the worker during the demo**.
 |---|---|
 | Did you train a model? | No. Pretrained models only; our work is the pipeline, checks and integration. |
 | Why no LangGraph / LangChain / RAG? | Stage state already lives in Postgres; there is no retrieval problem yet. We would add LangGraph only for an automatic "autopilot" mode (`PROJECT_AUDIT.md` §6, P8). |
-| Is the video quality good? | We measure structure (timing, captions, fallbacks) today; **relevance and visual quality are not yet measured** — next step P4. |
+| Is the video quality good? | We measure structure (timing, captions, fallbacks) and footage relevance. Measured: the AI scene plan gave no gain over keywords; a CLIP re-ranker was rated better by one person on 40 scenes (not on poems/stories). One rater only: say so. |
 | Why so slow for the avatar? | CPU only; free GPU quota ≈ 4 min/day. Kaggle/Colab notebooks give a GPU but cannot host a live service. |
 | Can it guarantee no YouTube strike? | No; the policy check lowers risk only. |
 | Is it secure? | Known gaps listed (SSRF, token storage); fixes are planned/started. |
@@ -78,7 +78,7 @@ the worker during the demo**.
 1. Commit and tag the current state; keep a clean history.
 2. Deploy and verify the security/reliability fixes already written (S1 SSRF, S2 duplicate publish, S4 secret key) — code and unit tests exist, server check pending.
 3. Run the output validator on real renders and store the evidence (validator code and tests exist).
-4. **Run** the footage-relevance benchmark (tool and test scripts are ready) on CPU and on a Kaggle GPU (notebook ready, not yet run) and report the measured numbers.
+4. Done: footage-relevance benchmark run on CPU and a Kaggle T4 GPU; next: two more human raters, then enable and measure the CLIP re-ranker live.
 5. Real test suite; refreshed README and `.env.example`.
 6. Facebook Reels end to end; encrypted tokens; rate limits.
 7. Optional: LangGraph "autopilot" if the supervisor wants automatic runs.

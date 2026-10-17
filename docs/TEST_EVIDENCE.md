@@ -124,3 +124,15 @@ Token encryption and rate limits (P7), LangGraph (P8, only if the supervisor ask
   (naked mole rat, kill a Linux process) get a soft "sensitive" flag that the model layer is meant to clear.
 - **Not yet measured:** the model layer (needs the server's Groq key) and the live endpoints. Deploy, then run
   `topic_safety_eval.py` without `--rules-only` and record the result here.
+
+## J. Footage benchmark, GPU run and human ratings (2026-10-17)
+Full write-up with tables and reproduction commands: [`BENCHMARK_GUIDE.md`](BENCHMARK_GUIDE.md). Raw files in `docs/evidence/`
+(`footage_score_kaggle_t4_*.json`, `footage_score_kaggle_cpu_*.json`, `footage_score_server_cpu_full_*.json`,
+`footage_crosscheck_*.json`, `footage_human_ratings_rater1_*.json`, `footage_rating_analysis_*.json`).
+- Kaggle T4 vs CPU: identical scores, 127 vs 19.5 pictures/s (base model); Clipify server CPU 12 pictures/s.
+- LLM scene plan vs keyword search: no gain in four measurements (119-scene run: -0.005, CI -0.010 to +0.001).
+- Human ratings (one rater, 40 scenes, blind): CLIP pick 1.05 vs planned first 0.60 vs keyword first 0.73 on a 0-2 scale; CLIP vs
+  human Spearman 0.38. Did not help poem and story scenes (15 scenes).
+- Duplicate clips: 3-7 % of scenes repeated an earlier clip in the same video; avoidance implemented.
+- Backend tests: **138 passed** (new: topic safety 41, footage pick/re-rank 5, thumbnail checks 10, footage scoring 3).
+- Not deployed or run live: the safety gate model layer, autocomplete endpoint, duplicate avoidance, CLIP re-rank, thumbnail validator.

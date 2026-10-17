@@ -1,0 +1,5 @@
+# Only needed when FOOTAGE_RERANK=clip (see app/services/clip_rerank.py). CPU build keeps the image small (~200 MB):
+#   pip install -r requirements-rerank.txt --extra-index-url https://download.pytorch.org/whl/cpu
+torch
+transformers
+pillow

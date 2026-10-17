@@ -86,6 +86,7 @@ and press "Retry thumbnail" if the first attempt came before verification took e
 - Error messages now distinguish verification, size/format, and expired permission.
 - Tests: 8 new tests (conversion under 2 MB, shapes kept, retry on 503 but not on 403, status mapping, error texts) and live checks that every
   generated candidate passes the validator and converts to an uploadable JPEG.
+**Outcome (2026-10-17):** after phone verification and a YouTube reconnect (the connect flow had also been failing to request a refresh token; fixed), a new publish attached its thumbnail with no error. See `TEST_EVIDENCE.md` §P.
 **Open caveat:** the YouTube help page lists 9:16 thumbnails for Shorts; whether the Shorts feed displays a custom thumbnail set through the API is not verified.
 
 ## 8. Can we "train a model" to produce top-rated thumbnails? Decision

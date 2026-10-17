@@ -114,7 +114,7 @@ is the honest summary, and §3 lists what is not finished.
 |---|---|---|---|
 | 1 | Six ready-made built-in templates (storytelling, listicle, news, cash-cow, educational, motivational) plus the user's own saved bundles; one click starts a project from a template. | ✅ | seeded by migration, listed on the Templates page |
 | 2 | Caption styles and fonts. | ✅ | |
-| 3 | Thumbnail layouts and styles (real frame, split, big number, before/after, reaction, duo, banner, AI background) plus a layered Studio editor. **New:** category-aware looks and an automatic validator. | 🟡 | custom-thumbnail attach needs a verified channel |
+| 3 | Thumbnail layouts and styles (real frame, split, big number, before/after, reaction, duo, banner, AI background) plus a layered Studio editor. **New:** category-aware looks and an automatic validator. | ✅ | live: a published video got its custom thumbnail on a verified channel (2026-10-17, §P); category-look effect on ratings not yet measured |
 | 4 | A cartoon avatar presenter. Character packs are not built. | 🟡 | |
 | 5 | Nine original music tracks. Sound effects are not built. | 🟡 | |
 | 6 | Built-in templates are badged "Built-in" on the Templates page. There is no trending or featured ranking, and no highlight on other pages. | 🟡 | |
@@ -132,17 +132,17 @@ is the honest summary, and §3 lists what is not finished.
 | 8 | Iterative reel refinement | 5 | 5 | 0 | 0 | **complete** |
 | 9 | Export and publishing | 7 | 5 | 2 | 0 |  |
 | 10 | Analytics and recommendations | 7 | 1 | 6 | 0 |  |
-| 11 | Templates and asset library | 6 | 2 | 4 | 0 |  |
-| | **All modules** | **65** | **48** | **17** | **0** | |
+| 11 | Templates and asset library | 6 | 3 | 3 | 0 |  |
+| | **All modules** | **65** | **49** | **16** | **0** | |
 
 - Modules with **every** feature ✅: **3 of 11**.
 - Modules with every feature at least built (✅ or 🟡, none missing): **11 of 11**.
-- Features fully ✅: **48 of 65**; built with a stated limit 🟡: **17**; not built ⬜: **0**.
+- Features fully ✅: **49 of 65**; built with a stated limit 🟡: **16**; not built ⬜: **0**.
 
 ## 3. What is not finished (so it is not a surprise)
 - Not built: sound-effects library, character packs, persona stored per channel in the database, trending / featured ranking of templates.
 - Built but unproven: YouTube analytics numbers; non-English voices end to end; Google Trends ideas; the Guided pipeline screen has been type-checked and built but not clicked through by a person.
-- Blocked by YouTube, not by code: attaching a custom thumbnail needs the channel to be phone-verified (see `THUMBNAIL_EXPERIMENTS.md` §7).
+- Custom thumbnail attach: works since the channel was phone-verified and YouTube was reconnected (see `TEST_EVIDENCE.md` §P); needs a verified channel for any other user too.
 - GPU work prepared but waiting for a person to run it on Kaggle: expressive voice models, AI-generated scenes, thumbnail generation (`GPU_EXPERIMENTS.md`).
 - Licence risk: the photoreal presenter uses Wav2Lip, whose own README limits it to research / non-commercial use.
 - Infrastructure: packages installed by hand in the running containers (langgraph, edge-tts 7.3.1, youtube-transcript-api) are in `requirements.txt` but the images have not been rebuilt.

@@ -1,0 +1,100 @@
+# Clipify — Test Evidence
+
+Evidence is split into **A. checks re-run during this audit (2026-10-17, reproducible with the commands shown)** and
+**B. server runs from the development session of 2026-10-08 (numbers recorded at the time; raw logs were kept in the
+server's `/tmp`, which is cleared on reboot — see "Gaps")**. Nothing here is estimated.
+
+## A. Checks run in this audit
+
+| Check | Command (from repo root) | Result |
+|---|---|---|
+| Backend tests | `python3 -m venv .venv-test && .venv-test/bin/pip install -r backend/requirements-dev.txt && .venv-test/bin/python -m pytest backend/tests -q` | **79 passed** (Python 3.14, local ffmpeg present): `test_consistency` 11, `test_url_safety` 22, `test_creator_style` 18, `test_output_validation` 11, `test_scene_plan` 9, `test_auth_secret` 4, `test_footage_eval_helpers` 4 |
+| Backend byte-compile | `python3 -m compileall -q backend/app backend/scripts backend/tests` | OK, no syntax errors |
+| Frontend unit tests | `cd frontend && npx vitest run` | 1 / 1 pass — **a placeholder** (`src/test/example.test.ts`), not a real test |
+| Frontend type-check | `cd frontend && npx tsc --noEmit -p tsconfig.app.json` | **0 errors** (4 pre-existing errors were fixed on 2026-10-08) |
+| Frontend lint | `cd frontend && npx eslint .` | **29 problems: 11 errors, 18 warnings** (e.g. `require()` in `tailwind.config.ts`); not blocking the build, not fixed |
+| Frontend production build | `cd frontend && VITE_API_BASE_URL= npm run build` | builds; bundle contains no `localhost:8000` (checked with `grep`) |
+| What the tests do **not** cover | — | the 8 Celery tasks, the HTTP routes, the database, the real LLM/Pexels/YouTube calls, Wav2Lip/Whisper, the React pages |
+
+## B. Server runs (EC2, Docker, 2 vCPU, no GPU) — 2026-10-08
+
+### B1. Script consistency evaluation — `backend/scripts/consistency_eval.py`
+
+12 fixed topics (10 English, 1 Spanish, 1 Urdu), styles/tones/durations varied, one request each through the real
+`/script/generate` endpoint. Run **before** and **after** changing the length wording of the prompt ("at least N words" →
+"between 0.95 N and 1.15 N, aim for N").
+
+| Metric | Before | After |
+|---|---|---|
+| Requests succeeded | 12 / 12 | 12 / 12 |
+| Passed all checks on the first model call | 9 / 12 | **11 / 12** |
+| Still failing a check after retries | 0 / 12 | 0 / 12 |
+| Script length ÷ requested length (min / median / max) | 1.04 / 1.16 / 1.33 | **0.95 / 1.05 / 1.15** |
+| Median time per request | 11.6 s | **6.1 s** |
+| Slowest request | 32.5 s | 37.5 s (one Urdu request retried) |
+
+Reading: all three "before" retries were "script too long — tighten it", i.e. the old prompt caused the overshoot. Time
+varies mostly with Groq latency (single calls ranged 2–17 s), so **timing is indicative only**; N = 12, one round, no
+confidence interval.
+
+### B2. End-to-end API run — `topic → script → hooks → voice(+music) → render → thumbnails → policy → Studio → versions`
+
+Throw-away test user, plain stock-footage mode (no presenter, no AI scenes), 20–35 s videos, driven over HTTP.
+
+| Run | Render time | Real-footage scenes / fallbacks | Caption match | Words corrected | Video-vs-voice gap | Notes |
+|---|---|---|---|---|---|---|
+| Before consistency work | ≈ 200 s | n/a | n/a | n/a | n/a | all stages OK except style reference (no YouTube account) |
+| After #1 | 200 s | 8 / 0 | 0.903 | 3 | 0.91 s | footage plan used |
+| After #2 | 160 s | 7 / 0 | 0.987 | 1 | 0.89 s | |
+| After #3 | 180 s | 7 / 0 | 0.925 | 5 | **2.74 s** | **bug found**: Whisper dropped the last sentence; video ended 2.7 s before the voice (narration cut). Fix added (tail recovery + last scene stretched) |
+| After fix | 230 s | 8 / 0 | 0.911 | 9 | **0.18 s** | no cut-off |
+
+The remaining stages (thumbnails, policy check = `pass`, Studio layers, Studio AI image, version history) returned success
+in every run. In run #3 the style-reference endpoint also succeeded after the "pasted transcript without a YouTube
+account" fix.
+
+## C. Known issues (verified)
+
+1. **Work not committed** — 127 files (see `PROJECT_AUDIT.md` §2).
+2. SSRF in `/input/submit-url`; no idempotency guard for scheduled publish; plaintext tokens; default `SECRET_KEY`
+   fallback (`PROJECT_AUDIT.md` §7).
+3. Creator top-3 lookup needs a reconnected YouTube account (stored token has no refresh key); YouTube blocks automatic
+   transcript fetch from the server IP, so spoken words come from a pasted transcript or the user's own video.
+4. Custom YouTube thumbnails fail with 403 until the channel is phone-verified.
+5. Photoreal presenter is slow on CPU (8–10 min per video-minute; ≈ 3× faster in "fast" mode, softer).
+6. AI scenes depend on a free GPU quota (≈ 4 min/day) and often fall back to stock.
+7. Frontend lint: 11 errors.
+
+## D. Not verified in this audit
+
+Facebook publishing; TOTP 2FA; repurpose (long video → shorts); templates; brand kit; analytics numbers and hook score;
+non-English voice + captions end to end (Urdu only passed the *script* check); the Studio editor UI after the latest
+changes; AI-scene and presenter render paths after the consistency changes; behaviour under two users at once.
+
+## E. Gaps in the evidence itself
+
+- B1/B2 were not stored in the repository. **To make them reproducible**, re-run them with output saved under
+  `docs/evidence/` (plan items P3/P5).
+- Only one video per run, 5 runs, one topic for B2: enough to show the pipeline works and to find a bug, **not** enough
+  to claim a quality or reliability percentage.
+- No measurement exists yet of whether the chosen footage actually matches the sentence (plan item P4).
+
+## F. Implementation log for the plan (2026-10-17)
+
+| Item | Change | Verified by | Result |
+|---|---|---|---|
+| P2 S1 | `services/url_safety.py`; `/input/submit-url` now uses `fetch_public_text` | `pytest backend/tests/test_url_safety.py` | 22 pass: loopback, `localhost`, `169.254.169.254`, 10/8, 172.16/12, 192.168/16, `[::1]`, `0.0.0.0`, 100.64/10 blocked; `ftp`/`file`/credentials blocked; redirect to an internal address blocked; redirect loop stops; body capped at 1 MB; public IP allowed |
+| P2 S4 | `auth_utils.py` raises at start-up without a private `SECRET_KEY`; `main.py` reuses it | `pytest backend/tests/test_auth_secret.py` | 4 pass (missing, default, dev override, real secret + token round trip) |
+| P2 S2 | atomic claim in `publish_video`; `visibility_timeout` 7 days in `celery_app.py` | compile + read-through only | **no automated test; not exercised against a database** |
+| P3 | `services/output_validation.py`; call in `assemble_video`; "Render check" shows the result | `pytest backend/tests/test_output_validation.py` | 11 pass, including real files made with FFmpeg: good file passes, file without audio is critical, 640×360 reported |
+| P4 | `scripts/footage_relevance_eval.py` + `scripts/data/footage_eval_scripts.json` (12 scripts, 74–84 words each, written with the Groq model) | `pytest backend/tests/test_footage_eval_helpers.py` | 4 pass for the helpers. **A bug in the chunk-merge helper was found by its own test and fixed.** The benchmark itself has **not been run** |
+| P5 | tests, README, `.env.example`, `.gitignore`, `requirements-dev.txt` | full run above | 79 pass; `tsc` 0 errors; production build clean (no `localhost:8000`); eslint unchanged (11 errors) |
+| P6 | `docs/kaggle/` notebook, dataset script, README | notebook is valid JSON; dataset script builds a 6-file zip with no secrets | **never run on Kaggle** |
+
+## G. Blocker and what remains unverified because of it
+
+On 2026-10-17 the EC2 instance started, but SSH timed out: the security group's port-22 rule lists three addresses and not this
+machine's current one. Changing a firewall rule is the account owner's decision, so it was not changed and the instance was
+stopped again. Consequently **P2 and P3 are not deployed and have not run on the real stack**, and the footage benchmark
+(needs the server's Pexels key) has not run. To finish: add this machine's IP to the SSH rule (or tell me to), then run the
+deployment and the checks listed in `PROJECT_AUDIT.md` "Status after the 2026-10-17 session".

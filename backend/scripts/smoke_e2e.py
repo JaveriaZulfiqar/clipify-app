@@ -161,6 +161,27 @@ try:
         ok("file validation present and passed", bool(v.get("passed")), f"problems={v.get('problems')} checks={v.get('checks')}")
         ok("no plain-colour fallback scenes", q.get("fallback_scenes") == 0, f"fallbacks={q.get('fallback_scenes')} stock={q.get('stock_scenes')}")
         ok("video covers the voice (gap < 1 s)", (q.get("length_gap_s") or 0) < 1.0, f"gap={q.get('length_gap_s')}")
+
+        # ------------------------------------------------------------ 3b. thumbnails: candidates are valid and uploadable
+        print("\n-- 3b. thumbnail candidates", flush=True)
+        from app.services import storage as _st, thumbnail_checks as _tc, youtube_publish as _yp
+        t0 = time.time()
+        rt = client.post("/export/thumbnail/candidates", json={"project_id": pid})
+        cands = rt.json().get("candidates", []) if rt.status_code == 200 else []
+        ok("thumbnail candidates created", rt.status_code == 200 and len(cands) >= 1, f"{rt.status_code} {len(cands)} candidates in {time.time() - t0:.0f}s: {[c['source'] for c in cands]}")
+        bad, big = [], []
+        for c in cands:
+            raw = _st.download_bytes(_st.key_from_storage_url(c["storage_url"]))
+            res = _tc.check_thumbnail(raw)
+            if res.critical:
+                bad.append((c["source"], [p.id for p in res.problems]))
+            data, mime = _yp.prepare_thumbnail(raw)
+            if mime != "image/jpeg" or len(data) > 2 * 1024 * 1024:
+                big.append(c["source"])
+        ok("every candidate passes the thumbnail validator (no critical problems)", not bad, f"failed={bad}")
+        ok("every candidate converts to a JPEG under 2 MB (what YouTube accepts)", not big, f"too big={big}")
+        ok("a 16:9 frame candidate exists", any(c["source"] == "frame" for c in cands), "")
+        ok("layout templates survive the validator (at least 2 template candidates)", sum(1 for c in cands if c["source"].startswith("template:")) >= 2, f"sources={[c['source'] for c in cands]}")
 finally:
     # remove everything this run created
     try:

@@ -55,6 +55,8 @@ const defaultScheduleValue = () => {
 const Publish = () => {
   const project = getCurrentProject();
   const [accounts, setAccounts] = useState<LinkedAccountLite[]>([]);
+  // Pre-flight: can the connected YouTube channel take a custom thumbnail yet? (false = needs phone verification)
+  const [thumbReady, setThumbReady] = useState<boolean | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -132,6 +134,9 @@ const Publish = () => {
         if (accs.length > 0) setSelectedIds(accs.map((a) => a.id));
       })
       .catch(() => { /* silent — publish button below explains no accounts */ });
+    apiFetch<{ connected: boolean; can_set_thumbnails: boolean | null }>("/accounts/youtube/thumbnail-status")
+      .then((r) => setThumbReady(r.connected ? r.can_set_thumbnails : null))
+      .catch(() => setThumbReady(null));
 
     // Restore this project's recent publish attempts on load — without this,
     // navigating away (e.g. to Export) and back always showed a blank form
@@ -288,6 +293,13 @@ const Publish = () => {
         />
 
         <div className="flex-1 overflow-y-auto px-6 py-5 animate-in fade-in slide-in-from-bottom-1 duration-300">
+          {thumbReady === false && (
+            <div className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3.5 text-sm text-amber-500">
+              Your YouTube channel can't take custom thumbnails yet — YouTube requires phone verification for that.{" "}
+              <a href="https://www.youtube.com/verify" target="_blank" rel="noreferrer" className="underline">Verify the channel</a> (it can take up to a day to switch on).
+              Your video will still publish; afterwards press "Retry thumbnail" and it will be attached.
+            </div>
+          )}
           {(!project?.projectId || accounts.length === 0) && (
             <div className="flex flex-col gap-2 mb-4">
               {!project?.projectId && (

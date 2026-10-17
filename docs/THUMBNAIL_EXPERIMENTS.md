@@ -65,3 +65,41 @@ Training from scratch is not needed and not feasible on free resources.
 - **Report:** a table per arm; no claim about clicks. A real click test needs published videos and YouTube's own
   thumbnail A/B ("Test & compare") on a verified channel.
 - **Cost / time:** $0 and about one evening of rating.
+
+## 7. "The thumbnail is not attached to the YouTube video" — diagnosis and fixes (2026-10-18)
+**What the server showed** (publish jobs and accounts read from the database): 4 videos had been published and **all 4** reported "Video
+published, but thumbnail could not be attached". The error from YouTube was `403 forbidden: The authenticated user doesn't have permissions
+to upload and set custom video thumbnails` (three of them already rewritten into "needs a phone-verified channel"). The connected YouTube account
+had **no refresh token** stored.
+**Cause:** YouTube only allows custom thumbnails on channels that have verified a phone number (youtube.com/verify, "intermediate features",
+which can take up to a day to switch on). That is a YouTube account requirement. **No code change can attach a thumbnail to an unverified channel.**
+**What the person has to do:** verify the channel's phone number, reconnect YouTube once in Accounts (this stores the refresh token), publish,
+and press "Retry thumbnail" if the first attempt came before verification took effect.
+**Code problems found and fixed** (they would have failed even on a verified channel):
+- The upload was hard-coded as PNG; some candidates were 1.86 MB and the API limit is 2 MB. Now every thumbnail is converted to an RGB JPEG under
+  2 MB (16:9 images above 1280 px are scaled to 1280×720) before upload (`youtube_publish.prepare_thumbnail`), and server-side errors (5xx) are retried.
+- The "real frame" candidates were 1080×1080 squares and the three layout templates were squares too; YouTube lists 16:9 (videos) and 9:16 (Shorts).
+  Both are now 1280×720 (a vertical frame over a blurred copy of itself).
+- A pre-flight check (`GET /accounts/youtube/thumbnail-status`, using the channel's `longUploadsStatus`, the same verification) lets the Publish page
+  warn **before** publishing: "Your channel can't take custom thumbnails yet". The mapping from `longUploadsStatus` to custom-thumbnail eligibility is
+  an inference (both depend on verification) and has not been tried on a real verified / unverified pair; "unknown" is shown when unsure.
+- Error messages now distinguish verification, size/format, and expired permission.
+- Tests: 8 new tests (conversion under 2 MB, shapes kept, retry on 503 but not on 403, status mapping, error texts) and live checks that every
+  generated candidate passes the validator and converts to an uploadable JPEG.
+**Open caveat:** the YouTube help page lists 9:16 thumbnails for Shorts; whether the Shorts feed displays a custom thumbnail set through the API is not verified.
+
+## 8. Can we "train a model" to produce top-rated thumbnails? Decision
+**No, not today, and not responsibly without three things we do not have:**
+1. **A licensed dataset.** Public thumbnails of specific creators are copyrighted; collecting them in bulk is restricted by YouTube's terms, and
+   a model tuned to one creator's look drifts toward imitating that person. Allowed sources: our own thumbnails, licensed stock photos, and creators' own
+   files with permission.
+2. **Labels.** "Highly rated" means clicks, and only real impressions on a channel produce click-through data. Without them we cannot say a model's
+   output is closer to "top" thumbnails; a model can only be made to look like its training images.
+3. **A held-out evaluation.** Any fine-tune (for example a LoRA on an image model, which needs a larger GPU than Kaggle's T4 for FLUX-class models) needs
+   a rating test against the current system, as the footage and voice work had.
+**What was done instead (inference, no training):** category-aware looks added to the image prompts (educational, gaming, entertainment, commentary,
+storytelling, business, lifestyle: lighting, palette and mood chosen by hand), the automatic validator, and valid 16:9 shapes. These are design rules, not a
+learned model, and **their effect on clicks or on human ratings has not been measured**.
+**Cheapest meaningful next experiment:** generate the same 20 topics with the old and the category-aware prompts on a GPU or the FLUX Space, have 3 people
+rate them blind (relevance, readability at phone size, composition), keep what wins; later collect real click data per thumbnail through YouTube's own
+"Test & compare" on a verified channel, and only then consider fine-tuning on our own winners.

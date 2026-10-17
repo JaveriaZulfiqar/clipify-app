@@ -163,3 +163,10 @@ Not measured: how the voices *sound* to people (needs listeners: `scripts/voice_
 ## M. Voice listening test (2026-10-18)
 One listener, 3 scripts, blind: original 3.3/5, expressive (classic voice) 1.0, expressive (modern voice) 1.0. Expressive delivery reverted to
 experimental / off by default and redeployed. Hook results in section L stand (they are rule-following measurements, not quality ratings).
+
+## N. Thumbnail attach diagnosis and fixes (2026-10-18)
+Server data: 4 published videos, 4 thumbnail failures, all `403 ... doesn't have permissions to upload and set custom video thumbnails` (channel not phone-verified); stored YouTube
+account without a refresh token. Code fixes (JPEG under 2 MB, 16:9 frames and templates, retry on 5xx, pre-flight status endpoint, clearer errors) have unit tests (backend tests now 164)
+and live checks in `smoke_e2e.py` (candidates valid, JPEG under 2 MB, templates survive the validator). **Not verified:** an actual successful attach (needs a verified channel and a
+reconnected account); the `longUploadsStatus` pre-flight mapping.
+Whole-system scorecard and the rewritten module descriptions: [`MODULES_60_PERCENT.md`](MODULES_60_PERCENT.md).

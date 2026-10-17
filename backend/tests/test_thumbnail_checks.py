@@ -84,3 +84,14 @@ def test_filter_candidates_drops_critical_but_never_all():
     assert [k for k, _ in kept] == ["0.15"] and set(reports) == {"0.15", "bad", "ai"}
     kept, _ = tc.filter_candidates([("a", b"junk"), ("b", b"junk")])
     assert len(kept) == 1                                  # everything failed: keep one rather than show nothing
+
+
+def test_category_look_is_added_to_the_image_prompt_and_unknown_categories_are_ignored():
+    pytest.importorskip("fastapi")
+    from app.services import thumbnail_styles as ts
+    base = {"person": "a young man", "scene": "a library", "emotion": "curious"}
+    gaming, _, _ = ts._image_prompt("reaction", {**base, "category": "gaming"}, 0)
+    story, _, _ = ts._image_prompt("reaction", {**base, "category": "storytelling"}, 0)
+    none, _, _ = ts._image_prompt("reaction", {**base, "category": "made-up"}, 0)
+    assert "neon" in gaming and "cinematic" in story and "neon" not in none and "cinematic" not in none
+    assert all(k in ts.CATEGORY_LOOK for k in ("educational", "gaming", "entertainment", "commentary", "storytelling"))

@@ -36,6 +36,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.dependencies import get_current_user
 from app.models import User, Account, PublishJob
+from app.services.token_refresh import get_valid_google_access_token
 
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".env"))
 
@@ -133,6 +134,22 @@ def list_accounts(db: Session = Depends(get_db), user: User = Depends(get_curren
         )
         for a in accounts
     ]
+
+
+@router.get("/youtube/thumbnail-status")
+async def youtube_thumbnail_status(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Pre-flight for the Publish page: can the connected YouTube channel take a custom thumbnail yet?
+    {"connected": bool, "can_set_thumbnails": true | false | null (unknown), "detail": str}"""
+    acct = db.query(Account).filter(Account.user_id == user.id, Account.platform == "youtube").first()
+    if acct is None:
+        return {"connected": False, "can_set_thumbnails": None, "detail": "no YouTube account connected"}
+    try:
+        token = await get_valid_google_access_token(db, acct)
+    except Exception as e:  # noqa: BLE001  (no refresh token, revoked, ...)
+        return {"connected": True, "can_set_thumbnails": None, "detail": "reconnect needed: " + str(e)[:120]}
+    import asyncio
+    from app.services.youtube_publish import channel_thumbnail_status
+    return {"connected": True, **(await asyncio.to_thread(channel_thumbnail_status, token))}
 
 
 @router.delete("/{account_id}")

@@ -229,9 +229,12 @@ def _render_frame_thumbnail(video_bytes: bytes, prompt: str, seek_fraction: floa
         # frame without landing so late the clip could already be over.
         seek = max(0.2, min(duration * seek_fraction, max(duration - 0.2, 0.2)))
 
-        vf = f"scale=1080:1080:force_original_aspect_ratio=increase,crop=1080:1080,{_drawtext_lines(prompt)}"
+        # 16:9 (1280x720), YouTube's thumbnail shape: the vertical frame sits sharp in the middle over a blurred, darkened
+        # copy of itself. (It used to be a 1080x1080 square, which YouTube does not list as a thumbnail shape.)
+        fc = ("[0:v]split[a][b];[a]scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,boxblur=24:3,eq=brightness=-0.10[bg];"
+              f"[b]scale=-2:720[fg];[bg][fg]overlay=(W-w)/2:0,{_drawtext_lines(prompt)}[v]")
         result = subprocess.run(
-            [FFMPEG, "-y", "-ss", f"{seek:.2f}", "-i", in_path, "-vf", vf, "-frames:v", "1", out_path],
+            [FFMPEG, "-y", "-ss", f"{seek:.2f}", "-i", in_path, "-filter_complex", fc, "-map", "[v]", "-frames:v", "1", out_path],
             capture_output=True,
         )
         if result.returncode != 0 or not os.path.exists(out_path):
@@ -245,7 +248,8 @@ def generate_thumbnail_from_frame(video_bytes: bytes, prompt: str) -> bytes:
     return _render_frame_thumbnail(video_bytes, prompt)
 
 
-THUMB_SIZE = 1080
+THUMB_SIZE = 1080  # legacy square size, no longer used by the templates
+THUMB_W, THUMB_H = 1280, 720
 TEMPLATE_NAMES = ["split", "bignum", "beforeafter"]
 
 
@@ -284,7 +288,7 @@ def _render_template_thumbnail(video_bytes: bytes, title: str, template: str) ->
     synchronous single-ffmpeg-call shape as _render_frame_thumbnail."""
     if template not in TEMPLATE_NAMES:
         raise ValueError(f"unknown thumbnail template: {template}")
-    S = THUMB_SIZE
+    W, H = THUMB_W, THUMB_H      # 16:9 like YouTube's thumbnail shape (these layouts used to be 1080x1080 squares)
     with tempfile.TemporaryDirectory(prefix="clipify_thumb_tpl_") as tmp:
         in_path = os.path.join(tmp, "in.mp4")
         out_path = os.path.join(tmp, "out.png")
@@ -299,8 +303,8 @@ def _render_template_thumbnail(video_bytes: bytes, title: str, template: str) ->
         if template == "split":
             # Frame on the left, solid panel with a big accent-coloured title on the right.
             fc = (
-                f"[0:v]scale={S // 2}:{S}:force_original_aspect_ratio=increase,crop={S // 2}:{S}[l];"
-                f"color=c=0x14110f:s={S // 2}x{S}:d=1[p];"
+                f"[0:v]scale={W // 2}:{H}:force_original_aspect_ratio=increase,crop={W // 2}:{H}[l];"
+                f"color=c=0x14110f:s={W // 2}x{H}:d=1[p];"
                 f"[p]{_text_block(title, wrap=10, fontsize=68, line_h=84, x='(w-text_w)/2+7', border=5, color='0xffd23f')},"
                 f"drawbox=x=0:y=0:w=14:h=ih:color=0xffd23f:t=fill[r];"
                 f"[l][r]hstack=inputs=2,format=rgb24"
@@ -310,7 +314,7 @@ def _render_template_thumbnail(video_bytes: bytes, title: str, template: str) ->
             big = hook.upper()
             size = 380 if len(big) <= 2 else 260 if len(big) <= 4 else 150
             fc = (
-                f"[0:v]scale={S}:{S}:force_original_aspect_ratio=increase,crop={S}:{S},"
+                f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
                 f"eq=brightness=-0.28:saturation=1.2,"
                 f"drawtext=text='{_escape_drawtext(big)}':fontsize={size}:fontcolor=0xffd23f:"
                 f"borderw=10:bordercolor=black@0.95:x=(w-text_w)/2:y=h*0.30-text_h/2"
@@ -320,12 +324,12 @@ def _render_template_thumbnail(video_bytes: bytes, title: str, template: str) ->
         else:  # beforeafter
             inputs += ["-ss", seek_at(0.85), "-i", in_path]
             fc = (
-                f"[0:v]scale={S // 2}:{S}:force_original_aspect_ratio=increase,crop={S // 2}:{S}[a];"
-                f"[1:v]scale={S // 2}:{S}:force_original_aspect_ratio=increase,crop={S // 2}:{S}[b];"
+                f"[0:v]scale={W // 2}:{H}:force_original_aspect_ratio=increase,crop={W // 2}:{H}[a];"
+                f"[1:v]scale={W // 2}:{H}:force_original_aspect_ratio=increase,crop={W // 2}:{H}[b];"
                 f"[a][b]hstack=inputs=2,"
-                f"drawbox=x={S // 2 - 6}:y=0:w=12:h=ih:color=white:t=fill,"
-                f"drawtext=text='BEFORE':fontsize=64:fontcolor=white:box=1:boxcolor=black@0.7:boxborderw=18:x=({S // 2}-text_w)/2:y=48,"
-                f"drawtext=text='AFTER':fontsize=64:fontcolor=0x14110f:box=1:boxcolor=0xffd23f:boxborderw=18:x={S // 2}+({S // 2}-text_w)/2:y=48,"
+                f"drawbox=x={W // 2 - 6}:y=0:w=12:h=ih:color=white:t=fill,"
+                f"drawtext=text='BEFORE':fontsize=64:fontcolor=white:box=1:boxcolor=black@0.7:boxborderw=18:x=({W // 2}-text_w)/2:y=48,"
+                f"drawtext=text='AFTER':fontsize=64:fontcolor=0x14110f:box=1:boxcolor=0xffd23f:boxborderw=18:x={W // 2}+({W // 2}-text_w)/2:y=48,"
                 f"{_drawtext_lines(title)}"
             )
         result = subprocess.run(

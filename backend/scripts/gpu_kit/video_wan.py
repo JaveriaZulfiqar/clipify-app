@@ -24,7 +24,8 @@ vae = AutoencoderKLWan.from_pretrained(model_id, subfolder="vae", torch_dtype=to
 pipe = WanPipeline.from_pretrained(model_id, vae=vae, torch_dtype=torch.bfloat16)
 pipe.transformer.to(torch.float16)
 dtype = "transformer fp16 / text encoder bf16"
-pipe.vae.enable_tiling()
+if hasattr(pipe.vae, "enable_tiling"):          # diffusers 0.33.1's Wan VAE has no tiling switch (first Kaggle run crashed here)
+    pipe.vae.enable_tiling()
 pipe.enable_model_cpu_offload()          # a 15 GB T4 cannot hold the text encoder and the video model together
 NEG = "blurry, distorted, deformed, low quality, watermark, text, subtitles, static"
 SIZES = [(cfg.get("height", 832), cfg.get("width", 480)), (576, 320)]   # second entry is the fallback if the first runs out of GPU memory

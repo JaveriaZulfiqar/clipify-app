@@ -104,3 +104,14 @@ learned model, and **their effect on clicks or on human ratings has not been mea
 **Cheapest meaningful next experiment:** generate the same 20 topics with the old and the category-aware prompts on a GPU or the FLUX Space, have 3 people
 rate them blind (relevance, readability at phone size, composition), keep what wins; later collect real click data per thumbnail through YouTube's own
 "Test & compare" on a verified channel, and only then consider fine-tuning on our own winners.
+
+## 9. Blind rating result (2026-10-17, SDXL on a Kaggle T4, 10 topics, 1 rater)
+Today's prompts ("baseline") against the category-aware prompts, same seed and headline, rated blind 1-5 (`docs/evidence/ratings_thumb_aseela.json`, key in `key_thumb.json`):
+| Measure | baseline | category-aware |
+|---|---|---|
+| Would click | 2.5 | 2.3 (baseline won 5 topics, category 4, 1 tie) |
+| Fits the topic | 3.0 | 3.4 |
+| Automatic CLIP topic match | 0.263 | 0.263 |
+| Passed the validator | 10/10 | 10/10 |
+**Reading:** no measurable click difference; a small, one-rater lead for the category prompts on topic fit. The category prompts were cut off by SDXL's 77-token limit on several topics, so this tests a weakened version of them. Both arms scored low in absolute terms (about 2.4/5 for "would click"): plain SDXL backgrounds with a headline are not strong thumbnails by this rater's judgement.
+**Decision:** do not claim the category looks improve clicks. Keep them as an optional prompt style (they cost nothing); the thumbnail quality gain, if any, has to come from the real-photo styles and layouts, which were not part of this test. One rater is an opinion, not a statistic.

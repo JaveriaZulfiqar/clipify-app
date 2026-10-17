@@ -1,0 +1,42 @@
+{
+ "t0": {
+  "A": "baseline",
+  "B": "category"
+ },
+ "t1": {
+  "A": "baseline",
+  "B": "category"
+ },
+ "t2": {
+  "A": "baseline",
+  "B": "category"
+ },
+ "t3": {
+  "A": "baseline",
+  "B": "category"
+ },
+ "t4": {
+  "A": "baseline",
+  "B": "category"
+ },
+ "t5": {
+  "B": "baseline",
+  "A": "category"
+ },
+ "t6": {
+  "A": "baseline",
+  "B": "category"
+ },
+ "t7": {
+  "A": "baseline",
+  "B": "category"
+ },
+ "t8": {
+  "B": "baseline",
+  "A": "category"
+ },
+ "t9": {
+  "B": "baseline",
+  "A": "category"
+ }
+}

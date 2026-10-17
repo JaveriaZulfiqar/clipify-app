@@ -42,6 +42,20 @@ def get_or_create_job(db: Session, project: Project) -> PipelineJob:
     return job
 
 
+def get_latest_video_artifact(db: Session, project: Project, platform: str | None) -> Artifact | None:
+    """Shared by export.py (recaption/thumbnail/export-variant) and video.py
+    (scene regeneration) — both need "the assembled video this project's
+    other pipeline steps should treat as current" and previously each
+    re-implemented this query slightly differently."""
+    job_ids = [j.id for j in db.query(PipelineJob.id).filter(PipelineJob.project_id == project.id).all()]
+    query = db.query(Artifact).filter(
+        Artifact.job_id.in_(job_ids), Artifact.type == ArtifactType.video, Artifact.stage == "assembly",
+    )
+    if platform:
+        query = query.filter((Artifact.platform == platform) | (Artifact.platform.is_(None)))
+    return query.order_by(Artifact.version_number.desc()).first()
+
+
 def _next_version_number(db: Session, job_id: uuid.UUID, stage: str) -> int:
     last = (
         db.query(Artifact)
@@ -59,6 +73,7 @@ def save_artifact(
     artifact_type: ArtifactType,
     storage_url: str,
     metadata: dict | None = None,
+    platform: str | None = None,
 ) -> Artifact:
     version = _next_version_number(db, job.id, stage)
     artifact = Artifact(
@@ -68,6 +83,7 @@ def save_artifact(
         version_number=version,
         storage_url=storage_url,
         metadata_json=metadata,
+        platform=platform,
     )
     db.add(artifact)
     # Auxiliary artifacts (export variants, etc.) aren't a PipelineStage —

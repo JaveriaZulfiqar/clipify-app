@@ -26,8 +26,8 @@ async def get_valid_google_access_token(db: Session, account: Account) -> str:
 
     if not account.refresh_token:
         raise RuntimeError(
-            f"No refresh token stored for account {account.id} — the user must reconnect "
-            "this account (disconnect and connect again) to grant offline access."
+            f"No refresh token stored for account {account.id} — reconnect this account "
+            "on the Accounts page to grant offline access (no need to disconnect first)."
         )
 
     async with httpx.AsyncClient(timeout=15) as client:

@@ -57,11 +57,17 @@ oauth = OAuth()
 # added youtube.readonly (list channels); Phase 4 adds youtube.upload
 # (publish) and yt-analytics.readonly (Phase 5's stats pull) at once, so a
 # user who connects now only has to go through Google's consent screen once
-# rather than a second re-consent flow later just for analytics.
+# rather than a second re-consent flow later just for analytics. youtube.force-ssl
+# was added later, specifically for thumbnails.set — youtube.upload alone
+# doesn't cover it — so an account connected before this line existed needs
+# one more reconnect to pick it up (needs_reauth won't flag this on its own
+# since the existing token is otherwise still valid; publish_video's thumbnail
+# attach will just fail with a scope error until then).
 YOUTUBE_SCOPES = (
     "openid email "
     "https://www.googleapis.com/auth/youtube.readonly "
     "https://www.googleapis.com/auth/youtube.upload "
+    "https://www.googleapis.com/auth/youtube.force-ssl "
     "https://www.googleapis.com/auth/yt-analytics.readonly"
 )
 oauth.register(
@@ -73,6 +79,11 @@ oauth.register(
 )
 
 FACEBOOK_CONFIGURED = bool(FACEBOOK_APP_ID and FACEBOOK_APP_SECRET)
+# pages_show_list alone only lists Pages — actually publishing a Reel via
+# upload_reel's video_reels endpoint needs pages_manage_posts too, and Meta
+# only issues a Page token with that permission if it was in the scope the
+# user consented to here.
+FACEBOOK_SCOPES = "public_profile,pages_show_list,pages_manage_posts,pages_read_engagement"
 if FACEBOOK_CONFIGURED:
     oauth.register(
         name="facebook",
@@ -81,7 +92,7 @@ if FACEBOOK_CONFIGURED:
         access_token_url="https://graph.facebook.com/oauth/access_token",
         authorize_url="https://www.facebook.com/dialog/oauth",
         api_base_url="https://graph.facebook.com/",
-        client_kwargs={"scope": "public_profile,pages_show_list"},
+        client_kwargs={"scope": FACEBOOK_SCOPES},
     )
 
 
@@ -91,9 +102,7 @@ class AccountResponse(BaseModel):
     external_page_id: str
     display_name: str | None
     scopes: str | None
-
-    class Config:
-        from_attributes = True
+    needs_reauth: bool
 
 
 class ConnectResponse(BaseModel):
@@ -107,7 +116,23 @@ def health_check():
 
 @router.get("", response_model=list[AccountResponse])
 def list_accounts(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    return db.query(Account).filter(Account.user_id == user.id).all()
+    accounts = db.query(Account).filter(Account.user_id == user.id).all()
+    return [
+        AccountResponse(
+            id=a.id,
+            platform=a.platform,
+            external_page_id=a.external_page_id,
+            display_name=a.display_name,
+            scopes=a.scopes,
+            # YouTube: a missing refresh_token means publish will hard-fail next
+            # time regardless of what needs_reauth says, so surface it even if
+            # nothing has actually failed yet. Facebook has no refresh_token
+            # concept (long-lived page tokens instead) — its flag only ever
+            # comes from a real failure caught in publish_video.
+            needs_reauth=(a.needs_reauth or (a.platform == "youtube" and not a.refresh_token)),
+        )
+        for a in accounts
+    ]
 
 
 @router.delete("/{account_id}")
@@ -206,6 +231,7 @@ async def youtube_callback(request: Request, db: Session = Depends(get_db)):
             existing.refresh_token = token.get("refresh_token") or existing.refresh_token
             existing.token_expires_at = expires_at
             existing.scopes = YOUTUBE_SCOPES
+            existing.needs_reauth = False
         else:
             db.add(Account(
                 user_id=user.id,
@@ -248,8 +274,23 @@ async def facebook_callback(request: Request, db: Session = Depends(get_db)):
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Facebook OAuth failed: {str(e)}")
 
-    access_token = token["access_token"]
+    short_lived_token = token["access_token"]
     async with httpx.AsyncClient(timeout=15) as client:
+        # The token authorize_access_token returns is a short-lived (~1-2hr)
+        # User token. Exchanging it for a long-lived (~60 day) User token
+        # before fetching Page tokens is what makes the resulting Page
+        # tokens themselves long-lived/non-expiring — skipping this step is
+        # why accounts previously needed reconnecting so often.
+        exchange_resp = await client.get("https://graph.facebook.com/v18.0/oauth/access_token", params={
+            "grant_type": "fb_exchange_token",
+            "client_id": FACEBOOK_APP_ID,
+            "client_secret": FACEBOOK_APP_SECRET,
+            "fb_exchange_token": short_lived_token,
+        })
+        if exchange_resp.status_code != 200:
+            raise HTTPException(status_code=400, detail=f"Facebook long-lived token exchange failed: {exchange_resp.text}")
+        access_token = exchange_resp.json()["access_token"]
+
         resp = await client.get(
             "https://graph.facebook.com/v18.0/me/accounts",
             params={"access_token": access_token},
@@ -270,14 +311,15 @@ async def facebook_callback(request: Request, db: Session = Depends(get_db)):
         if existing:
             existing.display_name = page.get("name", existing.display_name)
             existing.access_token = page.get("access_token", access_token)
-            existing.scopes = "pages_show_list"
+            existing.scopes = FACEBOOK_SCOPES
+            existing.needs_reauth = False
         else:
             db.add(Account(
                 user_id=user.id,
                 platform="facebook",
                 external_page_id=page["id"],
                 display_name=page.get("name", "Facebook Page"),
-                scopes="pages_show_list",
+                scopes=FACEBOOK_SCOPES,
                 access_token=page.get("access_token", access_token),
             ))
     db.commit()

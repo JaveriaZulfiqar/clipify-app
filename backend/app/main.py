@@ -1,8 +1,9 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
-from app.routers import auth, input, script, voice, projects, accounts, preferences, video, pipeline, export, publish, analytics, templates
+from app.routers import auth, input, script, voice, projects, accounts, preferences, video, pipeline, export, publish, analytics, templates, ws, brand_kits, repurpose, studio
 from app.services import storage
+from app.auth_utils import SECRET_KEY
 import os
 from dotenv import load_dotenv
 load_dotenv()
@@ -16,7 +17,7 @@ def on_startup():
 
 app.add_middleware(
     SessionMiddleware,
-    secret_key=os.getenv("SECRET_KEY", "clipify_secret_key"),
+    secret_key=SECRET_KEY,
     # The deployed app is HTTPS-only, so there's no reason for this cookie
     # to ever go out over plain HTTP — forcing Secure removes any ambiguity
     # in how browsers treat a SameSite=Lax cookie without it across the
@@ -55,6 +56,10 @@ app.include_router(export.router, prefix="/export", tags=["Export"])
 app.include_router(publish.router, prefix="/publish", tags=["Publish"])
 app.include_router(analytics.router, prefix="/analytics", tags=["Analytics"])
 app.include_router(templates.router, prefix="/templates", tags=["Templates"])
+app.include_router(ws.router, prefix="/ws", tags=["WebSocket"])
+app.include_router(brand_kits.router, prefix="/brand-kits", tags=["Brand Kits"])
+app.include_router(repurpose.router, prefix="/repurpose", tags=["Repurpose"])
+app.include_router(studio.router, prefix="/studio", tags=["Studio"])
 
 @app.get("/")
 def root():

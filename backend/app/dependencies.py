@@ -10,12 +10,22 @@ from app.database import get_db
 from app.models import User, TokenBlocklist
 
 
-def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
-    token = request.headers.get("Authorization", "").replace("Bearer ", "").strip()
+def get_user_from_token(token: str, db: Session) -> User:
+    """The token-validation body shared by get_current_user (header-based,
+    every normal HTTP route) and the WebSocket route in routers/ws.py — a
+    browser's native WebSocket API can't set an Authorization header, so
+    that route takes the token as a query param and validates it here
+    instead of going through the header-reading wrapper below."""
     if not token:
         raise HTTPException(status_code=401, detail="No token provided")
 
     payload = decode_token(token)
+
+    if payload.get("scope") == "pending_2fa":
+        # A create_pending_2fa_token() token — proves Google auth succeeded,
+        # not that 2FA has been completed. Every normal route (including
+        # this one) refuses it; only /auth/2fa/login-verify accepts it.
+        raise HTTPException(status_code=401, detail="Two-factor verification required")
 
     jti = payload.get("jti")
     if jti and db.query(TokenBlocklist).filter(TokenBlocklist.jti == jti).first():
@@ -39,3 +49,8 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
         db.refresh(user)
 
     return user
+
+
+def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
+    token = request.headers.get("Authorization", "").replace("Bearer ", "").strip()
+    return get_user_from_token(token, db)

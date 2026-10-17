@@ -92,7 +92,17 @@ so `lipsync.py` (262 lines) **re-implements the audio front end in NumPy** to ma
 - **Wan2.1 / LTX** (image-to-video, via free Spaces): optional AI scenes. Every output passes `clip_checks.py` (black, frozen, smeared clips rejected) and falls back to stock footage.
 - **What the GPU experiments told us (Kaggle T4 ×2).** Wan2.1-1.3B took **about 340 s per 2.1-second clip**: not usable in the product. SDXL thumbnails: 16–20 s per image, all 20 passed the validator, but **no click-rating gain** from our category-aware prompts (2.3 vs 2.5, one rater). These are negative results we kept, because they stopped us from claiming things we could not support.
 
-### 2.9 Services that are not models but are part of the design
+### 2.9 What we ran on Kaggle GPUs (evaluation and inference, not training)
+Kaggle's free **2 × NVIDIA T4 (15 GB each)** sessions were used as an experiment bench. Every run loaded a published model, ran it on our inputs, and measured the output. **No weights were trained or fine-tuned**; the GPU was used to *test and compare* models we could not run on the 2-vCPU app server.
+| Notebook | What ran on the GPU | What we got | Decision it drove |
+|---|---|---|---|
+| Footage scoring | CLIP ViT-B/32 and ViT-L/14 scoring 1,882 frozen candidate pictures; GPU and CPU runs compared | Largest GPU/CPU score difference 0.0000; CLIP-pick beat keywords in human ratings | CLIP re-rank kept as opt-in; the LLM footage plan was not adopted |
+| Voice | Kokoro-82M (GPU and CPU) and Chatterbox on 3 scripts, speed measured | Kokoro 10.7–34× real time on T4, about 2× on CPU; Chatterbox about 1.1–1.2× | Blind test chose Kokoro; adopted as an opt-in CPU engine; Chatterbox rejected |
+| Video | Wan2.1-1.3B text-to-video, 3 clips | About 340 s per 2.1 s clip (first run ran out of memory; fixed with fp16 and a smaller fallback size) | AI scenes rejected as too slow; stock footage stays |
+| Thumbnails | SDXL base generating 20 images (today's prompts vs category-aware prompts), scored by our validator and CLIP | 16–20 s per image, 20/20 valid; mean CLIP match 0.263 vs 0.263; human click rating 2.5 vs 2.3 | No claim that the category prompts improve clicks |
+What we did build for this: the **GPU kit** (`backend/scripts/gpu_kit/`): isolated Python 3.11 environments per model (their dependencies clash), install and input files, a notebook, a rating-page generator that **shuffles labels so raters are blind**, a key file, and an analyzer. We also fixed four real environment failures along the way (spaCy model in the wrong Python, a missing `setuptools` module for Chatterbox's watermarker, an fp16/bf16 memory problem on T4, an unsupported VAE call in Wan).
+
+### 2.10 Services that are not models but are part of the design
 Pexels (stock footage; free, chosen over paid text-to-video), YouTube autocomplete (instant related searches), Google Trends through an MCP tool, YouTube Data API (creator lookup, publish, thumbnails, analytics), Google OAuth.
 
 ## 3. What we built from scratch (no model does this)
@@ -128,7 +138,7 @@ Pexels (stock footage; free, chosen over paid text-to-video), YouTube autocomple
 | AI video (Wan) | about 340 s per 2 s clip | rejected |
 
 ## 5. Questions a panel may ask, and straight answers
-- **"Did you train any model?"** No. Training a useful video, voice or image model needs far more data and compute than a student project has, and "good video" has no labelled dataset. We did the work that decides product quality instead: selecting models by experiment, engineering reliability around them, and measuring honestly. Where a custom model would help (thumbnail click prediction), we explain exactly what is missing (licensed data, click labels, a held-out test).
+- **"Did you train any model?"** No model was trained or fine-tuned, and we say so plainly. We did use GPUs: Kaggle T4s to *run and compare* published models (CLIP scoring of 1,882 pictures, Kokoro and Chatterbox voices, Wan video, SDXL thumbnails), measuring speed, quality and agreement with human ratings, and those measurements decided what went into the product. Training a useful video, voice or image model would need much more data and compute, and "good video" has no labelled dataset. The one place a custom model would help, predicting thumbnail clicks, we explain exactly what is missing: licensed images, real click labels and a held-out test.
 - **"Then what is original?"** The consistency and repair system, the safety gate, the timing-correction and scene-cut logic, the single-pass FFmpeg renderer, the generated music, the layered thumbnail format and validator, the encrypted publishing path, and the evaluation harness that produced the numbers above. About 26,000 lines, none of it in any model.
 - **"What happens when the model is wrong or makes things up?"** Plain code checks every output (length, language, copying, unverified numbers); a failed check retries with the exact problem named; unsafe topics are refused before generation; the model's footage plan was measured and found not to help, so it is not trusted blindly.
 - **"Why not LangChain or LangGraph?"** The pipeline is linear with a user review at each stage, and stage state already lives in PostgreSQL, so an orchestration library adds dependencies without adding capability. We did build and test a LangGraph version with resumable review pauses, then removed it (it is in git history, commit `40fef62`).

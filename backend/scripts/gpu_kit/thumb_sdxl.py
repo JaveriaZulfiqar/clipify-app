@@ -66,7 +66,11 @@ out = pathlib.Path(sys.argv[2]); (out / "images").mkdir(parents=True, exist_ok=T
 pipe = StableDiffusionXLPipeline.from_pretrained("stabilityai/stable-diffusion-xl-base-1.0", torch_dtype=torch.float16, variant="fp16", use_safetensors=True).to("cuda")
 clip = CLIPModel.from_pretrained("openai/clip-vit-base-patch32").to("cuda").eval()
 proc = CLIPProcessor.from_pretrained("openai/clip-vit-base-patch32")
-cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+try:
+    cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+except AttributeError:
+    print("OpenCV has no CascadeClassifier here (", getattr(cv2, "__file__", "?"), getattr(cv2, "__version__", "?"), ") - face size will be reported as n/a", flush=True)
+    cascade = None
 rows = []
 for t in cfg["topics"]:
     for arm in ("baseline", "category"):
@@ -84,10 +88,10 @@ for t in cfg["topics"]:
             ie = clip.visual_projection(clip.vision_model(pixel_values=x["pixel_values"]).pooler_output)
             sim = float(torch.nn.functional.cosine_similarity(te, ie).item())
         gray = np.array(img.convert("L"))
-        faces = cascade.detectMultiScale(gray, 1.1, 5, minSize=(60, 60))
-        face_ratio = float(max((f[2] for f in faces), default=0)) / gray.shape[1]
+        faces = cascade.detectMultiScale(gray, 1.1, 5, minSize=(60, 60)) if cascade is not None else []
+        face_ratio = float(max((f[2] for f in faces), default=0)) / gray.shape[1] if cascade is not None else None
         rows.append({"topic": t["id"], "arm": arm, "validator_passed": v.passed, "problems": [p.id for p in v.problems], "clip_topic_similarity": round(sim, 4),
-                     "face_width_ratio": round(face_ratio, 3), "faces": len(faces), "contrast": v.metrics.get("contrast"), "sharpness": v.metrics.get("sharpness"),
+                     "face_width_ratio": None if face_ratio is None else round(face_ratio, 3), "faces": len(faces), "contrast": v.metrics.get("contrast"), "sharpness": v.metrics.get("sharpness"),
                      "seconds": round(time.time() - t0, 1)})
         print(t["id"], arm, rows[-1], flush=True)
 (out / "results.json").write_text(json.dumps(rows, indent=1))

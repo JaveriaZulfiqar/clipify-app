@@ -9,7 +9,25 @@ import time
 import numpy as np
 import soundfile as sf
 import torch
-from kokoro import KPipeline
+
+SPACY_MODEL = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl"
+
+
+def ensure_spacy_model() -> None:
+    """misaki (Kokoro's text front end) wants en_core_web_sm; its own downloader installs into the wrong Python on Kaggle, so install it here."""
+    import importlib.util
+    import shutil
+    import subprocess
+    if importlib.util.find_spec("en_core_web_sm"):
+        return
+    uv = shutil.which("uv")
+    cmd = [uv, "pip", "install", "--python", sys.executable, "-q", SPACY_MODEL] if uv else [sys.executable, "-m", "pip", "install", "-q", SPACY_MODEL]
+    subprocess.run(cmd, check=True)
+    importlib.invalidate_caches()
+
+
+ensure_spacy_model()
+from kokoro import KPipeline  # noqa: E402
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from common import log_timing  # noqa: E402

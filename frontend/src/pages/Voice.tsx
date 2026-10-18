@@ -21,7 +21,7 @@ interface PipelineStateResponse {
 
 const VOICE_NAMES: Record<string, Record<string, string>> = {
   formal:    { male: "Guy",    female: "Aria"     },
-  casual:    { male: "Andrew", female: "Jenny"    },
+  casual:    { male: "Andrew", female: "Ava"      },
   energetic: { male: "Eric",   female: "Michelle" },
 };
 
@@ -29,6 +29,7 @@ const VOICE_DESC: Record<string, string> = {
   Guy:      "Deep, authoritative tone",
   Aria:     "Clear, professional tone",
   Andrew:   "Warm, conversational tone",
+  Ava:      "Friendly, natural, conversational tone",
   Jenny:    "Friendly, approachable tone",
   Eric:     "Bold, dynamic tone",
   Michelle: "Vibrant, energetic tone",
@@ -186,8 +187,8 @@ const Voice = () => {
   // The tone-based English names (Jenny, Guy, ...) don't exist for other
   // languages — showing "Jenny" while actually dubbing in Spanish was
   // flat-out misleading about which voice would actually be used.
-  const voiceName = dubbingLanguage === "en" ? (VOICE_NAMES[tone]?.[gender] ?? "Jenny") : `${languageLabel(dubbingLanguage)} voice`;
-  const voiceDesc = dubbingLanguage === "en" ? VOICE_DESC[voiceName] : `${gender === "male" ? "Male" : "Female"} ${languageLabel(dubbingLanguage)} narration`;
+  const voiceName = dubbingLanguage === "en" ? (engine === "kokoro" && gender === "female" ? "Kokoro (Heart)" : (VOICE_NAMES[tone]?.[gender] ?? "Ava")) : `${languageLabel(dubbingLanguage)} voice`;
+  const voiceDesc = dubbingLanguage === "en" ? (voiceName === "Kokoro (Heart)" ? "Open-source natural voice (beta)" : VOICE_DESC[voiceName]) : `${gender === "male" ? "Male" : "Female"} ${languageLabel(dubbingLanguage)} narration`;
   const wordCount = script.trim().split(/\s+/).filter(Boolean).length;
 
   const handleGenerate = async () => {

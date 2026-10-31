@@ -46,7 +46,12 @@ services:
       retries: 10
 
   app:
-    build: ./backend
+    build:
+      context: ./backend
+      args:
+        # Bakes the optional Kokoro voice stack (CPU torch, espeak-ng, spaCy model) into the image, so it survives a
+        # rebuild. Set to "0" for a smaller image; the app then falls back to Edge-TTS by itself.
+        WITH_KOKORO: "1"
     restart: unless-stopped
     env_file:
       - .env
@@ -68,7 +73,7 @@ services:
       minio:
         condition: service_healthy
     command: >
-      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
     volumes:
       - ./backend:/app
       - clipify_hf_cache:/root/.cache/huggingface

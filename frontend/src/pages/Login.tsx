@@ -66,9 +66,9 @@ const Login = () => {
               onClick={handleGoogleSignIn}
               className="relative mt-6 inline-flex items-center gap-2 overflow-hidden rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-md shadow-primary/30 hover:brightness-110 active:scale-95 transition-all before:absolute before:inset-0 before:bg-gradient-to-b before:from-white/15 before:to-transparent before:pointer-events-none"
             >
-              Start Creating Free <ArrowRight size={15} />
+              Start Creating <ArrowRight size={15} />
             </button>
-            <p className="mt-3 text-xs text-muted-foreground">Free to start · No credit card · Cancel anytime</p>
+            <p className="mt-3 text-xs text-muted-foreground">Free to use while in beta · Sign in with your Google account</p>
           </div>
 
           {/* Pipeline preview — identical card class to Index.tsx's module
@@ -90,8 +90,6 @@ const Login = () => {
 
           <footer className="mt-10 flex items-center justify-center gap-4 text-xs text-muted-foreground">
             <span>© 2026 CLIPIFY</span>
-            <a href="#" className="hover:text-foreground transition-colors">Privacy</a>
-            <a href="#" className="hover:text-foreground transition-colors">Terms</a>
           </footer>
         </div>
       </div>

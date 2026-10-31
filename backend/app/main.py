@@ -32,11 +32,8 @@ app.add_middleware(
         "http://localhost:8080",
         "http://localhost:3000",
     ],
-    # The EC2 box has no Elastic IP, so its public IP (and therefore its
-    # <ip>.nip.io HTTPS origin) changes every time the instance is stopped
-    # and restarted — a hardcoded allow_origins entry would need editing
-    # after every restart. Matching any nip.io origin avoids that; it's
-    # still scoped to a single DNS suffix we control the cert for, not "*".
+    # The site is served from <elastic-ip>.nip.io. Matching any nip.io origin means a new address (a rebuilt
+    # server, a different Elastic IP) needs no edit here; it is still limited to one DNS suffix, not "*".
     allow_origin_regex=r"https?://[\w.-]+\.nip\.io(:\d+)?",
     allow_credentials=True,
     allow_methods=["*"],

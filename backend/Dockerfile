@@ -26,6 +26,16 @@ COPY requirements.txt .
 # pip's 15s default timeout was killing the build mid-download.
 RUN pip install --no-cache-dir --timeout=120 --retries=8 -r requirements.txt
 
+# Optional Kokoro voice engine (services/tts_kokoro.py). Built in by default in docker-compose.yml (WITH_KOKORO=1);
+# without it the app uses Edge-TTS. CPU-only torch, so no GPU libraries are pulled in.
+ARG WITH_KOKORO=0
+COPY requirements-kokoro.txt .
+RUN if [ "$WITH_KOKORO" = "1" ]; then \
+      apt-get update && apt-get install -y --no-install-recommends espeak-ng && rm -rf /var/lib/apt/lists/* \
+      && pip install --no-cache-dir --timeout=120 --retries=8 torch --index-url https://download.pytorch.org/whl/cpu \
+      && pip install --no-cache-dir --timeout=120 --retries=8 -r requirements-kokoro.txt; \
+    fi
+
 COPY . .
 
 EXPOSE 8000

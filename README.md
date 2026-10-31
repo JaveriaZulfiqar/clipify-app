@@ -24,6 +24,7 @@ policy check → YouTube / Facebook.
 ```bash
 cp .env.example .env        # then fill in the keys; SECRET_KEY is required
 docker compose up -d        # postgres, redis, minio, app (API), worker (Celery)
+# while editing backend code, add auto-reload:  docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 cd frontend && npm install && npm run dev
 ```
 The API is at http://localhost:8000 (docs at `/docs`). The `app` container applies database migrations on start.

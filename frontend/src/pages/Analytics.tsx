@@ -5,6 +5,7 @@ import { BarChart3, Eye, Heart, MessageCircle, FolderOpen, ExternalLink, Sparkle
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
+import { AudienceInsights } from "@/components/AudienceInsights";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { apiFetch } from "@/lib/apiClient";
@@ -80,10 +81,12 @@ const Analytics = () => {
         <PageHeader
           icon={BarChart3}
           title="Analytics"
-          subtitle="Performance for this project's published videos — refreshed hourly"
+          subtitle="Audience insights across your videos, and performance for this project — refreshed hourly"
         />
 
         <div className="flex-1 overflow-y-auto px-6 py-5 animate-in fade-in slide-in-from-bottom-1 duration-300">
+        <AudienceInsights />
+
         {!project?.projectId && (
           <div className="mb-4 rounded-lg border border-primary/30 bg-primary/5 p-3.5 text-sm text-foreground flex items-center gap-3">
             <FolderOpen size={16} className="text-primary shrink-0" />

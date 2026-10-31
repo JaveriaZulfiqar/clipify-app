@@ -1070,3 +1070,52 @@ def poll_all_published_videos():
         return {"polled": polled, "failed": failed}
     finally:
         db.close()
+
+
+ANALYSIS_MAX_PER_RUN = 3        # the language-model quota is shared and limited, so only a few videos per run
+ANALYSIS_WINDOW_DAYS = 30       # videos older than this are no longer monitored
+
+
+@celery_app.task(name="app.tasks.analyze_published_videos")
+def analyze_published_videos():
+    """Celery Beat job: for recently published YouTube videos that have gathered enough new comments, read the comments,
+    compare the video with the creator's earlier ones, and store an audience analysis (sentiment, themes, questions,
+    suggestions). A video is skipped until at least a few new comments have arrived and several hours have passed since its
+    last analysis (insights.needs_analysis), and only a few videos are analysed per run to protect the model quota."""
+    from datetime import timedelta
+
+    from app.services import insights as insights_service
+    from app.services.video_history import _latest_metrics, analyze_video, latest_insights
+
+    db = SessionLocal()
+    analysed, failed = 0, 0
+    try:
+        since = datetime.now(timezone.utc) - timedelta(days=ANALYSIS_WINDOW_DAYS)
+        jobs = (
+            db.query(PublishJob)
+            .filter(PublishJob.status == PublishStatus.published, PublishJob.platform == "youtube", PublishJob.published_at >= since)
+            .order_by(PublishJob.published_at.desc())
+            .all()
+        )
+        ids = [j.id for j in jobs]
+        metrics, latest = _latest_metrics(db, ids), latest_insights(db, ids)
+        for job in jobs:
+            if analysed >= ANALYSIS_MAX_PER_RUN:
+                break
+            m, last = metrics.get(job.id), latest.get(job.id)
+            last_info = {"analyzed_at": last.analyzed_at, "comments_total": last.comments_total} if last else None
+            if not insights_service.needs_analysis(m.comments if m else None, last_info):
+                continue
+            try:
+                project = db.query(Project).filter(Project.id == job.project_id).first()
+                user = db.query(User).filter(User.id == project.user_id).first() if project else None
+                if user is None:
+                    continue
+                asyncio.run(analyze_video(db, user, job))
+                analysed += 1
+            except Exception:
+                db.rollback()
+                failed += 1
+        return {"analysed": analysed, "failed": failed}
+    finally:
+        db.close()

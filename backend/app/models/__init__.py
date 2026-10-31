@@ -10,6 +10,7 @@ from app.models.video_metrics import VideoMetrics
 from app.models.template import Template
 from app.models.brand_kit import BrandKit
 from app.models.project_share import ProjectShare
+from app.models.video_insight import VideoInsight
 
 __all__ = [
     "User",
@@ -28,4 +29,5 @@ __all__ = [
     "Template",
     "BrandKit",
     "ProjectShare",
+    "VideoInsight",
 ]

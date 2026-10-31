@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Link as LinkIcon, Youtube, Upload, X, FileText, Globe, Settings2, Monitor, Mic2, Gauge, ArrowRight, CheckCircle2, Sparkles, TrendingUp, Hash, Loader2 } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { PageHeader } from "@/components/PageHeader";
+import { PreviousVideos } from "@/components/PreviousVideos";
 import { PipelineStepper } from "@/components/PipelineStepper";
 import { apiFetch, apiFetchForm } from "@/lib/apiClient";
 import { updateCurrentProject, ensureProjectId, startNewProject } from "@/lib/projectStore";
@@ -144,6 +145,8 @@ const Input = () => {
         />
 
         <div className="flex-1 overflow-y-auto px-6 py-5 animate-in fade-in slide-in-from-bottom-1 duration-300">
+          <PreviousVideos className="mb-4" />
+
           {/* Two top cards */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className={`${cardClass} border-t-2 border-t-primary/50`}>

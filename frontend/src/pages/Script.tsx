@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { Sparkles, Zap, FileText, Monitor, Loader2, Copy, Check, Wand2, Gauge, RefreshCw } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { PageHeader } from "@/components/PageHeader";
+import { PreviousVideos } from "@/components/PreviousVideos";
 import { PipelineStepper } from "@/components/PipelineStepper";
 import { saveScriptToHistory } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
@@ -289,6 +290,7 @@ const Script = () => {
               >Stop using it</button>
             </div>
           )}
+          <PreviousVideos className="mb-4" />
           {/* Two-column layout */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
 

@@ -37,6 +37,11 @@ celery_app.conf.update(
             "task": "app.tasks.poll_all_published_videos",
             "schedule": 3600.0,  # hourly
         },
+        # Reads new viewer comments and writes the audience analysis. Every 6 hours, a few videos at a time (model quota).
+        "analyze-published-videos": {
+            "task": "app.tasks.analyze_published_videos",
+            "schedule": 6 * 3600.0,
+        },
     },
 )
 

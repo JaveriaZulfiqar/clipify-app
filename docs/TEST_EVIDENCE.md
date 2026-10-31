@@ -202,3 +202,11 @@ Speed (measured): Kokoro on the Kaggle T4 10.7-34x real time, on Kaggle's CPU ab
 **Decision:** Kokoro female is offered as an opt-in English engine ("Natural, beta") on the Voice page, with Edge-TTS as the automatic fallback. Not adopted: Chatterbox (lowest scores, needs a GPU), Kokoro male (1.0; other male Kokoro voices were not tested). **Limits:** one listener, three English scripts, no pitch control with Kokoro, voice differences may partly reflect taste. A second listener has not rated it.
 
 Live check on the server (`scripts/live_kokoro.py`, 5 of 5): voice generated in 22 s with metadata `engine=kokoro, voice=af_heart`; the male voice request stays on Edge; a full render on the Kokoro voice passes the file validation (caption match 1.0, length gap 0.06 s, audio/video drift 0.011 s). The packages (torch CPU, kokoro, espeak-ng) were installed by hand in the running app container; `requirements-kokoro.txt` lists them, the image has not been rebuilt. The worker container does not have them (voice generation runs in the app container).
+
+## R. Upload history and audience insights (2026-11-01)
+New: `GET /publish/history` (all published and scheduled videos with date, time, topic and latest numbers, shown before a new video is made),
+`GET /analytics/insights` and `POST /analytics/insights/{id}/analyze` (comments read, sentiment, themes, questions, suggestions, and a comparison with the
+creator's own median), the scheduled task `analyze_published_videos` (every 6 hours, at most 3 videos per run, only when a video has at least 3 new comments),
+migration 0014 (`video_insights`). **Verified:** 10 unit tests (arithmetic, comparison, scheduling rule, reading the model's reply, prompt safety, history shaping);
+both screens looked at phone width against a stub backend. **Not verified:** a run against the real database, the real YouTube comments call and the real model
+(needs the server); migration 0014 has not been applied anywhere. The analysis is statistics plus a language model reading comments, not a trained model.

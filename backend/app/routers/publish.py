@@ -17,6 +17,7 @@ from app.models import Project
 from datetime import timedelta
 from app.services.token_refresh import get_valid_google_access_token
 from app.services.youtube_publish import set_thumbnail, explain_thumbnail_error
+from app.services.video_history import history_for_user
 from app.tasks import publish_video
 
 router = APIRouter()
@@ -64,6 +65,13 @@ def _owned_publish_job(db: Session, job_id: uuid.UUID, user: User) -> PublishJob
 @router.get("/health")
 def health_check():
     return {"status": "ok", "module": "publish"}
+
+
+@router.get("/history")
+def publish_history(limit: int = 50, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Every video this person has published or scheduled, across all projects, newest first: when it went out, its title,
+    its topic and its latest numbers. Shown before a new video is made."""
+    return history_for_user(db, user, limit)
 
 
 @router.post("", response_model=list[PublishJobRef])

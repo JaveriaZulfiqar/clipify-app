@@ -122,7 +122,7 @@ async def score_hook_strength(hook_text: str, topic: str) -> float:
         return 50.0  # neutral fallback if Groq didn't return a clean number
 
 
-async def fetch_youtube_top_comments(access_token: str, video_id: str, max_results: int = 20) -> list[str]:
+async def fetch_youtube_top_comments(access_token: str, video_id: str, max_results: int = 20, order: str = "relevance") -> list[str]:
     """Top-level comment text for a video, ranked by relevance — best-effort:
     comments can be disabled, the video can be too new to have any yet, or
     the request can fail for reasons unrelated to the caller (quota, a
@@ -135,8 +135,8 @@ async def fetch_youtube_top_comments(access_token: str, video_id: str, max_resul
         resp = await client.get(YOUTUBE_COMMENTS_URL, headers={"Authorization": f"Bearer {access_token}"}, params={
             "part": "snippet",
             "videoId": video_id,
-            "maxResults": max_results,
-            "order": "relevance",
+            "maxResults": min(max(max_results, 1), 100),
+            "order": order if order in ("relevance", "time") else "relevance",
             "textFormat": "plainText",
         })
     if resp.status_code != 200:

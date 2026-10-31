@@ -11,6 +11,9 @@ from app.models import User, Account, PublishJob, VideoMetrics, PublishStatus, P
 from app.services.artifacts import get_owned_project
 from app.services.analytics import score_hook_strength, fetch_youtube_top_comments, generate_content_suggestions
 from app.services.token_refresh import get_valid_google_access_token
+from app.services import rate_limit
+from app.services.llm_errors import as_http_error
+from app.services.video_history import analyze_video, history_for_user, insight_to_dict, latest_insights, with_comparison
 
 router = APIRouter()
 
@@ -236,3 +239,32 @@ def suggested_time(platform: str, db: Session = Depends(get_db), user: User = De
         platform=platform, personalized=True, hour=best_hour, day_of_week=best_day,
         label=f"{day_label} around {best_hour:02d}:00 — based on your own {len(scored)} published {platform} video(s)",
     )
+
+
+@router.get("/insights")
+def list_insights(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Every published video with its numbers, how it compares with the creator's other videos, and the latest audience analysis."""
+    items = [i for i in history_for_user(db, user, 30) if i["status"] == "published"]
+    latest = latest_insights(db, [uuid.UUID(i["publish_job_id"]) for i in items])
+    return [
+        {"video": with_comparison(i, items), "insight": insight_to_dict(latest.get(uuid.UUID(i["publish_job_id"])))}
+        for i in items
+    ]
+
+
+@router.post("/insights/{publish_job_id}/analyze", dependencies=[Depends(rate_limit.limit("insights", 10, 3600))])
+async def analyze_now(publish_job_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Reads the newest comments on one published video and asks the model for sentiment, themes, questions and suggestions."""
+    job = (
+        db.query(PublishJob).join(Project, Project.id == PublishJob.project_id)
+        .filter(PublishJob.id == publish_job_id, Project.user_id == user.id).first()
+    )
+    if job is None or job.status != PublishStatus.published:
+        raise HTTPException(status_code=404, detail="Published video not found")
+    try:
+        row = await analyze_video(db, user, job)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:  # noqa: BLE001
+        raise as_http_error(e, "The audience analysis")
+    return insight_to_dict(row)

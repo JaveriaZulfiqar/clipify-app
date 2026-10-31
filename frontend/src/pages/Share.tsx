@@ -32,10 +32,10 @@ const Share = () => {
     return () => { if (revoke) URL.revokeObjectURL(revoke); };
   }, [token]);
 
-  if (error) return <div className="min-h-screen flex items-center justify-center bg-background text-muted-foreground p-6 text-center">{error}</div>;
-  if (!view) return <div className="min-h-screen flex items-center justify-center bg-background"><Loader2 className="animate-spin text-primary" /></div>;
+  if (error) return <div className="min-h-dvh flex items-center justify-center bg-background text-muted-foreground p-6 text-center">{error}</div>;
+  if (!view) return <div className="min-h-dvh flex items-center justify-center bg-background"><Loader2 className="animate-spin text-primary" /></div>;
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-dvh bg-background text-foreground">
       <div className="mx-auto max-w-3xl px-5 py-8 flex flex-col gap-5">
         <div>
           <p className="text-xs text-muted-foreground">Shared with you · read only · made with Clipify</p>

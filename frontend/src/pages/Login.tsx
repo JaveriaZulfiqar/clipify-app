@@ -30,7 +30,7 @@ const Login = () => {
   }, []);
 
   return (
-    <div className="flex h-screen w-full flex-col overflow-hidden bg-background text-foreground">
+    <div className="flex h-dvh w-full flex-col overflow-hidden bg-background text-foreground">
       {/* Header — same shrink-0/border-b/px-6/py-3.5 shell as PageHeader uses
           on every authenticated page. */}
       <header className="shrink-0 border-b border-border bg-background/95 px-6 py-3.5">

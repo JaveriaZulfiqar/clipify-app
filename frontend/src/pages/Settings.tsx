@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Settings as SettingsIcon, Moon, Sun, Check, Upload, Palette, X, Share2, Copy, CheckCircle2, Users, ShieldCheck, Loader2 } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { PageHeader } from "@/components/PageHeader";
+import { InstallApp } from "@/components/InstallApp";
 import { useTheme, type Theme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -275,6 +276,8 @@ const Settings = () => {
                 Connected publishing accounts live under Accounts in the sidebar.
               </p>
             </div>
+
+            <InstallApp />
 
             <div className={cardClass}>
               <div className="flex items-center gap-2 mb-1">

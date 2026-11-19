@@ -13,7 +13,7 @@ from app.dependencies import get_current_user
 from app.services import rate_limit
 from app.models import User, Artifact, ArtifactType
 from app.services.artifacts import get_owned_project, get_or_create_job, get_owned_job, get_latest_video_artifact
-from app.services import clip_checks, sfx, storage
+from app.services import clip_checks, presenter, sfx, storage
 from fastapi.responses import FileResponse
 from app.tasks import assemble_video, regenerate_scene
 
@@ -55,6 +55,8 @@ class VideoAssembleRequest(BaseModel):
     # best-effort, silently has no effect without an HF_TOKEN configured.
     presenter_style: str | None = None
     presenter_fast: bool = False  # faster, lower-quality Photoreal lip-sync
+    # Cartoon presenter only: a key of presenter.CHARACTERS keeps the same look in every video; None = a random look each time.
+    presenter_character: str | None = None
     # "none" (default, hard cuts, free) or "crossfade" (0.2 s dissolves between scenes; one extra encode pass, see services/transitions.py)
     transition: str = "none"
     # A short synthesised sound on every scene cut ("none" or a key from GET /video/sfx), and how loud it is (0-100).
@@ -115,6 +117,13 @@ class RegenerateSceneResponse(BaseModel):
 @router.get("/health")
 def health_check():
     return {"status": "ok", "module": "video"}
+
+
+@router.get("/presenter-characters")
+def list_presenter_characters(user: User = Depends(get_current_user)):
+    """The cartoon presenter's character pack (name and main colours, for drawing a swatch in the picker)."""
+    return [{"key": k, "label": v["label"], "skin": "#%02x%02x%02x" % v["skin"], "hair": "#%02x%02x%02x" % v["hair"],
+             "shirt": "#%02x%02x%02x" % v["shirt"]} for k, v in presenter.CHARACTERS.items()]
 
 
 @router.get("/sfx")
@@ -201,6 +210,7 @@ def assemble(
         subtitle_language=data.subtitle_language,
         presenter_style=data.presenter_style,
         presenter_fast=data.presenter_fast,
+        presenter_character=data.presenter_character if data.presenter_character in presenter.CHARACTERS else None,
         transition=data.transition if data.transition in ("none", "crossfade") else "none",
         sfx=data.sfx if data.sfx in sfx.SFX_KEYS else "none",
         sfx_volume=max(0, min(100, data.sfx_volume)),

@@ -58,19 +58,52 @@ PRESENTER_STYLES = {
 }
 DEFAULT_PRESENTER_STYLE = "avatar"
 
+# Character pack for the cartoon presenter: six fixed looks (skin, hair, shirt, background) so a channel can keep the same presenter in
+# every video. Drawn by our own code, so there is nothing to license. Without a choice the look is random for each video, as before.
+CHARACTERS = {
+    "maya":  {"label": "Maya",  "skin": (241, 194, 160), "hair": (40, 30, 28),   "shirt": (200, 70, 80),   "bg": ((150, 80, 120), (60, 30, 70))},
+    "omar":  {"label": "Omar",  "skin": (198, 150, 110), "hair": (30, 28, 26),   "shirt": (46, 110, 200),  "bg": ((70, 90, 150), (30, 40, 80))},
+    "zoya":  {"label": "Zoya",  "skin": (214, 164, 124), "hair": (90, 55, 30),   "shirt": (60, 150, 110),  "bg": ((60, 140, 140), (20, 60, 70))},
+    "sam":   {"label": "Sam",   "skin": (255, 224, 200), "hair": (190, 140, 60), "shirt": (240, 170, 50),  "bg": ((70, 90, 150), (30, 40, 80))},
+    "noor":  {"label": "Noor",  "skin": (160, 114, 82),  "hair": (30, 40, 90),   "shirt": (200, 70, 80),   "bg": ((60, 140, 140), (20, 60, 70))},
+    "leo":   {"label": "Leo",   "skin": (141, 100, 70),  "hair": (120, 40, 60),  "shirt": (46, 110, 200),  "bg": ((150, 80, 120), (60, 30, 70))},
+}
+CHARACTER_PREFIX = "character:"
+
+
+def _palette(seed_text: str, skins: list):
+    """(skin, hair, shirt, (bg_top, bg_bottom)). A seed of the form 'character:<key>' picks that character's fixed look; any other
+    seed picks at random exactly as before."""
+    if seed_text.startswith(CHARACTER_PREFIX) and seed_text[len(CHARACTER_PREFIX):] in CHARACTERS:
+        c = CHARACTERS[seed_text[len(CHARACTER_PREFIX):]]
+        return c["skin"], c["hair"], c["shirt"], c["bg"]
+    import random
+    rnd = random.Random(seed_text)
+    skin = rnd.choice(skins)
+    hair = rnd.choice([(40, 30, 28), (90, 55, 30), (190, 140, 60), (30, 40, 90), (120, 40, 60)])
+    shirt = rnd.choice([(46, 110, 200), (200, 70, 80), (60, 150, 110), (240, 170, 50)])
+    bg = rnd.choice([((70, 90, 150), (30, 40, 80)), ((150, 80, 120), (60, 30, 70)), ((60, 140, 140), (20, 60, 70))])
+    return skin, hair, shirt, bg
+
+
+def _seed_for(portrait_path: str) -> str:
+    """What drew this portrait: the character key written next to it, or the folder name (random look) as before."""
+    side = Path(portrait_path).with_suffix(".character")
+    try:
+        if side.exists():
+            return side.read_text().strip()
+    except OSError:
+        pass
+    return str(Path(portrait_path).parent)
+
 
 def _draw_avatar(seed_text: str, dest_path: Path) -> Path | None:
     """Flat-illustration avatar drawn locally with PIL — the always-available
     fallback when no image service answers. Deterministic per seed_text."""
     try:
-        import random
         from PIL import Image, ImageDraw
 
-        rnd = random.Random(seed_text)
-        skin = rnd.choice([(255, 224, 200), (241, 194, 160), (198, 150, 110), (141, 100, 70)])
-        hair = rnd.choice([(40, 30, 28), (90, 55, 30), (190, 140, 60), (30, 40, 90), (120, 40, 60)])
-        shirt = rnd.choice([(46, 110, 200), (200, 70, 80), (60, 150, 110), (240, 170, 50)])
-        bg_top, bg_bottom = rnd.choice([((70, 90, 150), (30, 40, 80)), ((150, 80, 120), (60, 30, 70)), ((60, 140, 140), (20, 60, 70))])
+        skin, hair, shirt, (bg_top, bg_bottom) = _palette(seed_text, [(255, 224, 200), (241, 194, 160), (198, 150, 110), (141, 100, 70)])
         S = 512
         img = Image.new("RGB", (S, S), bg_top)
         d = ImageDraw.Draw(img)
@@ -97,14 +130,9 @@ def _avatar_base(seed_text: str):
     """The static parts of the drawn avatar (background, shoulders, hair, head,
     ears, brows, nose, cheeks) as a 512 px RGB image, plus the palette. Eyes
     and mouth are drawn per frame by generate_avatar_clip."""
-    import random
     from PIL import Image, ImageDraw
 
-    rnd = random.Random(seed_text)
-    skin = rnd.choice([(255, 224, 200), (241, 194, 160), (214, 164, 124), (160, 114, 82)])
-    hair = rnd.choice([(40, 30, 28), (90, 55, 30), (190, 140, 60), (30, 40, 90), (120, 40, 60)])
-    shirt = rnd.choice([(46, 110, 200), (200, 70, 80), (60, 150, 110), (240, 170, 50)])
-    bg_top, bg_bottom = rnd.choice([((70, 90, 150), (30, 40, 80)), ((150, 80, 120), (60, 30, 70)), ((60, 140, 140), (20, 60, 70))])
+    skin, hair, shirt, (bg_top, bg_bottom) = _palette(seed_text, [(255, 224, 200), (241, 194, 160), (214, 164, 124), (160, 114, 82)])
     S = 512
     img = Image.new("RGB", (S, S), bg_top)
     d = ImageDraw.Draw(img)
@@ -202,7 +230,7 @@ def _photoreal_stock_portrait(dest_path: Path) -> Path | None:
     return None
 
 
-def generate_presenter_portrait(style: str, dest_path: Path) -> Path | None:
+def generate_presenter_portrait(style: str, dest_path: Path, character: str | None = None) -> Path | None:
     """Called once per assembly (not once per scene) so every scene's
     presenter clip shares the same face. "avatar" is drawn locally and always
     works; "photoreal" tries an image service (image_gen.py), then a clear
@@ -211,7 +239,11 @@ def generate_presenter_portrait(style: str, dest_path: Path) -> Path | None:
         # Cartoon presenter: drawn and animated locally (generate_avatar_clip).
         # Lip-syncing a flat illustration smears the mouth and chin, and an
         # image service would spend the daily quota for a worse result.
-        return _draw_avatar(str(dest_path.parent), dest_path)
+        seed = f"{CHARACTER_PREFIX}{character}" if character in CHARACTERS else str(dest_path.parent)
+        drawn = _draw_avatar(seed, dest_path)
+        if drawn is not None and character in CHARACTERS:
+            dest_path.with_suffix(".character").write_text(seed)     # so every scene's clip is drawn with the same look
+        return drawn
     prompt = PRESENTER_STYLES.get(style, PRESENTER_STYLES[DEFAULT_PRESENTER_STYLE])
     if image_gen.fetch_image(prompt, 512, 512, dest_path) is not None:
         return dest_path
@@ -224,7 +256,7 @@ def generate_presenter_clip(audio_path: str, portrait_path: str, work_dir: Path,
     file path, or None if AI presenters aren't configured (no HF_TOKEN) or
     the best-effort generation failed."""
     if style != "photoreal":
-        clip = generate_avatar_clip(audio_path, str(Path(portrait_path).parent), work_dir)
+        clip = generate_avatar_clip(audio_path, _seed_for(portrait_path), work_dir)
         return clip or generate_reactive_clip(audio_path, portrait_path, work_dir)
     if PRESENTER_MODE == "wav2lip":
         talking = lipsync.generate_talking_clip(audio_path, portrait_path, work_dir, fast=fast)

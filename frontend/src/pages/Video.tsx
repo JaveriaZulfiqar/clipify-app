@@ -152,6 +152,12 @@ const Video = () => {
     loadPreferences().then((p) => { if (p?.default_presenter === "avatar" || p?.default_presenter === "photoreal") setPresenterStyle(p.default_presenter); });
   }, []);
   const [presenterFast, setPresenterFast] = useState(false);
+  // The cartoon presenter's character pack: "" = a random look for each video, or a fixed character kept across videos.
+  const [presenterCharacter, setPresenterCharacter] = useState("");
+  const [characters, setCharacters] = useState<{ key: string; label: string; skin: string; hair: string; shirt: string }[]>([]);
+  useEffect(() => {
+    apiFetch<typeof characters>("/video/presenter-characters").then(setCharacters).catch(() => setCharacters([]));
+  }, []);
   const [jobId, setJobId] = useState<string | null>(null);
   const [status, setStatus] = useState<StatusResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -441,6 +447,7 @@ const Video = () => {
           ai_video_scenes: aiVideoScenes, subtitle_language: subtitleLanguage,
           presenter_style: presenterStyle || null,
           presenter_fast: presenterStyle === "photoreal" && presenterFast,
+          presenter_character: presenterStyle === "avatar" ? presenterCharacter || null : null,
           transition,
           sfx: sfx || "none", sfx_volume: sfxVolume,
         }),
@@ -752,6 +759,30 @@ const Video = () => {
                       </button>
                     ))}
                   </div>
+                  {presenterStyle === "avatar" && characters.length > 0 && (
+                    <div className="mt-2">
+                      <p className="mb-1.5 text-[11px] text-muted-foreground">Character: keep the same presenter in every video, or let each video draw a new one.</p>
+                      <div className="flex flex-wrap gap-2">
+                        {[{ key: "", label: "Random", skin: "", hair: "", shirt: "" }, ...characters].map((c) => (
+                          <button
+                            key={c.key || "random"}
+                            type="button"
+                            onClick={() => setPresenterCharacter(c.key)}
+                            aria-pressed={presenterCharacter === c.key}
+                            className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${presenterCharacter === c.key ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-secondary/80"}`}
+                          >
+                            {c.key && (
+                              <span className="relative inline-block h-5 w-5 overflow-hidden rounded-full border border-black/10" style={{ background: c.shirt }}>
+                                <span className="absolute left-1 top-0.5 h-3 w-3 rounded-full" style={{ background: c.skin }} />
+                                <span className="absolute left-1 top-0 h-1.5 w-3 rounded-t-full" style={{ background: c.hair }} />
+                              </span>
+                            )}
+                            {c.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   {presenterStyle === "photoreal" && (
                     <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-500">
                       Experimental, for testing and study only. The lip-sync model behind it (Wav2Lip) is licensed for research and non-commercial use,

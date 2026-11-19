@@ -89,6 +89,7 @@ def assemble_video(
     presenter_style: str | None = None,
     # Photoreal lip-sync at lower resolution and frame rate: ~3x quicker.
     presenter_fast: bool = False,
+    presenter_character: str | None = None,
     # "none" (hard cuts) or "crossfade" (0.2 s dissolves between scenes).
     transition: str = "none",
     sfx: str = "none",
@@ -169,7 +170,7 @@ def assemble_video(
         if presenter_style:
             from app.services import presenter as presenter_service
             candidate = work_dir / "presenter_portrait.jpg"
-            if presenter_service.generate_presenter_portrait(presenter_style, candidate):
+            if presenter_service.generate_presenter_portrait(presenter_style, candidate, presenter_character):
                 presenter_portrait_path = str(candidate)
             # else: presenter_style silently has no effect this run — same
             # graceful-degradation as ai_video_scenes without an HF_TOKEN.

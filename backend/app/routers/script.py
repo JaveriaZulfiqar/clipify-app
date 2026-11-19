@@ -130,8 +130,13 @@ async def _call_mcp_tool(tool_name: str, arguments: dict) -> str:
         await proc.wait()
 
 
-async def call_groq_with_mcp(messages: list, platform_label: str) -> str:
-    """3-round flow: Groq decides tool → MCP server executes → Groq formats final response."""
+NO_TREND_DATA = "Live trend data is not available right now. Use your general knowledge of what people are searching for."
+
+
+async def call_groq_with_mcp(messages: list, platform_label: str, state: dict | None = None) -> str:
+    """3-round flow: Groq decides tool → MCP server executes → Groq formats final response.
+    If the trends tool fails (it reads an unofficial Google source), the model is told so and still writes the ideas; `state["live"]`
+    is set to False so the caller can tell the person the ideas are not based on live data."""
     MCP_TOOLS = [{
         "type": "function",
         "function": {
@@ -167,7 +172,15 @@ async def call_groq_with_mcp(messages: list, platform_label: str) -> str:
             fn_args = tc["function"].get("arguments", "{}")
             if isinstance(fn_args, str):
                 fn_args = json.loads(fn_args)
-            tool_result = await _call_mcp_tool(fn_name, fn_args)
+            try:
+                tool_result = await _call_mcp_tool(fn_name, fn_args)
+            except Exception as e:  # noqa: BLE001  (timeout, subprocess failure)
+                log.warning("trend tool failed: %s", e)
+                tool_result = ""
+            if not (tool_result or "").strip():
+                tool_result = NO_TREND_DATA
+                if state is not None:
+                    state["live"] = False
             messages.append({"role": "tool", "tool_call_id": tc["id"], "content": tool_result})
 
         # Round 3 — Groq formats final response using tool results
@@ -322,6 +335,7 @@ class TrendingRequest(BaseModel):
 class TrendingTopic(BaseModel):
     title:    str
     hashtags: List[str]
+    live_trends: bool = True   # False when the ideas were written without live trend data (the trends source did not answer)
 
 
 @router.post("/trending", response_model=List[TrendingTopic], dependencies=[Depends(rate_limit.limit("trending", 20, 60))])
@@ -361,9 +375,10 @@ HASHTAGS: #tag1 #tag2 #tag3 #tag4 #tag5
         # answer; a second or third try nearly always succeeds.
         topics: List[TrendingTopic] = []
         last_err: Exception | None = None
+        trend_state = {"live": True}
         for attempt in range(3):
             try:
-                raw = await call_groq_with_mcp(messages, platform_label)
+                raw = await call_groq_with_mcp(messages, platform_label, trend_state)
                 topics = _parse_trending(raw)
                 if topics:
                     break
@@ -380,6 +395,10 @@ HASHTAGS: #tag1 #tag2 #tag3 #tag4 #tag5
         plain = [t for t in topics if hook_craft.weak_hook(t.title, check_length=False) is None]
         if len(plain) >= 8:
             topics = plain
+        if not trend_state["live"]:
+            for t in topics:
+                t.live_trends = False
+            return topics[:20]            # not cached: the next request should try the trends source again
         if len(_trending_cache) >= 200:
             _trending_cache.pop(next(iter(_trending_cache)))
         _trending_cache[cache_key] = (time.time(), topics[:20])

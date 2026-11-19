@@ -8,7 +8,7 @@ import { PipelineStepper } from "@/components/PipelineStepper";
 import { apiFetch, apiFetchForm } from "@/lib/apiClient";
 import { updateCurrentProject, ensureProjectId, startNewProject } from "@/lib/projectStore";
 
-type TrendingTopic = { title: string; hashtags: string[] };
+type TrendingTopic = { title: string; hashtags: string[]; live_trends?: boolean };
 type StyleProfile = { summary?: string; hook_patterns?: string[]; structure?: string[]; tone?: string; pacing?: string; call_to_action?: string };
 type RefItem = {
   id: string; label: string; kind: "creator" | "video" | "image"; profile: StyleProfile | null;
@@ -182,6 +182,9 @@ const Input = () => {
                     <TrendingUp size={12} className="text-primary" />
                     <span className="text-xs font-medium text-primary">Trending suggestions — click to use</span>
                   </div>
+                  {trendingTopics.some((t) => t.live_trends === false) && (
+                    <p className="mb-2 text-[11px] text-amber-500">Live trend data did not answer just now, so these ideas come from general knowledge. Try again in a minute for trend-based ideas.</p>
+                  )}
                   <div className="flex flex-col gap-2 max-h-40 overflow-y-auto pr-1">
                     {trendingTopics.map((t, i) => (
                       <button

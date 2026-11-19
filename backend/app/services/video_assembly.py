@@ -40,6 +40,7 @@ from moviepy import ColorClip, VideoFileClip
 from moviepy.video.fx import Loop
 
 from app.services import ai_video, clip_rerank, consistency, presenter, stock_footage, transitions
+from app.services import sfx as sfx_service
 from app.services.video_editing import Scene, scene_text as _scene_text
 
 FFMPEG = shutil.which("ffmpeg") or "ffmpeg"
@@ -232,7 +233,7 @@ def assemble_scenes(
     presenter_style: str | None = None, presenter_portrait_path: str | None = None,
     presenter_slot: str = "top", stock_ids_out: list | None = None, presenter_fast: bool = False,
     visuals: list | None = None, sources_out: list | None = None,
-    transition: str = "none",
+    transition: str = "none", sfx: str = "none", sfx_volume: int = 50,
 ) -> str:
     """`on_progress`, if given, is called as on_progress(index, total) after
     each scene finishes rendering — the one part of assembly slow enough
@@ -288,13 +289,20 @@ def assemble_scenes(
         )
 
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    audio_path = voiceover_path
+    if sfx and sfx != "none":
+        # A sound effect on every cut, mixed under the voice. If anything goes wrong the plain voice is used, never a failed render.
+        mixed = str(wd / "voice_with_sfx.mp3")
+        if sfx_service.mix_into_voice(voiceover_path, [sc.start for sc in scenes], max(sc.end for sc in scenes), sfx, sfx_volume,
+                                      mixed, wd, FFMPEG):
+            audio_path = mixed
     # Mux the voiceover in a final pass. "-shortest" clamps to the shorter of
     # video/audio — scene boundaries come from this same voiceover's word
     # timings (video_editing.plan_scenes), so the two are already
     # near-identical length; this only trims rounding drift, matching what
     # the previous with_duration(audio.duration) call did.
     subprocess.run(
-        [FFMPEG, "-y", "-i", str(joined_path), "-i", voiceover_path,
+        [FFMPEG, "-y", "-i", str(joined_path), "-i", audio_path,
          "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-shortest", str(output_path)],
         check=True, capture_output=True,
     )

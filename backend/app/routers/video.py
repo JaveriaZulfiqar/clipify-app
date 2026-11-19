@@ -13,7 +13,8 @@ from app.dependencies import get_current_user
 from app.services import rate_limit
 from app.models import User, Artifact, ArtifactType
 from app.services.artifacts import get_owned_project, get_or_create_job, get_owned_job, get_latest_video_artifact
-from app.services import clip_checks, storage
+from app.services import clip_checks, sfx, storage
+from fastapi.responses import FileResponse
 from app.tasks import assemble_video, regenerate_scene
 
 router = APIRouter()
@@ -56,6 +57,9 @@ class VideoAssembleRequest(BaseModel):
     presenter_fast: bool = False  # faster, lower-quality Photoreal lip-sync
     # "none" (default, hard cuts, free) or "crossfade" (0.2 s dissolves between scenes; one extra encode pass, see services/transitions.py)
     transition: str = "none"
+    # A short synthesised sound on every scene cut ("none" or a key from GET /video/sfx), and how loud it is (0-100).
+    sfx: str = "none"
+    sfx_volume: int = 50
 
 
 class VideoAssembleResponse(BaseModel):
@@ -111,6 +115,19 @@ class RegenerateSceneResponse(BaseModel):
 @router.get("/health")
 def health_check():
     return {"status": "ok", "module": "video"}
+
+
+@router.get("/sfx")
+def list_sfx(user: User = Depends(get_current_user)):
+    """Sound effects whose file is present on the server."""
+    return sfx.available()
+
+
+@router.get("/sfx-preview/{key}")
+def sfx_preview(key: str, user: User = Depends(get_current_user)):
+    if key not in sfx.SFX_KEYS or not (sfx.SFX_DIR / f"{key}.wav").exists():
+        raise HTTPException(status_code=404, detail="Unknown sound effect")
+    return FileResponse(sfx.SFX_DIR / f"{key}.wav", media_type="audio/wav")
 
 
 @router.post("/assemble", response_model=VideoAssembleResponse, dependencies=[Depends(rate_limit.limit("render", 20, 3600))])
@@ -185,6 +202,8 @@ def assemble(
         presenter_style=data.presenter_style,
         presenter_fast=data.presenter_fast,
         transition=data.transition if data.transition in ("none", "crossfade") else "none",
+        sfx=data.sfx if data.sfx in sfx.SFX_KEYS else "none",
+        sfx_volume=max(0, min(100, data.sfx_volume)),
     )
 
     return VideoAssembleResponse(job_id=str(job.id), task_id=async_result.id, status="queued")

@@ -5,6 +5,8 @@ mirrors voice.py's direct-FFmpeg-subprocess convention rather than routing
 color grading through MoviePy's slower per-frame Python path.
 """
 import re
+
+from app.services import platform_rules
 from typing import Literal
 
 Platform = Literal["youtube", "facebook"]
@@ -160,7 +162,7 @@ def _escape_ass_text(text: str) -> str:
 def build_caption_ass(
     srt_text: str, style: str = "bold", position: str = "bottom",
     font_name: str | None = None, font_size: int | None = None,
-    y_percent: float | None = None,
+    y_percent: float | None = None, platform: str | None = None,
 ) -> str:
     """Builds a complete .ass document from SRT-timed cues, to be burned in
     via build_ass_filter. Sets PlayResX/PlayResY explicitly to CAPTION_CANVAS
@@ -171,7 +173,10 @@ def build_caption_ass(
     set it wins over the top/middle/bottom preset and the caption block is
     centred on that exact row via a per-line \\an5\\pos tag."""
     style_cfg = CAPTION_STYLES.get(style, CAPTION_STYLES["bold"])
-    pos_cfg = CAPTION_POSITIONS.get(position, CAPTION_POSITIONS["bottom"])
+    pos_cfg = dict(CAPTION_POSITIONS.get(position, CAPTION_POSITIONS["bottom"]))
+    if position == "bottom" or position not in CAPTION_POSITIONS:
+        # keep bottom captions clear of the platform's own title and buttons (services/platform_rules.py)
+        pos_cfg["margin_v"] = platform_rules.caption_bottom_margin(platform, pos_cfg["margin_v"])
     width, height = CAPTION_CANVAS
     name = font_name if font_name in CAPTION_FONTS else DEFAULT_CAPTION_FONT
     size = font_size if font_size and MIN_CAPTION_FONT_SIZE <= font_size <= MAX_CAPTION_FONT_SIZE else style_cfg["font_size"]

@@ -123,6 +123,15 @@ const Publish = () => {
     }
   };
 
+  // Custom thumbnails need a phone-verified channel; with several channels connected, check the YouTube one(s) being published to.
+  useEffect(() => {
+    const yt = accounts.find((a) => a.platform === "youtube" && selectedIds.includes(a.id));
+    if (!yt) { setThumbReady(null); return; }
+    apiFetch<{ connected: boolean; can_set_thumbnails: boolean | null }>(`/accounts/youtube/thumbnail-status?account_id=${yt.id}`)
+      .then((r) => setThumbReady(r.connected ? r.can_set_thumbnails : null))
+      .catch(() => setThumbReady(null));
+  }, [accounts, selectedIds]);
+
   useEffect(() => {
     apiFetch<(LinkedAccountLite & { needs_reauth?: boolean })[]>("/accounts")
       .then((accs) => {
@@ -134,9 +143,6 @@ const Publish = () => {
         if (accs.length > 0) setSelectedIds(accs.map((a) => a.id));
       })
       .catch(() => { /* silent — publish button below explains no accounts */ });
-    apiFetch<{ connected: boolean; can_set_thumbnails: boolean | null }>("/accounts/youtube/thumbnail-status")
-      .then((r) => setThumbReady(r.connected ? r.can_set_thumbnails : null))
-      .catch(() => setThumbReady(null));
 
     // Restore this project's recent publish attempts on load — without this,
     // navigating away (e.g. to Export) and back always showed a blank form

@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import {
   Film, Sliders, Loader2, CheckCircle2, Download, AlertTriangle, FolderOpen,
   Mic, Scissors, Captions, Wand2, Clapperboard, Type, RefreshCw, ChevronDown, Search, Upload,
-  AlignStartVertical, AlignCenterVertical, AlignEndVertical,
+  AlignStartVertical, AlignCenterVertical, AlignEndVertical, Volume2,
 } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { PageHeader } from "@/components/PageHeader";
@@ -115,6 +115,28 @@ const Video = () => {
   const [captionStyle, setCaptionStyle] = useState<"bold" | "classic">("bold");
   const [captionPosition, setCaptionPosition] = useState<"top" | "middle" | "bottom">("bottom");
   const [transition, setTransition] = useState<"none" | "crossfade">("none");
+  // A short synthesised sound on every scene cut ("" = none). The list comes from the server so only files that exist are offered.
+  const [sfx, setSfx] = useState("");
+  const [sfxVolume, setSfxVolume] = useState(50);
+  const [sfxOptions, setSfxOptions] = useState<{ key: string; label: string; hint: string }[]>([]);
+  const [sfxPlaying, setSfxPlaying] = useState(false);
+  const sfxAudioRef = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => {
+    apiFetch<{ key: string; label: string; hint: string }[]>("/video/sfx").then(setSfxOptions).catch(() => setSfxOptions([]));
+  }, []);
+  const previewSfx = async () => {
+    if (!sfx) return;
+    try {
+      const blob = await apiFetchBlob(`/video/sfx-preview/${sfx}`);
+      sfxAudioRef.current?.pause();
+      const audio = new Audio(URL.createObjectURL(blob));
+      audio.volume = Math.min(1, 0.2 + sfxVolume / 100 * 0.8);
+      audio.onended = () => setSfxPlaying(false);
+      sfxAudioRef.current = audio;
+      await audio.play();
+      setSfxPlaying(true);
+    } catch { setSfxPlaying(false); }
+  };
   // "" means "use the style's own default" — server-side (visual_effects.py)
   // fills that in; only sent as an override once the user actually picks one.
   const [captionFont, setCaptionFont] = useState("");
@@ -420,6 +442,7 @@ const Video = () => {
           presenter_style: presenterStyle || null,
           presenter_fast: presenterStyle === "photoreal" && presenterFast,
           transition,
+          sfx: sfx || "none", sfx_volume: sfxVolume,
         }),
       });
       setJobId(res.job_id);
@@ -622,6 +645,35 @@ const Video = () => {
                   </div>
                   {transition === "crossfade" && <p className="text-[11px] text-muted-foreground mt-1.5">Smooth 0.2 s dissolves; the render takes a little longer (one extra encoding pass).</p>}
                 </div>
+                {sfxOptions.length > 0 && (
+                  <div>
+                    <p className="text-sm font-medium text-foreground mb-2">Sound on each cut</p>
+                    <div className="flex flex-wrap gap-2">
+                      {[{ key: "", label: "None", hint: "" }, ...sfxOptions].map(({ key, label }) => (
+                        <button
+                          key={key || "none"}
+                          type="button"
+                          onClick={() => setSfx(key)}
+                          className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors ${sfx === key ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-secondary/80"}`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    {sfx && (
+                      <div className="mt-2 space-y-2">
+                        <p className="text-[11px] text-muted-foreground">{sfxOptions.find((o) => o.key === sfx)?.hint} Made by our own sound code, so it is free to use.</p>
+                        <div className="flex items-center gap-3">
+                          <button type="button" onClick={previewSfx} className="flex shrink-0 items-center gap-1.5 rounded-lg bg-secondary px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-secondary/80 active:scale-95 transition-all">
+                            <Volume2 size={13} /> {sfxPlaying ? "Playing…" : "Hear it"}
+                          </button>
+                          <input type="range" min={10} max={100} step={5} value={sfxVolume} onChange={(e) => setSfxVolume(Number(e.target.value))} className="w-full accent-primary" aria-label="Sound effect volume" />
+                          <span className="w-10 text-right text-xs tabular-nums text-muted-foreground">{sfxVolume}%</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <div className="flex items-center gap-2 mb-2">
@@ -687,7 +739,7 @@ const Video = () => {
                     {([
                       { key: "" as const, label: "Off" },
                       { key: "avatar" as const, label: "Avatar-style" },
-                      { key: "photoreal" as const, label: "Photoreal" },
+                      { key: "photoreal" as const, label: "Photoreal (experimental)" },
                     ]).map(({ key, label }) => (
                       <button
                         key={key || "off"}
@@ -700,6 +752,12 @@ const Video = () => {
                       </button>
                     ))}
                   </div>
+                  {presenterStyle === "photoreal" && (
+                    <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-500">
+                      Experimental, for testing and study only. The lip-sync model behind it (Wav2Lip) is licensed for research and non-commercial use,
+                      so do not use this on videos that earn money. It also takes about 8 to 10 minutes for each minute of video. Avatar-style has no such limit.
+                    </p>
+                  )}
                   {presenterStyle === "photoreal" && (
                     <label className="mt-2 flex cursor-pointer items-start gap-2 text-xs text-muted-foreground">
                       <input type="checkbox" checked={presenterFast} onChange={(e) => setPresenterFast(e.target.checked)} className="mt-0.5" />

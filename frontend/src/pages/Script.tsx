@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { loadPreferences, languageCodeFromLabel } from "@/lib/preferences";
+import { loadPreferences, languageCodeFromLabel, resetPreferencesCache } from "@/lib/preferences";
 import { useNavigate } from "react-router-dom";
 import { Sparkles, Zap, FileText, Monitor, Loader2, Copy, Check, Wand2, Gauge, RefreshCw } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
@@ -31,7 +31,7 @@ const labelClass  = "text-sm font-medium text-foreground mb-2 block";
 const cardClass   = "rounded-xl border border-border bg-card p-5";
 const selectClass = "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary";
 
-type Result = { script: string; hooks: string[]; word_count: number; estimated_duration: string; safety_notice?: string; fact_check?: string[] };
+type Result = { script: string; hooks: string[]; word_count: number; estimated_duration: string; safety_notice?: string; fact_check?: string[]; platform_note?: string };
 
 const Script = () => {
   const navigate = useNavigate();
@@ -97,7 +97,44 @@ const Script = () => {
   const [styleStrength,  setStyleStrength]  = useState<"light" | "balanced" | "strong">("balanced");
   const [copied,         setCopied]         = useState(false);
   const [userPrompt,     setUserPrompt]     = useState("");
+  // Who narrates: kept on the server, per connected channel, with an account-wide default ("" = the default). The browser copy is only
+  // the fallback for when the server cannot be reached.
   const [persona,        setPersona]        = useState(() => { try { return localStorage.getItem("clipify_persona") ?? ""; } catch { return ""; } });
+  const [personaTarget,  setPersonaTarget]  = useState("");
+  const [channels,       setChannels]       = useState<{ id: string; label: string; persona: string }[]>([]);
+  const [defaultPersona, setDefaultPersona] = useState<string | null>(null);
+  const [personaSaved,   setPersonaSaved]   = useState(false);
+  useEffect(() => {
+    Promise.all([
+      loadPreferences(),
+      apiFetch<{ id: string; platform: string; display_name: string | null; persona?: string }[]>("/accounts").catch(() => []),
+    ]).then(([prefs, accounts]) => {
+      const def = prefs?.default_persona ?? "";
+      setDefaultPersona(prefs ? def : null);
+      setChannels(accounts.map((a) => ({ id: a.id, label: `${a.platform === "youtube" ? "YouTube" : "Facebook"}: ${a.display_name ?? "channel"}`, persona: a.persona ?? "" })));
+      if (prefs) setPersona((cur) => cur || def);
+    });
+  }, []);
+  const chooseChannel = (id: string) => {
+    setPersonaTarget(id);
+    const ch = channels.find((c) => c.id === id);
+    setPersona(id ? (ch?.persona || defaultPersona || "") : (defaultPersona ?? ""));
+  };
+  const savePersona = async () => {
+    try { localStorage.setItem("clipify_persona", persona); } catch { /* optional */ }
+    try {
+      if (personaTarget) {
+        await apiFetch(`/accounts/${personaTarget}/persona`, { method: "PUT", body: JSON.stringify({ persona }) });
+        setChannels((cs) => cs.map((c) => (c.id === personaTarget ? { ...c, persona } : c)));
+      } else if (defaultPersona !== null) {
+        await apiFetch("/preferences", { method: "PUT", body: JSON.stringify({ default_persona: persona }) });
+        setDefaultPersona(persona);
+        resetPreferencesCache();
+      } else { return; }
+      setPersonaSaved(true);
+      setTimeout(() => setPersonaSaved(false), 1800);
+    } catch { /* the line still applies to this script; saving is a convenience */ }
+  };
   const [hookScores,     setHookScores]     = useState<Record<number, number>>({});
   const [scoringHook,    setScoringHook]    = useState<number | null>(null);
   const [restoring,      setRestoring]      = useState(false);
@@ -333,14 +370,22 @@ const Script = () => {
                   </div>
                 </div>
                 <div>
-                  <label className={labelClass}>Narrator persona <span className="text-muted-foreground font-normal">(optional, remembered for this page)</span></label>
+                  <label className={labelClass}>Narrator persona <span className="text-muted-foreground font-normal">(optional, saved to your account)</span></label>
+                  {channels.length > 0 && (
+                    <select className={selectClass + " mb-2"} value={personaTarget} onChange={(e) => chooseChannel(e.target.value)} aria-label="Whose persona">
+                      <option value="">All my videos (default)</option>
+                      {channels.map((c) => <option key={c.id} value={c.id}>For {c.label}</option>)}
+                    </select>
+                  )}
                   <input
                     className={selectClass}
                     placeholder="e.g. a friendly science teacher"
                     maxLength={120}
                     value={persona}
-                    onChange={(e) => { setPersona(e.target.value); try { localStorage.setItem("clipify_persona", e.target.value); } catch { /* optional */ } }}
+                    onChange={(e) => setPersona(e.target.value)}
+                    onBlur={savePersona}
                   />
+                  {personaSaved && <p className="mt-1 text-[11px] text-emerald-500">Saved</p>}
                 </div>
                 <div>
                   <label className={labelClass}>Platform</label>
@@ -424,6 +469,9 @@ const Script = () => {
                     <span className="rounded-md border border-border bg-secondary px-2 py-1 text-xs text-muted-foreground">{result.word_count} words</span>
                     <span className="rounded-md border border-border bg-secondary px-2 py-1 text-xs text-muted-foreground">~{result.estimated_duration}</span>
                   </div>
+                  {result.platform_note && (
+                    <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 p-3 text-xs text-sky-500">{result.platform_note}</div>
+                  )}
                   {result.safety_notice && (
                     <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-500">{result.safety_notice}</div>
                   )}

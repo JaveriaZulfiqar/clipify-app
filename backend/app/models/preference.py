@@ -14,6 +14,7 @@ class Preference(Base):
     default_style = Column(String, nullable=True, default="storytelling")
     default_voice = Column(String, nullable=True, default="casual-female")
     default_presenter = Column(String, nullable=True, default="")   # "" faceless, "avatar" or "photoreal"
+    default_persona = Column(String, nullable=True, default="")     # narrator persona used when a channel has none of its own
     updated_at = Column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),

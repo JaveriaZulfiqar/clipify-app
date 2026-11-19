@@ -36,6 +36,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.dependencies import get_current_user
 from app.models import User, Account, PublishJob
+from app.services import persona as persona_service
 from app.services.token_refresh import get_valid_google_access_token
 
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".env"))
@@ -104,6 +105,11 @@ class AccountResponse(BaseModel):
     display_name: str | None
     scopes: str | None
     needs_reauth: bool
+    persona: str = ""
+
+
+class PersonaRequest(BaseModel):
+    persona: str = ""
 
 
 class ConnectResponse(BaseModel):
@@ -131,16 +137,33 @@ def list_accounts(db: Session = Depends(get_db), user: User = Depends(get_curren
             # concept (long-lived page tokens instead) — its flag only ever
             # comes from a real failure caught in publish_video.
             needs_reauth=(a.needs_reauth or (a.platform == "youtube" and not a.refresh_token)),
+            persona=a.persona or "",
         )
         for a in accounts
     ]
 
 
+@router.put("/{account_id}/persona")
+def set_persona(account_id: uuid.UUID, data: PersonaRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Saves who narrates this channel's videos. Cleaned the same way the script prompt expects it."""
+    account = db.query(Account).filter(Account.id == account_id, Account.user_id == user.id).first()
+    if account is None:
+        raise HTTPException(status_code=404, detail="Account not found")
+    account.persona = persona_service.clean(data.persona)
+    db.commit()
+    return {"persona": account.persona}
+
+
 @router.get("/youtube/thumbnail-status")
-async def youtube_thumbnail_status(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+async def youtube_thumbnail_status(account_id: uuid.UUID | None = None, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Pre-flight for the Publish page: can the connected YouTube channel take a custom thumbnail yet?
-    {"connected": bool, "can_set_thumbnails": true | false | null (unknown), "detail": str}"""
-    acct = db.query(Account).filter(Account.user_id == user.id, Account.platform == "youtube").first()
+    {"connected": bool, "can_set_thumbnails": true | false | null (unknown), "detail": str}
+    With several channels connected, pass `account_id` for the one being published to (each channel is verified separately);
+    without it the first YouTube account is checked, as before."""
+    q = db.query(Account).filter(Account.user_id == user.id, Account.platform == "youtube")
+    if account_id is not None:
+        q = q.filter(Account.id == account_id)
+    acct = q.order_by(Account.connected_at).first()
     if acct is None:
         return {"connected": False, "can_set_thumbnails": None, "detail": "no YouTube account connected"}
     try:

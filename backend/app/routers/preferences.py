@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.dependencies import get_current_user
 from app.models import User, Preference
+from app.services import persona as persona_service
 
 router = APIRouter()
 
@@ -14,6 +15,7 @@ class PreferenceResponse(BaseModel):
     default_style: str | None
     default_voice: str | None
     default_presenter: str | None = None
+    default_persona: str | None = None
 
     class Config:
         from_attributes = True
@@ -24,6 +26,7 @@ class PreferenceUpdateRequest(BaseModel):
     default_style: str | None = None
     default_voice: str | None = None
     default_presenter: str | None = None
+    default_persona: str | None = None
 
 
 def _get_or_create(db: Session, user: User) -> Preference:
@@ -54,6 +57,8 @@ def update_preferences(
 ):
     pref = _get_or_create(db, user)
     for field, value in data.model_dump(exclude_unset=True).items():
+        if field == "default_persona":
+            value = persona_service.clean(value)
         setattr(pref, field, value)
     db.commit()
     db.refresh(pref)

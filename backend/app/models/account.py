@@ -29,3 +29,5 @@ class Account(Base):
     # YouTube's refresh_token presence. Cleared on a successful (re)connect
     # or a successful publish.
     needs_reauth = Column(Boolean, nullable=False, default=False)
+    # Who is speaking in this channel's videos (services/persona.py). Empty means "use the account default".
+    persona = Column(String, nullable=True)

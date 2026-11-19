@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import Column, String, Boolean, Float, DateTime, ForeignKey
+from sqlalchemy import Column, String, Boolean, Float, DateTime, ForeignKey, Integer
 from sqlalchemy.dialects.postgresql import UUID
 from app.database import Base
 
@@ -47,3 +47,7 @@ class Template(Base):
     zoom = Column(Boolean, nullable=False, default=True)
 
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+    # How many times people started a project from it (a plain counter, no per-person record): shown as "most used" on the page.
+    use_count = Column(Integer, nullable=False, default=0, server_default="0")
+    last_used_at = Column(DateTime(timezone=True), nullable=True)

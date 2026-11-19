@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { LayoutTemplate, Sparkles, Mic, Film, Music, Trash2, Loader2, ArrowRight, Star } from "lucide-react";
+import { LayoutTemplate, Sparkles, Mic, Film, Music, Trash2, Loader2, ArrowRight, Star, Flame } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
@@ -26,6 +26,8 @@ interface Template {
   saturation: number;
   zoom: boolean;
   is_builtin: boolean;
+  use_count: number;
+  popular: boolean;
 }
 
 const cardClass = "rounded-xl border border-border bg-card p-6";
@@ -61,6 +63,7 @@ const Templates = () => {
       // for why this reset matters (otherwise a stale projectId gets reused
       // and this silently becomes a new version of an old project instead).
       startNewProject();
+      apiFetch(`/templates/${t.id}/use`, { method: "POST" }).catch(() => { /* a counter, never a reason to stop */ });
       await ensureProjectId(t.name, t.platform === "youtube" ? "YouTube Shorts" : "Facebook Reels");
       updateCurrentProject({
         platform: t.platform === "youtube" ? "YouTube Shorts" : "Facebook Reels",
@@ -124,20 +127,27 @@ const Templates = () => {
                     <div className="rounded-lg bg-primary/10 p-2 text-primary shrink-0"><LayoutTemplate size={16} /></div>
                     <h2 className="text-sm font-semibold truncate">{t.name}</h2>
                   </div>
-                  {t.is_builtin ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary text-xs px-2 py-0.5 shrink-0">
-                      <Star size={10} /> Built-in
-                    </span>
-                  ) : (
-                    <button
-                      onClick={() => deleteTemplate(t.id)}
-                      disabled={deleting === t.id}
-                      className="text-muted-foreground hover:text-red-400 transition-colors shrink-0"
-                      title="Delete template"
-                    >
-                      {deleting === t.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-                    </button>
-                  )}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {t.popular && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 text-amber-400 text-xs px-2 py-0.5 shrink-0" title={`${t.use_count} projects started from it`}>
+                        <Flame size={10} /> Most used
+                      </span>
+                    )}
+                    {t.is_builtin ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary text-xs px-2 py-0.5 shrink-0">
+                        <Star size={10} /> Built-in
+                      </span>
+                    ) : (
+                      <button
+                        onClick={() => deleteTemplate(t.id)}
+                        disabled={deleting === t.id}
+                        className="text-muted-foreground hover:text-red-400 transition-colors shrink-0"
+                        title="Delete template"
+                      >
+                        {deleting === t.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {t.description && <p className="text-xs text-muted-foreground leading-relaxed">{t.description}</p>}

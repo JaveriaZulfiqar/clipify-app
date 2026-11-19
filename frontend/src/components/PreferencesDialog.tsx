@@ -110,7 +110,7 @@ export function PreferencesDialog({ open, onOpenChange, preferences, onSaved }: 
             <select className={selectClass} value={presenter} onChange={(e) => setPresenter(e.target.value)}>
               <option value="">Faceless (stock footage)</option>
               <option value="avatar">Cartoon avatar</option>
-              <option value="photoreal">Photoreal presenter (slow)</option>
+              <option value="photoreal">Photoreal presenter (experimental, non-commercial, slow)</option>
             </select>
           </div>
         </div>

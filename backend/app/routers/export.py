@@ -16,8 +16,8 @@ from app.celery_app import celery_app
 from app.database import get_db
 from app.dependencies import get_current_user
 from app.services import rate_limit
-from app.models import User, Artifact, ArtifactType, PipelineJob
-from app.services import storage
+from app.models import User, Artifact, ArtifactType, PipelineJob, Project
+from app.services import storage, thumbnail_rank
 from app.services.artifacts import get_owned_project, get_or_create_job, save_artifact, get_latest_video_artifact as _latest_video_artifact
 from app.services.thumbnail import generate_thumbnail, generate_thumbnail_candidates, generate_thumbnail_title
 from app.services.thumbnail_styles import STYLES as THUMBNAIL_STYLES, generate_styled_thumbnails
@@ -104,6 +104,8 @@ class ThumbnailCandidateItem(BaseModel):
     artifact_id: str
     storage_url: str
     source: str = "frame"  # "frame", "ai" (generated background) or "template:<split|bignum|beforeafter>"
+    score: float | None = None        # technical-quality score 0-100 (services/thumbnail_rank.py), not a click prediction
+    recommended: bool = False         # the technically strongest candidate of this batch
 
 
 class ThumbnailCandidatesResponse(BaseModel):
@@ -114,6 +116,7 @@ class ThumbnailCandidatesResponse(BaseModel):
 class ThumbnailSelectRequest(BaseModel):
     project_id: str
     artifact_id: str
+    manual: bool = False   # true when the person tapped it; false for the automatic first attach (those are not counted as a choice)
 
 
 @router.get("/health")
@@ -264,17 +267,21 @@ async def create_thumbnail_candidates(data: ThumbnailRequest, db: Session = Depe
 
     job = get_or_create_job(db, project)
     storage.ensure_bucket()
+    scores = [thumbnail_rank.score_image(b) for _, b in candidates]
+    best = thumbnail_rank.recommended_index(scores)
     items: list[ThumbnailCandidateItem] = []
-    for label, image_bytes in candidates:
+    for i, (label, image_bytes) in enumerate(candidates):
         key = f"thumbnail/{user.id}/{job.id}/{uuid.uuid4()}.png"
         storage_url = storage.upload_fileobj(io.BytesIO(image_bytes), key, content_type="image/png")
         source = "ai" if label == "ai" else label if label.startswith("template:") else "frame"
         artifact = save_artifact(
             db, job, "thumbnail", ArtifactType.thumbnail, storage_url,
-            metadata={"prompt": title, "candidate": True, "source": source, "seek_fraction": label},
+            metadata={"prompt": title, "candidate": True, "source": source, "seek_fraction": label,
+                      "score": scores[i], "recommended": i == best},
             platform=platform,
         )
-        items.append(ThumbnailCandidateItem(artifact_id=str(artifact.id), storage_url=storage_url, source=source))
+        items.append(ThumbnailCandidateItem(artifact_id=str(artifact.id), storage_url=storage_url, source=source,
+                                            score=scores[i], recommended=(i == best)))
 
     return ThumbnailCandidatesResponse(candidates=items, title=title)
 
@@ -318,14 +325,18 @@ async def create_styled_thumbnails(data: StyledThumbnailRequest, db: Session = D
     job = get_or_create_job(db, project)
     storage.ensure_bucket()
     items: list[ThumbnailCandidateItem] = []
-    for image_bytes in images:
+    scores = [thumbnail_rank.score_image(b) for b in images]
+    best = thumbnail_rank.recommended_index(scores)
+    for i, image_bytes in enumerate(images):
         key = f"thumbnail/{user.id}/{job.id}/{uuid.uuid4()}.png"
         storage_url = storage.upload_fileobj(io.BytesIO(image_bytes), key, content_type="image/png")
         artifact = save_artifact(
             db, job, "thumbnail", ArtifactType.thumbnail, storage_url,
-            metadata={"prompt": title, "candidate": True, "source": f"style:{data.style}"}, platform=platform,
+            metadata={"prompt": title, "candidate": True, "source": f"style:{data.style}", "score": scores[i], "recommended": i == best},
+            platform=platform,
         )
-        items.append(ThumbnailCandidateItem(artifact_id=str(artifact.id), storage_url=storage_url, source=f"style:{data.style}"))
+        items.append(ThumbnailCandidateItem(artifact_id=str(artifact.id), storage_url=storage_url, source=f"style:{data.style}",
+                                            score=scores[i], recommended=(i == best)))
     return ThumbnailCandidatesResponse(candidates=items, title=title)
 
 
@@ -357,11 +368,26 @@ def select_thumbnail_candidate(data: ThumbnailSelectRequest, db: Session = Depen
     job = get_or_create_job(db, project)
     metadata = dict(candidate.metadata_json or {})
     metadata["candidate"] = False
+    if data.manual and "recommended" in metadata:
+        metadata["manual_pick"] = True      # counted in /export/thumbnail/pick-stats: did the person agree with the ranking?
     artifact = save_artifact(
         db, job, "thumbnail", ArtifactType.thumbnail, candidate.storage_url,
         metadata=metadata, platform=candidate.platform,
     )
     return ThumbnailResponse(artifact_id=str(artifact.id), storage_url=artifact.storage_url)
+
+
+@router.get("/thumbnail/pick-stats")
+def thumbnail_pick_stats(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """How often this person, choosing by hand, picked the candidate the technical ranking recommended. It is the measurement of
+    whether the ranking agrees with a human eye (see services/thumbnail_rank.py), for this user only."""
+    job_ids = [j.id for j in db.query(PipelineJob.id).join(Project, Project.id == PipelineJob.project_id).filter(Project.user_id == user.id).all()]
+    if not job_ids:
+        return thumbnail_rank.pick_stats([])
+    rows = (db.query(Artifact).filter(Artifact.job_id.in_(job_ids), Artifact.type == ArtifactType.thumbnail)
+            .order_by(Artifact.created_at.desc()).limit(500).all())
+    picks = [bool((a.metadata_json or {}).get("recommended")) for a in rows if (a.metadata_json or {}).get("manual_pick")]
+    return thumbnail_rank.pick_stats(picks)
 
 
 class CaptionsResponse(BaseModel):

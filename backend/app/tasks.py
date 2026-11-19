@@ -91,6 +91,8 @@ def assemble_video(
     presenter_fast: bool = False,
     # "none" (hard cuts) or "crossfade" (0.2 s dissolves between scenes).
     transition: str = "none",
+    sfx: str = "none",
+    sfx_volume: int = 50,
 ):
     """Faceless-reel assembly (Module 5+6+7 merged): transcribe the project's
     latest voiceover, plan scene cuts from the pacing rules for `style`,
@@ -191,6 +193,7 @@ def assemble_video(
             stock_ids_out=stock_ids,
             presenter_fast=presenter_fast,
             visuals=visuals, sources_out=sources, transition=transition,
+            sfx=sfx, sfx_volume=sfx_volume,
         )
 
         srt_path = str(work_dir / "captions.srt")
@@ -211,7 +214,7 @@ def assemble_video(
             srt_text = words_to_word_srt(words) if caption_style == "bold" else words_to_srt(words)
         Path(srt_path).write_text(srt_text)
         ass_path = str(work_dir / "captions.ass")
-        Path(ass_path).write_text(build_caption_ass(srt_text, caption_style, caption_position, caption_font, caption_font_size))
+        Path(ass_path).write_text(build_caption_ass(srt_text, caption_style, caption_position, caption_font, caption_font_size, platform=platform))
 
         publish_progress(job_id, "encoding", "Adding color grading and encoding your reel…")
         # Two passes, not one combined -vf chain: graded.mp4 (color/zoom/
@@ -299,6 +302,7 @@ def assemble_video(
             "fallback_scenes": sum(1 for x in sources if x == "color"),
             "footage_plan": bool(visuals),
             "transition": transition,
+            "sfx": sfx, "sfx_volume": sfx_volume,
             "captions_fixed": words_fixed,
             "caption_match": round(caption_match, 3) if caption_match is not None else None,
             "length_gap_s": round(abs((video_seconds or 0) - (voice_seconds or 0)), 2) if (video_seconds and voice_seconds) else None,
@@ -570,7 +574,7 @@ def recaption_video(
             storage.download_to_path(key, source_path)
 
         ass_path = str(work_dir / "captions.ass")
-        Path(ass_path).write_text(build_caption_ass(srt_text, caption_style, caption_position, caption_font, caption_font_size, caption_y))
+        Path(ass_path).write_text(build_caption_ass(srt_text, caption_style, caption_position, caption_font, caption_font_size, caption_y, platform=artifact.platform))
 
         output_path = str(work_dir / "recaptioned.mp4")
         subprocess.run(
@@ -826,7 +830,7 @@ def regenerate_scene(
         ass_path = str(work_dir / "captions.ass")
         Path(ass_path).write_text(build_caption_ass(
             meta.get("captions_srt", ""), meta.get("caption_style", "bold"), meta.get("caption_position", "bottom"),
-            meta.get("caption_font"), meta.get("caption_font_size"), meta.get("caption_y"),
+            meta.get("caption_font"), meta.get("caption_font_size"), meta.get("caption_y"), platform=meta.get("platform"),
         ))
         new_final_path = str(work_dir / "new_final.mp4")
         subprocess.run(

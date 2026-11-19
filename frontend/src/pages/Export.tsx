@@ -72,7 +72,7 @@ const Export = () => {
   const [videoStarted, setVideoStarted] = useState(false);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
   const [thumbError, setThumbError] = useState("");
-  const [candidates, setCandidates] = useState<{ artifactId: string; url: string; source: string }[]>([]);
+  const [candidates, setCandidates] = useState<{ artifactId: string; url: string; source: string; recommended?: boolean; score?: number | null }[]>([]);
   const [selectingId, setSelectingId] = useState<string | null>(null);
 
   // Captions editor — loaded from the assembled video's own saved SRT
@@ -302,7 +302,7 @@ const Export = () => {
       // flip on whether it's actually relevant. Leaving the prompt blank
       // lets the backend write a title from the script itself (Groq); the
       // resolved title is filled back in so it's visible and editable.
-      const res = await apiFetch<{ candidates: { artifact_id: string; storage_url: string; source: string }[]; title: string }>(
+      const res = await apiFetch<{ candidates: { artifact_id: string; storage_url: string; source: string; recommended?: boolean; score?: number | null }[]; title: string }>(
         "/export/thumbnail/candidates",
         { method: "POST", body: JSON.stringify({ project_id: project.projectId, prompt, script_text: project.script ?? "", platform }) }
       );
@@ -310,13 +310,14 @@ const Export = () => {
       const loaded = await Promise.all(
         res.candidates.map(async (c) => {
           const blob = await apiFetchBlob(`/projects/${project.projectId}/versions/${c.artifact_id}/download`);
-          return { artifactId: c.artifact_id, url: URL.createObjectURL(blob), source: c.source };
+          return { artifactId: c.artifact_id, url: URL.createObjectURL(blob), source: c.source, recommended: c.recommended, score: c.score };
         })
       );
       setCandidates(loaded);
       // Attach the first one straight away so it shows on the video above;
       // tapping another swaps it.
-      if (loaded[0]) void selectCandidate(loaded[0].artifactId, loaded);
+      const first = loaded.find((c) => c.recommended) ?? loaded[0];
+      if (first) void selectCandidate(first.artifactId, loaded, false);
     } catch (e: unknown) {
       setThumbError(e instanceof Error ? e.message : "Could not generate thumbnail candidates");
     } finally {
@@ -338,7 +339,7 @@ const Export = () => {
     setThumbError("");
     setThumbLoading(true);
     try {
-      const res = await apiFetch<{ candidates: { artifact_id: string; storage_url: string; source: string }[]; title: string }>(
+      const res = await apiFetch<{ candidates: { artifact_id: string; storage_url: string; source: string; recommended?: boolean; score?: number | null }[]; title: string }>(
         "/export/thumbnail/styled",
         { method: "POST", body: JSON.stringify({ project_id: project.projectId, style: thumbStyle, prompt, script_text: project.script ?? "", platform }) }
       );
@@ -346,11 +347,12 @@ const Export = () => {
       const loaded = await Promise.all(
         res.candidates.map(async (c) => {
           const blob = await apiFetchBlob(`/projects/${project.projectId}/versions/${c.artifact_id}/download`);
-          return { artifactId: c.artifact_id, url: URL.createObjectURL(blob), source: c.source };
+          return { artifactId: c.artifact_id, url: URL.createObjectURL(blob), source: c.source, recommended: c.recommended, score: c.score };
         })
       );
       setCandidates(loaded);
-      if (loaded[0]) void selectCandidate(loaded[0].artifactId, loaded);
+      const first = loaded.find((c) => c.recommended) ?? loaded[0];
+      if (first) void selectCandidate(first.artifactId, loaded, false);
     } catch (e: unknown) {
       setThumbError(e instanceof Error ? e.message : "Could not generate styled thumbnails");
     } finally {
@@ -358,7 +360,7 @@ const Export = () => {
     }
   };
 
-  const selectCandidate = async (artifactId: string, list: typeof candidates = candidates) => {
+  const selectCandidate = async (artifactId: string, list: typeof candidates = candidates, manual = true) => {
     if (!project?.projectId) return;
     // Show it on the video immediately; the save below makes it stick.
     const picked = list.find((c) => c.artifactId === artifactId);
@@ -367,7 +369,7 @@ const Export = () => {
     try {
       await apiFetch("/export/thumbnail/select", {
         method: "POST",
-        body: JSON.stringify({ project_id: project.projectId, artifact_id: artifactId }),
+        body: JSON.stringify({ project_id: project.projectId, artifact_id: artifactId, manual }),
       });
     } catch (e: unknown) {
       setThumbError(e instanceof Error ? e.message : "Could not select this thumbnail");
@@ -677,7 +679,8 @@ const Export = () => {
               {thumbError && <p className="mt-3 text-xs text-red-400">{thumbError}</p>}
               {candidates.length > 0 && (
                 <div className="mt-4">
-                  <p className="text-xs text-muted-foreground mb-2">Attached to the video above — tap another to swap it:</p>
+                  <p className="text-xs text-muted-foreground mb-1">Attached to the video above — tap another to swap it:</p>
+                  <p className="text-[11px] text-muted-foreground mb-2">“Best quality” means sharpest and easiest to read on a phone. It does not predict clicks, so choose with your own eye.</p>
                   <div className="grid grid-cols-4 gap-2">
                     {candidates.map((c) => (
                       <button
@@ -687,6 +690,9 @@ const Export = () => {
                         className={`relative rounded-lg overflow-hidden border-2 hover:border-primary active:scale-95 transition-all disabled:opacity-50 ${activeThumbId === c.artifactId ? "border-primary ring-2 ring-primary/30" : "border-border"} ${c.source.startsWith("style:") ? "col-span-2" : ""}`}
                       >
                         <img src={c.url} alt="Thumbnail candidate" className={`w-full object-cover ${c.source.startsWith("style:") ? "aspect-video" : "aspect-square"}`} />
+                        {c.recommended && (
+                          <span className="absolute top-1 right-1 rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-semibold text-white" title={`Technical quality ${c.score ?? ""}/100`}>Best quality</span>
+                        )}
                         {c.source === "ai" && (
                           <span className="absolute top-1 left-1 flex items-center gap-0.5 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-semibold text-white">
                             <Sparkles size={9} /> AI

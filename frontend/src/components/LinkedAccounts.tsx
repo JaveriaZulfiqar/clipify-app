@@ -12,6 +12,7 @@ export interface LinkedAccount {
   display_name: string | null;
   scopes: string | null;
   needs_reauth: boolean;
+  persona?: string;
 }
 
 const platformMeta: Record<string, { name: string; icon: typeof Youtube }> = {

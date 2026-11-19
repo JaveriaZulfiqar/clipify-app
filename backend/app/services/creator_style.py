@@ -27,7 +27,7 @@ import uuid
 
 import httpx
 
-from app.services import storage
+from app.services import llm_provider, storage
 
 log = logging.getLogger("uvicorn.error")
 YT = "https://www.googleapis.com/youtube/v3"
@@ -169,10 +169,9 @@ async def build_profile(material: str) -> dict:
     for attempt in range(3):
         try:
             async with httpx.AsyncClient(timeout=60) as client:
-                resp = await client.post(
-                    GROQ_URL, headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                    json={"model": "openai/gpt-oss-120b", "temperature": 0.2, "max_tokens": 1400,
-                          "messages": [{"role": "system", "content": PROFILE_PROMPT}, {"role": "user", "content": material[:14000]}]},
+                resp = await llm_provider.post_chat(
+                    client, {"model": "openai/gpt-oss-120b", "temperature": 0.2, "max_tokens": 1400,
+                             "messages": [{"role": "system", "content": PROFILE_PROMPT}, {"role": "user", "content": material[:14000]}]},
                 )
                 resp.raise_for_status()
             text = resp.json()["choices"][0]["message"]["content"] or ""

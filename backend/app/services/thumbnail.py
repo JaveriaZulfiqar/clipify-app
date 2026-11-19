@@ -35,7 +35,7 @@ from pathlib import Path
 
 import httpx
 
-from app.services import image_gen, thumbnail_checks
+from app.services import image_gen, llm_provider, thumbnail_checks
 
 REPLICATE_API_TOKEN = os.getenv("REPLICATE_API_TOKEN")
 REPLICATE_MODEL = "black-forest-labs/flux-schnell"
@@ -60,22 +60,18 @@ async def generate_thumbnail_title(script_text: str) -> str:
         return fallback
     try:
         async with httpx.AsyncClient(timeout=15) as client:
-            resp = await client.post(
-                GROQ_URL,
-                headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
-                json={
-                    "model": "openai/gpt-oss-120b",
-                    "messages": [
-                        {"role": "system", "content": (
-                            "Write ONE short, punchy YouTube Shorts/TikTok thumbnail title "
-                            "(max 6 words) for the video described below — the MrBeast/"
-                            "curiosity-hook style. Reply with only the title, no quotes, no punctuation."
-                        )},
-                        {"role": "user", "content": script_text[:1500]},
-                    ],
-                    "temperature": 0.9, "max_tokens": 20,
-                },
-            )
+            resp = await llm_provider.post_chat(client, {
+                "model": "openai/gpt-oss-120b",
+                "messages": [
+                    {"role": "system", "content": (
+                        "Write ONE short, punchy YouTube Shorts/TikTok thumbnail title "
+                        "(max 6 words) for the video described below — the MrBeast/"
+                        "curiosity-hook style. Reply with only the title, no quotes, no punctuation."
+                    )},
+                    {"role": "user", "content": script_text[:1500]},
+                ],
+                "temperature": 0.9, "max_tokens": 20,
+            })
             resp.raise_for_status()
             title = resp.json()["choices"][0]["message"]["content"].strip().strip('"').strip("'")
             return title[:60] if title else fallback
@@ -100,24 +96,20 @@ async def generate_thumbnail_image_prompt(script_text: str) -> str:
         return fallback
     try:
         async with httpx.AsyncClient(timeout=15) as client:
-            resp = await client.post(
-                GROQ_URL,
-                headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
-                json={
-                    "model": "openai/gpt-oss-120b",
-                    "messages": [
-                        {"role": "system", "content": (
-                            "Describe, in one sentence, a concrete visual scene for a thumbnail image "
-                            "background that matches the topic of the script below — real objects, "
-                            "setting, and mood (e.g. 'a graduation cap and diploma on a sunlit college "
-                            "campus lawn, cinematic'). No on-screen text, no words or letters in the "
-                            "image, no camera/photo jargon. Reply with only the scene description."
-                        )},
-                        {"role": "user", "content": script_text[:1500]},
-                    ],
-                    "temperature": 0.8, "max_tokens": 60,
-                },
-            )
+            resp = await llm_provider.post_chat(client, {
+                "model": "openai/gpt-oss-120b",
+                "messages": [
+                    {"role": "system", "content": (
+                        "Describe, in one sentence, a concrete visual scene for a thumbnail image "
+                        "background that matches the topic of the script below — real objects, "
+                        "setting, and mood (e.g. 'a graduation cap and diploma on a sunlit college "
+                        "campus lawn, cinematic'). No on-screen text, no words or letters in the "
+                        "image, no camera/photo jargon. Reply with only the scene description."
+                    )},
+                    {"role": "user", "content": script_text[:1500]},
+                ],
+                "temperature": 0.8, "max_tokens": 60,
+            })
             resp.raise_for_status()
             desc = resp.json()["choices"][0]["message"]["content"].strip().strip('"').strip("'")
             return desc[:250] if desc else fallback

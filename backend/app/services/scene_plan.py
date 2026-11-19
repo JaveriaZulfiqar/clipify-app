@@ -18,6 +18,8 @@ import re
 
 import httpx
 
+from app.services import llm_provider
+
 log = logging.getLogger("uvicorn.error")
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 MAX_SCENES = 60
@@ -52,10 +54,9 @@ def plan_visuals(scene_texts: list[str], topic_hint: str = "") -> list[dict] | N
     user = (f"Video about: {topic_hint[:300]}\n\n" if topic_hint else "") + f"Scenes:\n{lines}"
     for attempt in range(2):
         try:
-            resp = httpx.post(
-                GROQ_URL, headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                json={"model": "openai/gpt-oss-120b", "temperature": 0.3, "max_tokens": 2500,
-                      "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]},
+            resp = llm_provider.post_chat_sync(
+                {"model": "openai/gpt-oss-120b", "temperature": 0.3, "max_tokens": 2500,
+                 "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]},
                 timeout=30,
             )
             resp.raise_for_status()

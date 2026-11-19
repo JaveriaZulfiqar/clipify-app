@@ -8,37 +8,16 @@ import re
 
 import httpx
 
+from app.services import llm_provider
+
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-GROQ_MAX_ATTEMPTS = 3
 
 
 async def _post_groq(client: httpx.AsyncClient, payload: dict) -> httpx.Response:
-    """POST to Groq with automatic retry on transient token-per-minute rate
-    limits — mirrors script.py's helper of the same name. The TPM budget is
-    shared org-wide across every Groq call this app makes, so a hook-score
-    or suggestions request right after a script generation routinely trips
-    it; Groq's 429 response says exactly how many seconds until it clears."""
-    response = None
-    for attempt in range(GROQ_MAX_ATTEMPTS):
-        response = await client.post(
-            GROQ_URL,
-            headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
-            json=payload,
-        )
-        if response.status_code != 429:
-            return response
-        try:
-            error = response.json().get("error", {})
-        except ValueError:
-            error = {}
-        if error.get("code") != "rate_limit_exceeded":
-            return response
-        match = re.search(r"try again in ([\d.]+)s", error.get("message", ""))
-        wait_seconds = float(match.group(1)) + 0.5 if match else 2.0
-        if attempt < GROQ_MAX_ATTEMPTS - 1:
-            await asyncio.sleep(wait_seconds)
-    return response
+    """Chat completion through services/llm_provider (Groq, then the second provider if Groq is exhausted)."""
+    return await llm_provider.post_chat(client, payload)
+
 
 YOUTUBE_ANALYTICS_URL = "https://youtubeanalytics.googleapis.com/v2/reports"
 YOUTUBE_COMMENTS_URL = "https://www.googleapis.com/youtube/v3/commentThreads"

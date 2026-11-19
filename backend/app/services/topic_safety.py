@@ -32,6 +32,8 @@ from dataclasses import asdict, dataclass
 
 import httpx
 
+from app.services import llm_provider
+
 log = logging.getLogger("uvicorn.error")
 
 MODEL = "openai/gpt-oss-120b"
@@ -197,12 +199,9 @@ async def _ask_model(text: str) -> Verdict | None:
         return None
     try:
         async with httpx.AsyncClient(timeout=12) as client:
-            r = await client.post(
-                "https://api.groq.com/openai/v1/chat/completions",
-                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                json={"model": MODEL, "temperature": 0, "max_tokens": 400, "messages": [
-                    {"role": "system", "content": SYSTEM},
-                    {"role": "user", "content": f"<text>{text[:MAX_CHARS]}</text>"}]})
+            r = await llm_provider.post_chat(client, {"model": MODEL, "temperature": 0, "max_tokens": 400, "messages": [
+                {"role": "system", "content": SYSTEM},
+                {"role": "user", "content": f"<text>{text[:MAX_CHARS]}</text>"}]})
             r.raise_for_status()
             return parse_model_reply(r.json()["choices"][0]["message"]["content"])
     except Exception as e:  # noqa: BLE001

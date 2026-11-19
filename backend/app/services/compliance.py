@@ -28,6 +28,8 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 
+from app.services import llm_provider
+
 log = logging.getLogger("uvicorn.error")
 
 SRC_SPAM = "https://support.google.com/youtube/answer/2801973"
@@ -147,19 +149,14 @@ def ai_review(title: str, script: str) -> tuple[list[dict], bool]:
     if not key or not script.strip():
         return [item("ai-review", "info", "AI policy read skipped", "No script text to review.", "", SRC_GUIDE)], False
     try:
-        resp = httpx.post(
-            "https://api.groq.com/openai/v1/chat/completions",
-            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-            json={
-                "model": "openai/gpt-oss-120b",
-                "messages": [
-                    {"role": "system", "content": REVIEW_PROMPT},
-                    {"role": "user", "content": f"Title: {title[:200]}\n\nScript:\n{script[:6000]}"},
-                ],
-                "temperature": 0.1, "max_tokens": 900,
-            },
-            timeout=30,
-        )
+        resp = llm_provider.post_chat_sync({
+            "model": "openai/gpt-oss-120b",
+            "messages": [
+                {"role": "system", "content": REVIEW_PROMPT},
+                {"role": "user", "content": f"Title: {title[:200]}\n\nScript:\n{script[:6000]}"},
+            ],
+            "temperature": 0.1, "max_tokens": 900,
+        }, timeout=30)
         resp.raise_for_status()
         raw = resp.json()["choices"][0]["message"]["content"] or ""
         data = json.loads(re.search(r"\{.*\}", raw, re.S).group(0))

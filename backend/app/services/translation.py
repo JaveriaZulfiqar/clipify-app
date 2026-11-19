@@ -11,6 +11,8 @@ import re
 
 import httpx
 
+from app.services import llm_provider
+
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 
@@ -53,26 +55,21 @@ def translate_lines(lines: list[str], target_language: str) -> list[str]:
 
     numbered = "\n".join(f"{i + 1}. {line}" for i, line in enumerate(lines))
     try:
-        with httpx.Client(timeout=30) as client:
-            resp = client.post(
-                GROQ_URL,
-                headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
-                json={
-                    "model": "openai/gpt-oss-120b",
-                    "messages": [
-                        {"role": "system", "content": (
-                            f"Translate each numbered line into {target_language}, preserving meaning and "
-                            "tone. Reply with the exact same numbered format — one output line per input "
-                            "line, same count and order, no extra commentary, no merged or split lines."
-                        )},
-                        {"role": "user", "content": numbered},
-                    ],
-                    "temperature": 0.3,
-                },
-            )
-            resp.raise_for_status()
-            content = resp.json()["choices"][0]["message"]["content"].strip()
-            translated = _parse_numbered(content, expected=len(lines))
-            return translated if translated is not None else lines
+        resp = llm_provider.post_chat_sync({
+            "model": "openai/gpt-oss-120b",
+            "messages": [
+                {"role": "system", "content": (
+                    f"Translate each numbered line into {target_language}, preserving meaning and "
+                    "tone. Reply with the exact same numbered format — one output line per input "
+                    "line, same count and order, no extra commentary, no merged or split lines."
+                )},
+                {"role": "user", "content": numbered},
+            ],
+            "temperature": 0.3,
+        }, timeout=30)
+        resp.raise_for_status()
+        content = resp.json()["choices"][0]["message"]["content"].strip()
+        translated = _parse_numbered(content, expected=len(lines))
+        return translated if translated is not None else lines
     except Exception:
         return lines

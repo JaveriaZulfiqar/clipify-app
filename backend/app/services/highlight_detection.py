@@ -11,6 +11,7 @@ import re
 
 import httpx
 
+from app.services import llm_provider
 from app.services.transcription import WordTiming
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
@@ -87,19 +88,15 @@ Respond ONLY with a JSON array, nothing else, in this exact shape:
 """
 
     async with httpx.AsyncClient(timeout=60) as client:
-        response = await client.post(
-            GROQ_URL,
-            headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
-            json={
-                "model": "openai/gpt-oss-120b",
-                "messages": [
-                    {"role": "system", "content": "You are a precise video editor's assistant. Respond only with valid JSON, no prose."},
-                    {"role": "user", "content": prompt},
-                ],
-                "temperature": 0.4,
-                "max_tokens": 2048,
-            },
-        )
+        response = await llm_provider.post_chat(client, {
+            "model": "openai/gpt-oss-120b",
+            "messages": [
+                {"role": "system", "content": "You are a precise video editor's assistant. Respond only with valid JSON, no prose."},
+                {"role": "user", "content": prompt},
+            ],
+            "temperature": 0.4,
+            "max_tokens": 2048,
+        })
         if response.status_code != 200:
             raise RuntimeError(f"Groq API error: {response.text}")
         raw = response.json()["choices"][0]["message"]["content"]

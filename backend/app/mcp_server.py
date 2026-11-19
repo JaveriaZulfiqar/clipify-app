@@ -10,10 +10,15 @@ Swap to Claude: change _call_mcp_tool() in script.py — this file stays untouch
 """
 
 import os
+import sys
 import asyncio
 import httpx
 from dotenv import load_dotenv
 from mcp.server.mcpserver.server import MCPServer
+
+# Started as a stand-alone script, so make the backend package importable (the language-model helper lives there).
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from app.services import llm_provider  # noqa: E402
 
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", "..", ".env"))
 
@@ -58,16 +63,12 @@ def _fetch_trends(query: str) -> str:
 
 async def _groq(prompt: str) -> str:
     async with httpx.AsyncClient(timeout=30) as client:
-        r = await client.post(
-            GROQ_URL,
-            headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
-            json={
-                "model": "openai/gpt-oss-120b",
-                "messages": [{"role": "user", "content": prompt}],
-                "temperature": 0.7,
-                "max_tokens": 512,
-            },
-        )
+        r = await llm_provider.post_chat(client, {
+            "model": "openai/gpt-oss-120b",
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0.7,
+            "max_tokens": 512,
+        })
         r.raise_for_status()
         return r.json()["choices"][0]["message"]["content"]
 

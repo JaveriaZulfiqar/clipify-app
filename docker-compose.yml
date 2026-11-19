@@ -1,3 +1,5 @@
+# Every published port is bound to 127.0.0.1: only the host's nginx (and deploy/backup.sh, deploy/monitor.sh) can reach the
+# database, Redis, MinIO and the API directly. Nothing here is reachable from the internet even if a firewall rule is wrong.
 services:
   postgres:
     image: postgres:15-alpine
@@ -7,7 +9,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-clipify}
       POSTGRES_DB: ${POSTGRES_DB:-clipify}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - clipify_postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -20,7 +22,7 @@ services:
     image: redis:7-alpine
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -35,8 +37,8 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-clipify}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-clipify123}
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     volumes:
       - clipify_minio_data:/data
     healthcheck:
@@ -64,7 +66,7 @@ services:
       AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-clipify123}
       S3_BUCKET_NAME: ${S3_BUCKET_NAME:-clipify-artifacts}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       postgres:
         condition: service_healthy

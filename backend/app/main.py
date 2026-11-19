@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
-from app.routers import auth, input, script, voice, projects, accounts, preferences, video, pipeline, export, publish, analytics, templates, ws, brand_kits, repurpose, studio, share
+from app.routers import auth, input, script, voice, projects, accounts, preferences, video, pipeline, export, publish, analytics, templates, ws, brand_kits, repurpose, studio, share, health
 from app.services import storage
 from app.auth_utils import SECRET_KEY
 import os
@@ -58,6 +58,7 @@ app.include_router(brand_kits.router, prefix="/brand-kits", tags=["Brand Kits"])
 app.include_router(repurpose.router, prefix="/repurpose", tags=["Repurpose"])
 app.include_router(studio.router, prefix="/studio", tags=["Studio"])
 app.include_router(share.router, prefix="/share", tags=["Share"])
+app.include_router(health.router, prefix="/health", tags=["Health"])
 
 @app.get("/")
 def root():

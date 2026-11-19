@@ -210,3 +210,21 @@ creator's own median), the scheduled task `analyze_published_videos` (every 6 ho
 migration 0014 (`video_insights`). **Verified:** 10 unit tests (arithmetic, comparison, scheduling rule, reading the model's reply, prompt safety, history shaping);
 both screens looked at phone width against a stub backend. **Not verified:** a run against the real database, the real YouTube comments call and the real model
 (needs the server); migration 0014 has not been applied anywhere. The analysis is statistics plus a language model reading comments, not a trained model.
+
+## S. Remaining-module work (2026-11-19/20): written and tested on a laptop, **not yet run on the server**
+| Item | What was built | How it was checked | Not checked |
+|---|---|---|---|
+| Second language-model provider | `services/llm_provider.py`: every model call tries Groq, then an optional OpenAI-compatible provider (`FALLBACK_LLM_*`) on 429, 5xx or no answer. A daily quota switches at once, a per-minute limit is retried first. | 13 unit tests with a mocked network (when it is used, when it is not, both fail, none configured) | A real fallback key; no provider was signed up for. Check the provider's free terms first. |
+| Sound effects on cuts | 8 effects synthesised by `scripts/generate_sfx.py`; one on every scene cut, mixed under the voice; chosen on the Video page | 10 tests incl. a real FFmpeg mix (length kept, louder at the cut, unchanged away from it, failure leaves the plain voice) | Listening to them; a full render with an effect |
+| Template "most used" | use counter (migration 0015), badge for the top three once each has 3+ starts | 5 tests of the ranking rule | Migration on the real database |
+| Narrator persona per channel | `accounts.persona`, `preferences.default_persona` (migration 0016); cleaned so it cannot close its prompt tag | 6 tests | Migration on the real database; the Script page against the real API |
+| Platform-aware length and captions | length capped per platform (Shorts 3 min confirmed from several guides; Facebook Reels 90 s used cautiously, **not confirmed**); bottom captions sit higher so the app's own buttons do not cover them | 6 tests | The caption margins were chosen by layout reasoning, **not measured on a phone** |
+| Thumbnail ranking | technical-quality score and a "Best quality" badge; every manual pick is counted (`/export/thumbnail/pick-stats`) so agreement with people can be measured | 7 tests | Whether the ranking agrees with people: needs 10+ real picks. **It does not predict clicks and nothing was trained.** |
+| Several YouTube channels | custom-thumbnail check is per channel | code only | A second Google account was never connected |
+| Cartoon character pack | six fixed presenters drawn by our code, kept in every scene and video | 7 tests (same picture from different folders, different characters differ) | Looking at them in a rendered video |
+| Trends tool failure | if the unofficial Google Trends tool fails, ideas are still written and marked as not live | 4 tests | The real tool |
+| Health, backup, monitor | `/health/deep`; `deploy/backup.sh`, `restore.sh`, `monitor.sh`, `install-cron.sh`; ports bound to 127.0.0.1 | 8 unit tests of the verdict; 17 shell tests with a stand-in docker and curl (the tests caught a real bug in the retention step) | A real `pg_dump`, a real restore, a real alert |
+| Photoreal presenter | labelled experimental / non-commercial in the app (Wav2Lip licence) | review | n/a |
+| Frontend tests | 4 → 20 (SRT, languages, saved preferences, project store) | `vitest` | |
+
+Backend tests after this work: **262 passed** (`pytest backend/tests`, with OpenCV installed as in CI). Frontend: 20 passed, type check clean.

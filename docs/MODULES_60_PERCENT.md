@@ -173,5 +173,11 @@ is the honest summary, and §3 lists what is not finished.
 - Thumbnail validator, 16:9 frame thumbnails, JPEG ≤ 2 MB upload preparation with retries, a pre-flight check for custom-thumbnail eligibility.
 - Optional CLIP footage re-ranker and duplicate-clip avoidance.
 
+**Added 2026-11 (written and unit-tested; not yet run on the deployed server, see `TEST_EVIDENCE.md` §S)**
+- Second language-model provider as a fallback when Groq's quota is used up; sound effects on scene cuts (a synthesised set of eight); "Most used" badge on templates;
+  narrator persona stored per connected channel; length cap and caption placement per platform; thumbnail quality ranking with a count of manual picks;
+  six fixed cartoon presenters; ideas still written when the Google Trends tool fails; `/health/deep`, nightly database backup, restore script, monitor with alerts.
+- Still not done: a trained thumbnail model (no licensed data), character packs beyond six drawn looks, a trending ranking by recent use rather than total use, Facebook publishing run live.
+
 **Decisions documented**
 - GPU and platform comparison (Kaggle, Colab, Lightning, Modal) from official pages; AWS Elastic Beanstalk evaluated and rejected; LangGraph (built, tested, then removed on request) and embeddings deliberately not used; audit of the whole repository.

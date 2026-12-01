@@ -1,0 +1,108 @@
+"""Fast scene building with FFmpeg only (no MoviePy).
+
+The MoviePy route opened every stock clip, resized and cropped it frame by frame in Python, then encoded it with libx264's slow
+default preset: measured 12 s per 5-second scene on the 2-CPU server, 162 s of a 348 s render. One FFmpeg command does the same
+cover-crop, trim and loop in C and encodes with a fast preset: about 2 s per scene.
+
+Every scene file is written with identical settings (size, frame rate, pixel format, codec) so they can be joined by stream copy.
+The scene files are only an intermediate: the one real quality encode happens once, at the end (encode.py).
+"""
+import subprocess
+from pathlib import Path
+
+import numpy as np
+
+FRAME_SIZE = (1080, 1920)   # 9:16, same as video_assembly.FRAME_SIZE
+FPS = 24
+# Intermediate: cheap to encode, high quality so the final encode does not stack visible loss on top of it.
+SCENE_ENCODE = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(FPS), "-an"]
+
+
+def probe_duration(path: str | Path, ffprobe: str = "ffprobe") -> float | None:
+    try:
+        out = subprocess.run(
+            [ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+            capture_output=True, text=True, timeout=20,
+        ).stdout.strip()
+        return float(out)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _gray_frame(path: str | Path, at: float, ffmpeg: str) -> np.ndarray | None:
+    """One small greyscale frame at `at` seconds, or None when it cannot be read."""
+    try:
+        r = subprocess.run(
+            # -noaccurate_seek jumps to the nearest keyframe instead of decoding up to the exact time: plenty for "is it black?"
+            # and ~20x faster on 1080p footage.
+            [ffmpeg, "-v", "error", "-noaccurate_seek", "-ss", f"{max(at, 0):.3f}", "-i", str(path), "-frames:v", "1",
+             "-vf", "scale=96:-2", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+            capture_output=True, timeout=30,
+        )
+        if r.returncode != 0 or not r.stdout:
+            return None
+        return np.frombuffer(r.stdout, dtype=np.uint8).astype(np.float32)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _verdict(frames: list) -> str | None:
+    if max(float(np.mean(f)) for f in frames) < 14:
+        return "black"
+    if all(float(np.std(f)) < 3 for f in frames):
+        return "blank"
+    return None
+
+
+def frame_problem(path: str | Path, start: float, duration: float, ffmpeg: str = "ffmpeg") -> str | None:
+    """'black' / 'blank' when the part of the clip that will be used shows an unusable picture, else None.
+
+    The rule is the one consistency.frame_problem uses on three sampled frames: black only if every sample is dark, blank only if
+    every sample is flat. So one good frame already settles it, and the common case needs a single read (each read costs about
+    0.6 s on the 2-CPU server). The other two frames are looked at only when the middle one looks bad."""
+    mid = _gray_frame(path, start + duration / 2, ffmpeg)
+    if mid is None:
+        return None                       # a check must never fail a render
+    if _verdict([mid]) is None:
+        return None
+    frames = [mid] + [f for f in (_gray_frame(path, start + t, ffmpeg) for t in (0.1, max(duration - 0.2, 0.1))) if f is not None]
+    return _verdict(frames)
+
+
+def cover_filter(size: tuple[int, int] = FRAME_SIZE) -> str:
+    w, h = size
+    return f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1,fps={FPS}"
+
+
+ZOOM_AMOUNT = 0.06   # the picture grows 6 % over the scene: noticeable as movement, never as a crop
+
+
+def zoom_filter(duration: float) -> str:
+    """A slow push-in that starts at 1.00x and reaches 1.06x at the end of THIS scene, centred. Applied per scene because
+    FFmpeg's zoompan writes wrong timestamps when it runs across a long joined video (see visual_effects.build_visual_filter)."""
+    frames = max(int(round(duration * FPS)), 1)
+    w, h = FRAME_SIZE
+    return (f"zoompan=z='1+{ZOOM_AMOUNT}*on/{frames}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={w}x{h}:fps={FPS}")
+
+
+def render_stock_scene(src: str | Path, start: float, duration: float, dst: str | Path, ffmpeg: str = "ffmpeg",
+                       zoom: bool = False) -> None:
+    """Cover-crops `duration` seconds of `src` (from `start`, looping when the clip is shorter) into a 1080x1920 scene file,
+    with a slow push-in when `zoom` is on."""
+    vf = cover_filter() + ("," + zoom_filter(duration) if zoom else "")
+    subprocess.run(
+        [ffmpeg, "-y", "-v", "error", "-stream_loop", "-1", "-ss", f"{max(start, 0):.3f}", "-i", str(src),
+         "-t", f"{duration:.3f}", "-vf", vf, *SCENE_ENCODE, str(dst)],
+        check=True, capture_output=True,
+    )
+
+
+def render_color_scene(color: tuple[int, int, int], duration: float, dst: str | Path, ffmpeg: str = "ffmpeg") -> None:
+    """Solid brand-colour scene, used when no stock clip is available."""
+    w, h = FRAME_SIZE
+    hex_color = "0x%02x%02x%02x" % tuple(color)
+    subprocess.run(
+        [ffmpeg, "-y", "-v", "error", "-f", "lavfi", "-i", f"color=c={hex_color}:s={w}x{h}:r={FPS}:d={duration:.3f}",
+         "-vf", "setsar=1", *SCENE_ENCODE, str(dst)],
+        check=True, capture_output=True,
+    )

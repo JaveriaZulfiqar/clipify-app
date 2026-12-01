@@ -12,6 +12,7 @@ footage is a quality improvement, not a hard dependency.
 """
 import os
 import re
+import threading
 
 import httpx
 
@@ -161,10 +162,18 @@ def search_video(query_text: str) -> str | None:
 
 
 def download_video(url: str, dest_path: str) -> str:
-    with httpx.Client(timeout=30, follow_redirects=True) as client:
-        with client.stream("GET", url) as resp:
-            resp.raise_for_status()
-            with open(dest_path, "wb") as f:
-                for chunk in resp.iter_bytes(chunk_size=1 << 16):
-                    f.write(chunk)
+    # Written under a private name and renamed when complete: scenes are fetched in parallel, and a reader (or a second download of
+    # the same clip) must never see a half-written file.
+    tmp_path = f"{dest_path}.{threading.get_ident()}.part"
+    try:
+        with httpx.Client(timeout=30, follow_redirects=True) as client:
+            with client.stream("GET", url) as resp:
+                resp.raise_for_status()
+                with open(tmp_path, "wb") as f:
+                    for chunk in resp.iter_bytes(chunk_size=1 << 16):
+                        f.write(chunk)
+        os.replace(tmp_path, dest_path)
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
     return dest_path

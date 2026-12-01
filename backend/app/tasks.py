@@ -2,6 +2,7 @@ import asyncio
 import os
 import shutil
 import subprocess
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -9,7 +10,7 @@ from pathlib import Path
 from app.celery_app import celery_app
 from app.database import SessionLocal
 from app.models import PipelineJob, Artifact, ArtifactType, PipelineStage, PipelineStatus, PublishJob, PublishStatus, Account, Project, BrandKit, User
-from app.services import storage, clip_checks, stock_footage, consistency, scene_plan, output_validation
+from app.services import storage, clip_checks, stock_footage, consistency, scene_plan, output_validation, encode
 from app.services.artifacts import save_artifact
 from app.services.transcription import transcribe_words, WordTiming
 from app.services.video_editing import plan_scenes, words_to_srt, words_to_word_srt, scenes_to_srt, scene_text
@@ -106,6 +107,8 @@ def assemble_video(
     """
     db = SessionLocal()
     work_dir = Path(f"/tmp/video_jobs/{job_id}")
+    t_start = time.perf_counter()
+    marks: dict[str, float] = {}
     try:
         job = db.query(PipelineJob).filter(PipelineJob.id == job_id).first()
         if job is None:
@@ -153,6 +156,7 @@ def assemble_video(
         # and stretch the last scene to the end of the audio.
         audio_seconds = consistency.probe_duration(voice_path)
         words_fixed += consistency.fill_missing_tail(words, spoken_script, audio_seconds) if spoken_script else 0
+        marks["listen"] = time.perf_counter() - t_start
         scenes = plan_scenes(words, style)
         if audio_seconds and scenes and scenes[-1].end < audio_seconds - 0.2:
             scenes[-1].end = audio_seconds
@@ -196,9 +200,10 @@ def assemble_video(
             stock_ids_out=stock_ids,
             presenter_fast=presenter_fast,
             visuals=visuals, sources_out=sources, transition=transition,
-            sfx=sfx, sfx_volume=sfx_volume,
+            sfx=sfx, sfx_volume=sfx_volume, zoom=zoom,
         )
 
+        marks["scenes"] = time.perf_counter() - t_start
         srt_path = str(work_dir / "captions.srt")
         source_lang = voice_language or "en"
         target_lang = subtitle_language or source_lang
@@ -220,24 +225,17 @@ def assemble_video(
         Path(ass_path).write_text(build_caption_ass(srt_text, caption_style, caption_position, caption_font, caption_font_size, platform=platform))
 
         publish_progress(job_id, "encoding", "Adding color grading and encoding your reel…")
-        # Two passes, not one combined -vf chain: graded.mp4 (color/zoom/
-        # aspect, no captions) is kept as a sibling file precisely so
-        # anything that needs a clean frame later — thumbnail generation —
-        # doesn't have to pull one out of final.mp4 and get whatever caption
-        # text was burned in at that timestamp along with it.
+        # graded.mp4 (colour/zoom/aspect, no captions) stays a sibling file so anything that needs a clean frame later (thumbnails,
+        # the "replace a section" edit) does not get caption text burned into it. Both files come out of ONE FFmpeg run that
+        # decodes and filters the video once (services/encode.py); two separate passes cost 120 s on a 66 s video.
         graded_path = str(work_dir / "graded.mp4")
-        subprocess.run(
-            [FFMPEG, "-y", "-i", raw_path, "-vf", build_visual_filter(platform, brightness, contrast, saturation, zoom),
-             "-c:v", "libx264", "-preset", "veryfast", "-c:a", "aac", graded_path],
-            check=True, capture_output=True,
-        )
         final_path = str(work_dir / "final.mp4")
-        subprocess.run(
-            [FFMPEG, "-y", "-i", graded_path, "-vf", build_ass_filter(ass_path),
-             "-c:v", "libx264", "-preset", "veryfast", "-c:a", "copy", final_path],
-            check=True, capture_output=True,
+        encode.grade_and_caption(
+            raw_path, build_visual_filter(platform, brightness, contrast, saturation, zoom), build_ass_filter(ass_path),
+            graded_path, final_path, FFMPEG,
         )
 
+        marks["encode"] = time.perf_counter() - t_start
         # Integrity check of the file the user will get (size, fps, codecs, audio
         # present, as long as the voice). A file that is unusable fails the render
         # here instead of being uploaded; smaller differences are recorded below
@@ -306,6 +304,8 @@ def assemble_video(
             "footage_plan": bool(visuals),
             "transition": transition,
             "sfx": sfx, "sfx_volume": sfx_volume,
+            # Seconds since the render started, at the end of each stage (so the slow stage is visible, not guessed).
+            "timings_s": {k: round(v, 1) for k, v in marks.items()},
             "captions_fixed": words_fixed,
             "caption_match": round(caption_match, 3) if caption_match is not None else None,
             "length_gap_s": round(abs((video_seconds or 0) - (voice_seconds or 0)), 2) if (video_seconds and voice_seconds) else None,

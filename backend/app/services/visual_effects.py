@@ -38,18 +38,18 @@ def build_visual_filter(
     zoom: bool = True,
     fps: int = 24,
 ) -> str:
-    """FFmpeg -vf filter string: aspect crop/scale + color/contrast + a mild
-    clarity boost + subtle zoom for movement over otherwise-static scene
-    backgrounds. `zoompan` here (not MoviePy) is the fix for the load-test
-    finding above — same visual effect, at FFmpeg-native speed."""
+    """FFmpeg -vf filter string: aspect crop/scale + colour/contrast + a mild clarity boost.
+
+    `zoom` is accepted for compatibility but no longer adds a filter here. The old global `zoompan` (one zoom accumulating over the
+    whole video) made FFmpeg write wrong timestamps on a joined multi-scene file: a 65 s video came out 54.7 s long, so the picture
+    ended 10 s before the narration. The slow push-in now happens per scene, where it is correct (scene_render.zoom_filter)."""
     aspect = ASPECT_RATIO_FILTERS.get(platform, ASPECT_RATIO_FILTERS["youtube"])
-    eq = f"eq=brightness={brightness}:contrast={contrast}:saturation={saturation}"
     sharpen = "unsharp=5:5:0.8:5:5:0.0"
     filters = [aspect]
-    if zoom:
-        # Slow linear zoom from 1.0x to ~1.08x over each scene's frames.
-        filters.append(f"zoompan=z='min(zoom+0.0006,1.08)':d=1:s=1080x1920:fps={fps}")
-    filters += [eq, sharpen]
+    if (brightness, contrast, saturation) != (0.0, 1.0, 1.0):
+        # With the default settings eq changes nothing, so it is left out instead of touching every pixel of every frame.
+        filters.append(f"eq=brightness={brightness}:contrast={contrast}:saturation={saturation}")
+    filters.append(sharpen)
     return ",".join(filters)
 
 

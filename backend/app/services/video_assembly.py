@@ -34,12 +34,13 @@ import random
 import shutil
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from moviepy import ColorClip, VideoFileClip
 from moviepy.video.fx import Loop
 
-from app.services import ai_video, clip_rerank, consistency, presenter, stock_footage, transitions
+from app.services import ai_video, clip_rerank, consistency, presenter, scene_render, stock_footage, transitions
 from app.services import sfx as sfx_service
 from app.services.video_editing import Scene, scene_text as _scene_text
 
@@ -86,6 +87,19 @@ def _fit_to_duration(path: Path, duration: float, random_start: bool = True) -> 
     return clip.with_duration(duration)
 
 
+def _stock_candidates(text: str, query: str | None) -> list[dict]:
+    """Stock clips for a scene, best first: the planned query's results, then (re-ranked) the scene's own words."""
+    candidates = stock_footage.find_videos(query) if query else []
+    if clip_rerank.enabled():
+        # The same pool the human-rated benchmark used: the planned query's results plus the scene's own words' results.
+        seen = {c["id"] for c in candidates}
+        candidates += [c for c in stock_footage.find_videos(text) if c["id"] not in seen]
+        candidates = clip_rerank.rerank(text, candidates)
+    elif not candidates:
+        candidates = stock_footage.find_videos(text)
+    return candidates
+
+
 def generate_segment_clip(
     text: str, duration: float, work_dir: Path, index: int = 0, ai_video_enabled: bool = False,
     skip_ids: set[str] | None = None, ai_text: str | None = None, query: str | None = None,
@@ -117,14 +131,7 @@ def generate_segment_clip(
             except Exception:
                 pass
     skip = skip_ids or set()
-    candidates = stock_footage.find_videos(query) if query else []
-    if clip_rerank.enabled():
-        # The same pool the human-rated benchmark used: the planned query's results plus the scene's own words' results.
-        seen = {c["id"] for c in candidates}
-        candidates += [c for c in stock_footage.find_videos(text) if c["id"] not in seen]
-        candidates = clip_rerank.rerank(text, candidates)
-    elif not candidates:
-        candidates = stock_footage.find_videos(text)
+    candidates = _stock_candidates(text, query)
     # `avoid_ids`: clips already used earlier in this video — preferred last, so one clip does not appear twice when a
     # fresh alternative exists.
     for cand in stock_footage.prefer_unused(candidates, skip, avoid_ids or set()):
@@ -227,13 +234,73 @@ def _scene_clip(
     return background
 
 
+def _prefetch_candidates(text: str, query: str | None, wd: Path) -> list[dict]:
+    """Runs in a worker thread: finds a scene's stock clips and downloads the two likeliest, so the network wait of scene N+1
+    overlaps with the encoding of scene N."""
+    candidates = _stock_candidates(text, query)
+    for cand in candidates[:2]:
+        try:
+            dest = wd / f"stock_{cand['id']}.mp4"
+            if not dest.exists():
+                stock_footage.download_video(cand["link"], str(dest))
+        except Exception:  # noqa: BLE001  (the build step downloads again and falls back)
+            pass
+    return candidates
+
+
+def _build_scenes_fast(scenes, wd: Path, visuals, slots, fade: float, scene_paths: list, used_stock: set,
+                       stock_ids_out, sources_out, on_progress, zoom: bool = False) -> None:
+    """One FFmpeg command per scene; footage for every scene is looked up in parallel while earlier scenes are encoding."""
+    pool = ThreadPoolExecutor(max_workers=4)
+    try:
+        futures = [
+            pool.submit(_prefetch_candidates, _scene_text(sc), (visuals[i] if visuals and i < len(visuals) else {}).get("query"), wd)
+            for i, sc in enumerate(scenes)
+        ]
+        for i, sc in enumerate(scenes):
+            duration = slots[i] + (fade if i < len(scenes) - 1 else 0.0)   # the tail that the next scene fades in over
+            dst = wd / f"scene_{i:03d}.mp4"
+            try:
+                candidates = futures[i].result(timeout=120)
+            except Exception:  # noqa: BLE001
+                candidates = []
+            stock_id, source = None, "color"
+            for cand in stock_footage.prefer_unused(candidates, set(), used_stock):
+                try:
+                    src = wd / f"stock_{cand['id']}.mp4"
+                    if not src.exists():
+                        stock_footage.download_video(cand["link"], str(src))
+                    clip_len = scene_render.probe_duration(src) or 0.0
+                    start = random.uniform(0, clip_len - duration) if clip_len > duration else 0.0
+                    if scene_render.frame_problem(src, start, duration, FFMPEG) is not None:
+                        continue
+                    scene_render.render_stock_scene(src, start, duration, dst, FFMPEG, zoom=zoom)
+                    stock_id, source = cand["id"], "stock"
+                    break
+                except Exception:  # noqa: BLE001
+                    continue
+            if source == "color":
+                scene_render.render_color_scene(BACKGROUND_COLORS[i % len(BACKGROUND_COLORS)], duration, dst, FFMPEG)
+            if stock_id:
+                used_stock.add(stock_id)
+            if stock_ids_out is not None:
+                stock_ids_out.append(stock_id)
+            if sources_out is not None:
+                sources_out.append(source)
+            scene_paths.append(dst)
+            if on_progress:
+                on_progress(i + 1, len(scenes))
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
 def assemble_scenes(
     scenes: list[Scene], voiceover_path: str, output_path: str,
     work_dir: str | None = None, on_progress=None, ai_video_enabled: bool = False,
     presenter_style: str | None = None, presenter_portrait_path: str | None = None,
     presenter_slot: str = "top", stock_ids_out: list | None = None, presenter_fast: bool = False,
     visuals: list | None = None, sources_out: list | None = None,
-    transition: str = "none", sfx: str = "none", sfx_volume: int = 50,
+    transition: str = "none", sfx: str = "none", sfx_volume: int = 50, zoom: bool = False,
 ) -> str:
     """`on_progress`, if given, is called as on_progress(index, total) after
     each scene finishes rendering — the one part of assembly slow enough
@@ -249,29 +316,35 @@ def assemble_scenes(
     used_stock: set[str] = set()
     fade = transitions.FADE_SECONDS if (transition == "crossfade" and len(scenes) > 1) else 0.0
     slots = [max(sc.end - sc.start, 0.5) for sc in scenes]       # each scene's slot, without the cross-fade tail
-    for i, s in enumerate(scenes):
-        clip = _scene_clip(
-            s, i, wd, ai_video_enabled=ai_video_enabled,
-            presenter_style=presenter_style, presenter_portrait_path=presenter_portrait_path, voiceover_path=voiceover_path,
-            presenter_slot=presenter_slot, presenter_fast=presenter_fast,
-            visual=visuals[i] if visuals and i < len(visuals) else None, avoid_ids=used_stock,
-            extend=fade if i < len(scenes) - 1 else 0.0,            # the tail that the next scene fades in over
-        )
-        if getattr(clip, "stock_id", None):
-            used_stock.add(clip.stock_id)
-        if stock_ids_out is not None:
-            stock_ids_out.append(getattr(clip, "stock_id", None))
-        if sources_out is not None:
-            sources_out.append(getattr(clip, "source", None))
-        scene_path = wd / f"scene_{i:03d}.mp4"
-        clip.write_videofile(
-            str(scene_path), fps=24, codec="libx264", audio=False,
-            threads=os.cpu_count() or 2, logger=None,
-        )
-        clip.close()
-        scene_paths.append(scene_path)
-        if on_progress:
-            on_progress(i + 1, len(scenes))
+    # Plain footage scenes (no presenter overlay, no AI video) are built with FFmpeg alone; the MoviePy route below stays for the
+    # presenter and AI-video scenes, which composite several layers.
+    use_fast = not ai_video_enabled and not (presenter_style and presenter_portrait_path and voiceover_path)
+    if use_fast:
+        _build_scenes_fast(scenes, wd, visuals, slots, fade, scene_paths, used_stock, stock_ids_out, sources_out, on_progress, zoom)
+    else:
+        for i, s in enumerate(scenes):
+            clip = _scene_clip(
+                s, i, wd, ai_video_enabled=ai_video_enabled,
+                presenter_style=presenter_style, presenter_portrait_path=presenter_portrait_path, voiceover_path=voiceover_path,
+                presenter_slot=presenter_slot, presenter_fast=presenter_fast,
+                visual=visuals[i] if visuals and i < len(visuals) else None, avoid_ids=used_stock,
+                extend=fade if i < len(scenes) - 1 else 0.0,            # the tail that the next scene fades in over
+            )
+            if getattr(clip, "stock_id", None):
+                used_stock.add(clip.stock_id)
+            if stock_ids_out is not None:
+                stock_ids_out.append(getattr(clip, "stock_id", None))
+            if sources_out is not None:
+                sources_out.append(getattr(clip, "source", None))
+            scene_path = wd / f"scene_{i:03d}.mp4"
+            clip.write_videofile(
+                str(scene_path), fps=24, codec="libx264", audio=False,
+                threads=os.cpu_count() or 2, logger=None,
+            )
+            clip.close()
+            scene_paths.append(scene_path)
+            if on_progress:
+                on_progress(i + 1, len(scenes))
 
     # Stream-copy concat — every scene file shares the same codec/fps/frame
     # size (all normalized by _fit_vertical/ColorClip to FRAME_SIZE and

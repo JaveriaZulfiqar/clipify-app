@@ -40,13 +40,13 @@ def main(project_id: str, style: str = "storytelling", keep: bool = False) -> No
     from app.services.visual_effects import build_ass_filter, build_caption_ass, build_visual_filter
 
     # Time the expensive building blocks wherever they are called from.
-    stock_footage.find_videos = timed("stock search (Pexels API)", stock_footage.find_videos)
-    stock_footage.download_video = timed("stock download", stock_footage.download_video)
+    stock_footage.find_videos = timed("stock search (Pexels API, summed over threads)", stock_footage.find_videos)
+    stock_footage.download_video = timed("stock download (summed over threads)", stock_footage.download_video)
     clip_rerank.rerank = timed("CLIP rerank", clip_rerank.rerank)
-    consistency.frame_problem = timed("black-frame check", consistency.frame_problem)
-    va._fit_to_duration = timed("MoviePy open+resize+crop", va._fit_to_duration)
-    from moviepy import VideoClip
-    VideoClip.write_videofile = timed("MoviePy encode per scene", VideoClip.write_videofile)
+    from app.services import scene_render
+    scene_render.frame_problem = timed("black-frame check", scene_render.frame_problem)
+    scene_render.render_stock_scene = timed("ffmpeg scene encode", scene_render.render_stock_scene)
+    scene_render.render_color_scene = timed("ffmpeg colour scene", scene_render.render_color_scene)
     real_run = subprocess.run
 
     def run(cmd, *a, **k):
@@ -92,25 +92,29 @@ def main(project_id: str, style: str = "storytelling", keep: bool = False) -> No
     visuals = step("plan footage (LLM)", lambda: scene_plan.plan_visuals([scene_text(s) for s in scenes], script_text[:300]))
 
     raw = str(wd / "raw.mp4")
-    step("build scenes + join + mux", lambda: va.assemble_scenes(scenes, voice_path, raw, work_dir=str(wd), visuals=visuals))
+    step("build scenes + join + mux", lambda: va.assemble_scenes(scenes, voice_path, raw, work_dir=str(wd), visuals=visuals, zoom=True))
 
     srt = words_to_word_srt(words)
     ass = wd / "captions.ass"
     ass.write_text(build_caption_ass(srt, "bold", "bottom", None, None, platform="youtube"))
     ffmpeg = va.FFMPEG
     graded, final = str(wd / "graded.mp4"), str(wd / "final.mp4")
-    step("grade pass (zoom, colour)", lambda: run(
-        [ffmpeg, "-y", "-i", raw, "-vf", build_visual_filter("youtube", 0.0, 1.0, 1.0, True),
-         "-c:v", "libx264", "-preset", "veryfast", "-c:a", "aac", graded], check=True, capture_output=True))
-    step("caption pass (burn-in)", lambda: run(
-        [ffmpeg, "-y", "-i", graded, "-vf", build_ass_filter(str(ass)),
-         "-c:v", "libx264", "-preset", "veryfast", "-c:a", "copy", final], check=True, capture_output=True))
+    from app.services import encode
+    step("grade + captions, one pass (graded.mp4 and final.mp4)", lambda: encode.grade_and_caption(
+        raw, build_visual_filter("youtube", 0.0, 1.0, 1.0, True), build_ass_filter(str(ass)), graded, final, ffmpeg))
 
     total = time.perf_counter() - t_all
     print("\n== steps (seconds)")
     for name, s in steps:
         print(f"{s:7.1f}  {name}")
     print(f"{total:7.1f}  TOTAL  (video is {audio_seconds:.0f}s long)")
+    for name, f in (("graded.mp4", graded), ("final.mp4", final)):
+        def dur(sel):
+            return real_run(["ffprobe", "-v", "error", "-select_streams", sel, "-show_entries", "stream=duration", "-of", "csv=p=0", f],
+                            capture_output=True, text=True).stdout.strip()
+        v, a = dur("v:0"), dur("a:0")
+        flag = "" if v and a and abs(float(v) - float(a)) < 0.5 else "   <-- PICTURE AND SOUND DIFFER"
+        print(f"   {name}: picture {v}s, sound {a}s{flag}")
     print("\n== inside 'build scenes' (summed over calls)")
     for label, s in sorted(TIMES.items(), key=lambda kv: -kv[1]):
         print(f"{s:7.1f}  {label}  x{COUNTS[label]}")

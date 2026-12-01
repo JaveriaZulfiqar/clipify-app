@@ -18,7 +18,8 @@ import subprocess
 EXPECTED = {"width": 1080, "height": 1920, "fps": 24.0, "video_codec": "h264", "audio_codec": "aac", "pix_fmt": "yuv420p"}
 FPS_TOLERANCE = 0.6
 LENGTH_TOLERANCE_S = 1.0   # video vs voiceover
-DRIFT_TOLERANCE_S = 0.5    # video stream vs audio stream inside the file
+DRIFT_TOLERANCE_S = 0.5    # video stream vs audio stream inside the file: recorded and shown
+DRIFT_FATAL_S = 2.0        # beyond this the picture ends well before (or after) the voice: the file is not worth publishing
 MIN_BYTES = 10_000
 
 
@@ -81,7 +82,9 @@ def evaluate_probe(info: dict, size_bytes: int, expected: dict | None = None, vo
         if v_len is not None and a_len is not None:
             drift = abs(v_len - a_len)
             checks["av_drift_s"] = round(drift, 3)
-            if drift > DRIFT_TOLERANCE_S:
+            if drift > DRIFT_FATAL_S:
+                critical.append(f"the picture and the sound differ by {drift:.1f}s: the video ends {'before' if v_len < a_len else 'after'} the voice")
+            elif drift > DRIFT_TOLERANCE_S:
                 problems.append(f"picture and sound differ by {drift:.1f}s inside the file")
 
     if voice_seconds and duration:

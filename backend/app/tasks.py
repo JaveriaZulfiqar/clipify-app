@@ -18,7 +18,7 @@ from app.services.translation import translate_lines, LANGUAGE_LABELS
 from app.services.visual_effects import build_visual_filter, build_caption_ass, build_ass_filter, build_watermark_filter, build_watermark_image_filter_complex, EXPORT_ASPECT_FILTERS
 from app.services.highlight_detection import pick_highlight_segments
 from app.services.ws_events import publish_progress
-from app.services.token_refresh import get_valid_google_access_token
+from app.services.token_refresh import get_valid_google_access_token, GoogleReauthRequired
 from app.services.youtube_publish import upload_video, set_thumbnail, explain_thumbnail_error
 from app.services.facebook_publish import upload_reel
 from app.services.analytics import pull_youtube_stats, pull_facebook_stats
@@ -44,6 +44,8 @@ def _is_auth_error(platform: str, exc: Exception) -> bool:
     on the error text each one is documented to return.
     """
     message = str(exc)
+    if isinstance(exc, GoogleReauthRequired):
+        return True
     if platform == "youtube":
         # Raised directly by get_valid_google_access_token, or by the
         # googleapiclient HttpError string form (e.g. "<HttpError 401 ...>").

@@ -18,7 +18,7 @@ from mcp.server.mcpserver.server import MCPServer
 
 # Started as a stand-alone script, so make the backend package importable (the language-model helper lives there).
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from app.services import llm_provider  # noqa: E402
+from app.services import llm_provider, trends  # noqa: E402
 
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", "..", ".env"))
 
@@ -34,31 +34,12 @@ mcp = MCPServer("clipify-mcp")
 # for the daily-trending list and unset (worldwide) for related-queries,
 # so results were never actually localized to Clipify's own market.
 TRENDS_GEO = os.getenv("TRENDS_GEO", "PK")               # pytrends `geo=` code (ISO 3166-1 alpha-2)
-TRENDS_PN = os.getenv("TRENDS_PN", "pakistan")            # pytrends `pn=` name for trending_searches
 
 
 def _fetch_trends(query: str) -> str:
-    try:
-        from pytrends.request import TrendReq
-        pt = TrendReq(hl="en-US", tz=360, timeout=(10, 25))
-        pt.build_payload([query], timeframe="now 7-d", gprop="youtube", geo=TRENDS_GEO)
-        related = pt.related_queries()
-        terms = []
-        if query in related:
-            top = related[query].get("top")
-            rising = related[query].get("rising")
-            if top is not None and not top.empty:
-                terms += top["query"].tolist()[:10]
-            if rising is not None and not rising.empty:
-                terms += rising["query"].tolist()[:10]
-        try:
-            trending = pt.trending_searches(pn=TRENDS_PN)
-            terms += trending[0].tolist()[:10]
-        except OSError:
-            pass
-        return ", ".join(terms) if terms else query
-    except Exception:
-        return query
+    """Search terms around the topic, or "" when no source had any (the caller then says the ideas are not based on live data).
+    The work is in services/trends.py: YouTube search suggestions plus Google Trends, each allowed to fail alone."""
+    return trends.fetch(query, TRENDS_GEO)
 
 
 async def _groq(prompt: str) -> str:

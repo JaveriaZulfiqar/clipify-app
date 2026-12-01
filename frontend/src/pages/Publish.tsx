@@ -18,6 +18,7 @@ interface LinkedAccountLite {
   id: string;
   platform: string;
   display_name: string | null;
+  needs_reauth?: boolean;
 }
 
 type JobStatus = "pending" | "uploading" | "published" | "failed" | "scheduled" | "canceled";
@@ -204,6 +205,10 @@ const Publish = () => {
   const handlePublish = async () => {
     if (!project?.projectId) { setError("Open a project with an assembled video first."); return; }
     if (selectedIds.length === 0) { setError("Select at least one platform to publish to."); return; }
+    if (accounts.some((a) => selectedIds.includes(a.id) && a.needs_reauth)) {
+      setError("Reconnect the account marked \"Reconnect needed\" first (Accounts page), or untick it.");
+      return;
+    }
     if (!title.trim()) { setError("Give the video a title."); return; }
 
     let scheduled_at: string | null = null;
@@ -339,11 +344,21 @@ const Publish = () => {
                             ${selected ? "bg-primary text-primary-foreground border-primary" : "bg-secondary text-foreground border-transparent hover:bg-secondary/80"}`}
                         >
                           <Icon size={14} /> {acc.display_name ?? acc.platform}
+                          {acc.needs_reauth && <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-300">Reconnect needed</span>}
                           {selected && <CheckCircle2 size={13} />}
                         </button>
                       );
                     })}
                   </div>
+                  {accounts.some((a) => a.needs_reauth) && (
+                    <div className="mt-2 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-200/90">
+                      <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+                      <span>
+                        YouTube no longer accepts the saved permission for {accounts.filter((a) => a.needs_reauth).map((a) => a.display_name ?? a.platform).join(", ")}.
+                        {" "}<Link to="/accounts" className="text-primary underline">Reconnect it on the Accounts page</Link>, then come back and publish.
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 <div>

@@ -112,19 +112,27 @@ function UserFooter({ collapsed }: { collapsed?: boolean }) {
   );
 }
 
-export function AppSidebar() {
+interface AppSidebarProps {
+  /** Phone navigation sheet: controlled by DashboardLayout so the bottom "More" tab opens the same menu. */
+  menuOpen?: boolean;
+  onMenuOpenChange?: (open: boolean) => void;
+}
+
+export function AppSidebar({ menuOpen, onMenuOpenChange }: AppSidebarProps = {}) {
   const [collapsed, setCollapsed] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const mobileOpen = menuOpen ?? ownOpen;
+  const setMobileOpen = onMenuOpenChange ?? setOwnOpen;
 
   return (
     <>
       {/* Mobile top bar — there was previously no navigation at all below the
           md breakpoint (the desktop aside is `hidden md:flex`). */}
-      <div className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-card px-4 md:hidden">
+      <div className="flex h-12 shrink-0 items-center justify-between border-b border-border bg-card px-4 pt-[env(safe-area-inset-top)] md:hidden">
         <Logo />
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           <SheetTrigger asChild>
-            <button className="text-foreground/70 hover:text-foreground" aria-label="Open navigation">
+            <button className="flex h-10 w-10 items-center justify-center rounded-lg text-foreground/70 hover:bg-secondary hover:text-foreground" aria-label="Open navigation">
               <Menu className="h-5 w-5" />
             </button>
           </SheetTrigger>

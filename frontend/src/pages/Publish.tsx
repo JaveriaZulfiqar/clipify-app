@@ -316,7 +316,7 @@ const Publish = () => {
               {!project?.projectId && (
                 <div className="rounded-lg border border-primary/30 bg-primary/5 p-3.5 text-sm text-foreground flex items-center gap-3">
                   <FolderOpen size={16} className="text-primary shrink-0" />
-                  No project selected. <Link to="/projects" className="text-primary hover:underline ml-1">Open one</Link> with an assembled video first.
+                  <span>No project selected. <Link to="/projects" className="text-primary hover:underline ml-1">Open one</Link> with an assembled video first.</span>
                 </div>
               )}
               {accounts.length === 0 && (

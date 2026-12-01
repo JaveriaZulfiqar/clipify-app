@@ -542,7 +542,7 @@ const Video = () => {
           {!project?.projectId && (
             <div className="mb-4 rounded-lg border border-primary/30 bg-primary/5 p-3.5 text-sm text-foreground flex items-center gap-3">
               <FolderOpen size={16} className="text-primary shrink-0" />
-              No project selected. <Link to="/new-project" className="text-primary hover:underline">Create one</Link> and generate a voiceover first.
+              <span>No project selected. <Link to="/new-project" className="text-primary hover:underline">Create one</Link> and generate a voiceover first.</span>
             </div>
           )}
 

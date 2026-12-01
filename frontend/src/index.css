@@ -142,12 +142,12 @@ input[type="range"] {
 input[type="range"]::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 9999px;
-  background: hsl(var(--secondary));
+  background: hsl(var(--foreground) / 0.18);
 }
 input[type="range"]::-moz-range-track {
   height: 6px;
   border-radius: 9999px;
-  background: hsl(var(--secondary));
+  background: hsl(var(--foreground) / 0.18);
 }
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -169,6 +169,12 @@ input[type="range"]::-moz-range-thumb {
   border: 2px solid hsl(var(--background));
   box-shadow: 0 1px 4px hsl(var(--foreground) / 0.25);
   cursor: pointer;
+}
+/* A finger needs a bigger handle and a taller hit area than a mouse pointer does. */
+@media (pointer: coarse) {
+  input[type="range"] { height: 2rem; }
+  input[type="range"]::-webkit-slider-thumb { height: 26px; width: 26px; margin-top: -10px; }
+  input[type="range"]::-moz-range-thumb { height: 26px; width: 26px; }
 }
 input[type="range"]:focus-visible {
   outline: none;

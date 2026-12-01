@@ -25,7 +25,32 @@ export function PipelineStepper({ current }: { current: PipelineStage }) {
   const previous = currentIndex > 0 ? STEPS[currentIndex - 1] : null;
 
   return (
-    <nav aria-label="Pipeline stage" className="flex items-center gap-3 overflow-x-auto">
+    <>
+    {/* Phone: one line saying where you are, and six tappable segments. The full icon row needs more width than a phone has. */}
+    <nav aria-label="Pipeline stage" className="w-full md:hidden">
+      <div className="flex items-baseline justify-between text-xs">
+        <span className="font-semibold text-primary">Step {currentIndex + 1} of {STEPS.length} · {STEPS[currentIndex].label}</span>
+        {previous && (
+          <Link to={previous.to} className="flex min-h-8 items-center gap-1 text-muted-foreground hover:text-foreground">
+            <ArrowLeft size={12} /> {previous.label}
+          </Link>
+        )}
+      </div>
+      <div className="mt-1.5 flex gap-1">
+        {STEPS.map((step, i) => (
+          <Link
+            key={step.key}
+            to={step.to}
+            aria-label={step.label}
+            aria-current={step.key === current ? "step" : undefined}
+            className="flex h-4 flex-1 items-center"
+          >
+            <span className={cn("h-1.5 w-full rounded-full", i <= currentIndex ? "bg-primary" : "bg-border")} />
+          </Link>
+        ))}
+      </div>
+    </nav>
+    <nav aria-label="Pipeline stage" className="hidden items-center gap-3 overflow-x-auto md:flex">
       {previous && (
         <Link
           to={previous.to}
@@ -63,5 +88,6 @@ export function PipelineStepper({ current }: { current: PipelineStage }) {
         );
       })}
     </nav>
+    </>
   );
 }

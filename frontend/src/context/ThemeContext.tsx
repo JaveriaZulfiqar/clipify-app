@@ -10,8 +10,12 @@ interface ThemeContextType {
 
 const ThemeContext = createContext<ThemeContextType | null>(null);
 
+// The phone's status bar takes this colour, so it matches the top bar (bg-card) instead of staying orange in both themes.
+const BROWSER_BAR_COLOR: Record<Theme, string> = { dark: "#151a1e", light: "#ffffff" };
+
 function applyTheme(theme: Theme) {
   document.documentElement.classList.toggle("dark", theme === "dark");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", BROWSER_BAR_COLOR[theme]);
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {

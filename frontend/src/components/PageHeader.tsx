@@ -1,8 +1,11 @@
 import { ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { ChevronLeft } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useMobileChrome } from "@/components/MobileChrome";
 
 interface PageHeaderProps {
   icon: LucideIcon;
@@ -36,8 +39,34 @@ export function PageHeader({ icon: Icon, title, subtitle, stepper, actions, size
   const location = useLocation();
   // location.key is "default" on the first page of a session (opened by link or refresh): there is nothing to go back to, so go to the dashboard.
   const goBack = () => (location.key === "default" ? navigate("/") : navigate(-1));
+
+  // On a phone the page's main buttons leave the header and sit in the bar above the tab bar (see DashboardLayout), so they are
+  // always in thumb reach. Until that bar exists (the first frame) nothing is shown rather than a flash in the wrong place.
+  const isMobile = useIsMobile();
+  const { actionSlot } = useMobileChrome();
+  const actionsOnPhone = Boolean(actions) && isMobile;
+  const phoneBar =
+    actionsOnPhone && actionSlot
+      ? createPortal(
+          <div
+            className={cn(
+              "flex items-center gap-2 border-t border-border bg-card/95 px-3 py-2.5 backdrop-blur",
+              // Bigger touch targets and one clearly dominant button: the last child is the page's main action.
+              // A fixed-size icon button (shrink-0, like the theme toggle) keeps its width; labelled buttons share the rest.
+              "[&>a]:min-h-11 [&>a]:flex-1 [&>a]:justify-center [&>a]:text-sm",
+              "[&>button]:min-h-11 [&>button]:justify-center [&>button]:text-sm [&>button:not(.shrink-0)]:flex-1",
+              "[&>button.shrink-0]:h-11 [&>button.shrink-0]:w-11",
+            )}
+          >
+            {actions}
+          </div>,
+          actionSlot,
+        )
+      : null;
+
   return (
-    <div className="shrink-0 border-b border-border bg-background/95 px-6 py-3.5">
+    <div className="shrink-0 border-b border-border bg-background/95 px-4 py-2.5 md:px-6 md:py-3.5">
+      {phoneBar}
       <div className={cn("flex flex-wrap items-center justify-between gap-x-6", isLg && "py-1.5")}>
         <div className="flex min-w-0 items-center gap-3">
           {back && !isLg && (
@@ -68,14 +97,14 @@ export function PageHeader({ icon: Icon, title, subtitle, stepper, actions, size
             >
               {title}
             </h1>
-            {subtitle && <p className={cn("truncate text-muted-foreground", isLg ? "text-sm mt-0.5" : "text-xs")}>{subtitle}</p>}
+            {subtitle && <p className={cn("truncate text-muted-foreground", isLg ? "text-sm mt-0.5" : "hidden text-xs md:block")}>{subtitle}</p>}
           </div>
         </div>
 
-        {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+        {actions && !isMobile && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       </div>
 
-      {stepper && <div className="mt-2.5 flex justify-start lg:justify-center">{stepper}</div>}
+      {stepper && <div className="mt-2 flex justify-start md:mt-2.5 lg:justify-center">{stepper}</div>}
     </div>
   );
 }

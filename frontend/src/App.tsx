@@ -29,6 +29,7 @@ import AuthSuccess from "./pages/AuthSuccess.tsx";
 import VerifyTwoFactor from "./pages/VerifyTwoFactor.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import Share from "./pages/Share.tsx";
+import { Privacy, Terms } from "./pages/Legal.tsx";
 
 const queryClient = new QueryClient();
 
@@ -42,6 +43,8 @@ const App = () => (
           <BrowserRouter>
             <Routes>
               <Route path="/login" element={<Login />} />
+              <Route path="/privacy" element={<Privacy />} />
+              <Route path="/terms" element={<Terms />} />
               <Route path="/share/:token" element={<Share />} />
               <Route path="/auth/success" element={<AuthSuccess />} />
               <Route path="/auth/verify-2fa" element={<VerifyTwoFactor />} />

@@ -90,6 +90,8 @@ const Login = () => {
 
           <footer className="mt-10 flex items-center justify-center gap-4 text-xs text-muted-foreground">
             <span>© 2026 CLIPIFY</span>
+            <a href="/privacy" className="underline hover:text-foreground">Privacy</a>
+            <a href="/terms" className="underline hover:text-foreground">Terms</a>
           </footer>
         </div>
       </div>

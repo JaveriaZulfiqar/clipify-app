@@ -35,7 +35,7 @@ fi
 
 say "syncing backend"
 rsync -az --delete -e "$RSYNC_SSH" \
-  --exclude '/venv' --exclude '/models' --exclude '.env' --exclude '/outputs' --exclude '__pycache__' --exclude '.pytest_cache' \
+  --exclude '/venv' --exclude '/models' --exclude '.env' --exclude '/outputs' --exclude '/app/outputs' --exclude '__pycache__' --exclude '.pytest_cache' \
   --exclude 'celerybeat-schedule*' --exclude '*.pyc' \
   "$ROOT/backend/" "$HOST:$REMOTE_DIR/backend/"
 

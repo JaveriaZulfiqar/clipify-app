@@ -54,13 +54,14 @@ server {
         # a direct navigation to /templates followed by the page's own
         # apiFetch("/templates") got back its own cached index.html.
         add_header Vary "Accept" always;
+        # Forwarded headers sit at location level: nginx refuses proxy_set_header inside "if" ("directive is not allowed
+        # here"). The public share-link routes count requests per visitor address, so the API must see the real one.
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300s;
         if ($http_accept ~* "application/json") {
-            # Forwarded headers: the public share-link routes count requests per visitor address.
-            proxy_set_header Host $host;
-            proxy_set_header X-Real-IP $remote_addr;
-            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-            proxy_set_header X-Forwarded-Proto $scheme;
-            proxy_read_timeout 300s;
             proxy_pass http://127.0.0.1:8000;
             break;
         }

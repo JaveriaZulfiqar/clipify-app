@@ -15,6 +15,7 @@ CANDIDATES = {
     "title": ["title", "video_title", "videotitle", "name"],
     "views": ["view_count", "viewcount", "views", "view", "video_views"],
     "duration_s": ["duration_s", "duration", "length", "video_length", "duration_seconds"],
+    "video_id": ["video_id", "videoid", "id"],
     "published_at": ["published_at", "publishedat", "publish_time", "publishtime", "publish_date", "upload_date", "uploaddate", "date", "published"],
 }
 
@@ -60,7 +61,10 @@ def parse_views(value: str) -> float | None:
 
 
 def convert(paths: list[str]) -> tuple[list[list], dict]:
+    """Rows are [channel, title, views, duration_s, published_at]. A video that appears several times (trending lists repeat a video
+    for every day it trended, and across countries) is kept once, with its highest view count."""
     rows, report = [], {"read": 0, "kept": 0, "columns": {}}
+    best: dict[str, int] = {}          # video id -> index of its row in `rows`
     for path in paths:
         with open(path, newline="", encoding="utf-8", errors="replace") as f:
             reader = csv.DictReader(f)
@@ -77,8 +81,16 @@ def convert(paths: list[str]) -> tuple[list[list], dict]:
                     continue
                 dur = parse_duration(r.get(cols["duration_s"], "")) if cols["duration_s"] else None
                 published = (r.get(cols["published_at"]) or "").strip() if cols["published_at"] else ""
-                rows.append([channel, title, int(views), "" if dur is None else round(dur, 1), published])
-                report["kept"] += 1
+                row = [channel, title, int(views), "" if dur is None else round(dur, 1), published]
+                vid = (r.get(cols["video_id"]) or "").strip() if cols["video_id"] else ""
+                if vid and vid in best:
+                    if row[2] > rows[best[vid]][2]:
+                        rows[best[vid]] = row
+                    continue
+                if vid:
+                    best[vid] = len(rows)
+                rows.append(row)
+    report["kept"] = len(rows)
     return rows, report
 
 

@@ -2,8 +2,8 @@
 
 The small public model `openai/clip-vit-base-patch32` runs on the server's CPU. It is loaded on first use (a ~600 MB download into
 the Hugging Face cache volume, so the first call is slow) and every failure returns None: the ranking then uses the technical score
-alone and the page says so. The number is "this picture and this description go together", on a 0-100 scale made from the raw
-cosine similarity. It is a measurement of match, not a prediction of clicks.
+alone and the page says so. The number is the share (0-100) CLIP gives to "this picture shows this description" when it is weighed
+against generic alternatives. It is a measurement of match, not a prediction of clicks.
 """
 import io
 import logging
@@ -13,13 +13,21 @@ import threading
 log = logging.getLogger("uvicorn.error")
 
 MODEL_ID = os.getenv("CLIP_MODEL", "openai/clip-vit-base-patch32")
-COS_LOW, COS_HIGH = 0.16, 0.34     # raw similarities that map to 0 and 100: typical for unrelated vs clearly matching pairs
+# Raw cosine similarities are not comparable between sentences (a long description scores lower than a short one even when it fits
+# better), so the description is weighed against generic alternatives and the number is the share CLIP gives to the description.
+ALTERNATIVES = ["a blurry, dark or empty picture", "a generic stock photo unrelated to any topic", "plain text on a flat background"]
+LOGIT_SCALE = 100.0                # CLIP's own temperature
 _lock = threading.Lock()
 _state: dict = {}
 
 
-def to_percent(cosine: float) -> float:
-    return round(max(0.0, min(100.0, (cosine - COS_LOW) / (COS_HIGH - COS_LOW) * 100.0)), 1)
+def to_percent(cosines: list[float]) -> float:
+    """Share (0-100) that CLIP gives the description (first value) against the alternatives (the rest)."""
+    import math
+    logits = [LOGIT_SCALE * c for c in cosines]
+    top = max(logits)
+    exps = [math.exp(l - top) for l in logits]
+    return round(100.0 * exps[0] / sum(exps), 1)
 
 
 def combine(technical: float, relevance: float | None, weight: float = 0.5) -> float:
@@ -59,7 +67,7 @@ def relevance(images: list[bytes], description: str) -> list[float] | None:
         import torch
         from PIL import Image
         pics = [Image.open(io.BytesIO(b)).convert("RGB") for b in images]
-        inputs = proc(text=[description[:300]], images=pics, return_tensors="pt", padding=True, truncation=True)
+        inputs = proc(text=[description[:300]] + ALTERNATIVES, images=pics, return_tensors="pt", padding=True, truncation=True)
         with torch.no_grad():
             out = model(**inputs)
         img = out.image_embeds if hasattr(out, "image_embeds") else None
@@ -68,7 +76,8 @@ def relevance(images: list[bytes], description: str) -> list[float] | None:
             return None
         img = img / img.norm(dim=-1, keepdim=True)
         txt = txt / txt.norm(dim=-1, keepdim=True)
-        return [to_percent(float(c)) for c in (img @ txt.T).squeeze(-1)]
+        sims = img @ txt.T                                  # images x texts
+        return [to_percent([float(x) for x in row]) for row in sims]
     except Exception as e:  # noqa: BLE001
         log.warning("CLIP scoring failed: %s", str(e)[:160])
         return None

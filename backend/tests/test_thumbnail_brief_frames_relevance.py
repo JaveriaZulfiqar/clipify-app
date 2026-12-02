@@ -63,10 +63,10 @@ def test_best_fractions_returns_empty_for_a_missing_file():
 
 
 # ---- relevance
-def test_cosine_to_percent_is_clamped():
-    assert thumbnail_relevance.to_percent(0.05) == 0.0
-    assert thumbnail_relevance.to_percent(0.5) == 100.0
-    assert 40 < thumbnail_relevance.to_percent(0.25) < 60
+def test_percent_is_the_description_share_against_the_alternatives():
+    assert thumbnail_relevance.to_percent([0.30, 0.10, 0.10, 0.10]) > 95        # clearly the best match
+    assert thumbnail_relevance.to_percent([0.10, 0.30, 0.10, 0.10]) < 5         # an alternative fits better
+    assert abs(thumbnail_relevance.to_percent([0.2, 0.2, 0.2, 0.2]) - 25.0) < 0.1
 
 
 def test_combine_uses_both_scores_but_never_rescues_a_critical_fault():

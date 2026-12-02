@@ -60,6 +60,7 @@ const Publish = () => {
   const [thumbReady, setThumbReady] = useState<boolean | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [title, setTitle] = useState("");
+  const [prediction, setPrediction] = useState<{ available: boolean; bucket?: string; factor_vs_usual?: number; reasons?: { factor: string; effect: string }[]; reason?: string; evaluation?: { beats_baseline: boolean; videos: number; channels: number } | null } | null>(null);
   const [description, setDescription] = useState("");
   const [watermark, setWatermark] = useState(false);
   type PolicyItem = { id: string; level: "ok" | "info" | "warn" | "block"; title: string; detail: string; fix: string; source: string };
@@ -125,6 +126,18 @@ const Publish = () => {
   };
 
   // Custom thumbnails need a phone-verified channel; with several channels connected, check the YouTube one(s) being published to.
+  // A rough, labelled estimate of how this title will do against the channel's usual video (backend/app/services/performance_model.py).
+  useEffect(() => {
+    if (title.trim().length < 3) { setPrediction(null); return; }
+    const t = setTimeout(() => {
+      apiFetch<NonNullable<typeof prediction>>("/analytics/predict", {
+        method: "POST",
+        body: JSON.stringify({ title, scheduled_at: scheduledAt ? new Date(scheduledAt).toISOString() : null }),
+      }).then(setPrediction).catch(() => setPrediction(null));
+    }, 600);
+    return () => clearTimeout(t);
+  }, [title, scheduledAt]);
+
   useEffect(() => {
     const yt = accounts.find((a) => a.platform === "youtube" && selectedIds.includes(a.id));
     if (!yt) { setThumbReady(null); return; }
@@ -406,6 +419,18 @@ const Publish = () => {
                 <div>
                   <label className={labelClass}>Title</label>
                   <input className={inputClass} value={title} onChange={(e) => { setTitle(e.target.value); setPolicy(null); }} placeholder="Video title" maxLength={100} />
+                  {prediction && (
+                    <p className="mt-1.5 text-xs text-muted-foreground" data-testid="prediction">
+                      {prediction.available ? (
+                        <>
+                          <span className="font-medium text-foreground">Estimate: {prediction.bucket === "above" ? "likely above" : prediction.bucket === "below" ? "likely below" : "close to"} your usual video</span>
+                          {prediction.reasons && prediction.reasons.length > 0 && <> — {prediction.reasons.map((r) => `${r.factor} (${r.effect === "up" ? "helps" : "hurts"})`).join(", ")}</>}
+                          {prediction.evaluation && !prediction.evaluation.beats_baseline && <> · weak model: it did not clearly beat a plain guess in testing</>}
+                          . An estimate, not a promise.
+                        </>
+                      ) : "Performance estimate: not available until a model has been trained on past videos."}
+                    </p>
+                  )}
                 </div>
 
                 <div>

@@ -11,7 +11,7 @@ from app.models import User, Account, PublishJob, VideoMetrics, PublishStatus, P
 from app.services.artifacts import get_owned_project
 from app.services.analytics import score_hook_strength, fetch_youtube_top_comments, generate_content_suggestions
 from app.services.token_refresh import get_valid_google_access_token
-from app.services import rate_limit
+from app.services import rate_limit, performance_model
 from app.services.llm_errors import as_http_error
 from app.services.video_history import analyze_video, history_for_user, insight_to_dict, latest_insights, with_comparison
 
@@ -268,3 +268,24 @@ async def analyze_now(publish_job_id: uuid.UUID, db: Session = Depends(get_db), 
     except Exception as e:  # noqa: BLE001
         raise as_http_error(e, "The audience analysis")
     return insight_to_dict(row)
+
+
+class PredictRequest(BaseModel):
+    title: str
+    duration_s: float | None = None
+    scheduled_at: str | None = None      # ISO time the video will go out, if scheduled
+
+
+@router.post("/predict")
+def predict_performance(data: PredictRequest, user: User = Depends(get_current_user)):
+    """Estimate (not a promise) whether this title / length / posting time will land below, near or above the channel's usual
+    video, with the factors behind it. `available` is false until a model has been trained (services/performance_model.py)."""
+    hour = weekday = None
+    if data.scheduled_at:
+        try:
+            from datetime import datetime
+            dt = datetime.fromisoformat(data.scheduled_at.replace("Z", "+00:00"))
+            hour, weekday = dt.hour, dt.weekday()
+        except ValueError:
+            pass
+    return performance_model.predict(data.title[:200], data.duration_s, hour, weekday)

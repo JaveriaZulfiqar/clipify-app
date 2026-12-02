@@ -78,3 +78,18 @@ def test_combine_uses_both_scores_but_never_rescues_a_critical_fault():
 def test_relevance_is_none_without_text_or_images():
     assert thumbnail_relevance.relevance([], "x") is None
     assert thumbnail_relevance.relevance([b"x"], "  ") is None
+
+
+def test_candidates_carry_text_free_pictures_for_the_topic_score(tmp_path, monkeypatch):
+    import asyncio
+    from app.services import thumbnail
+    p = tmp_path / "v.mp4"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=360x640:r=12:d=6", "-pix_fmt", "yuv420p", str(p)], check=True)
+
+    async def no_ai(*a, **k):
+        return None
+    monkeypatch.setattr(thumbnail, "_generate_ai_background_thumbnail", no_ai)
+    clean: dict = {}
+    cands = asyncio.run(thumbnail.generate_thumbnail_candidates(p.read_bytes(), "TEST HEADLINE", "script", image_prompt="x", clean_out=clean))
+    assert cands and all(label in clean for label, _ in cands)
+    assert clean[cands[0][0]][:2] == b"\xff\xd8"          # a JPEG without the headline burned in

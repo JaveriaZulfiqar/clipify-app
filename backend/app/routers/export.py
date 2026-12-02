@@ -266,14 +266,16 @@ async def create_thumbnail_candidates(data: ThumbnailRequest, db: Session = Depe
     ai_prompt = (brief["subject"] + (f", {brief['mood']} mood" if brief["mood"] else "") + ", cinematic, no text") if brief["subject"] else None
 
     try:
-        candidates = await generate_thumbnail_candidates(video_bytes, title, script_text, image_prompt=ai_prompt)
+        clean_pics: dict = {}
+        candidates = await generate_thumbnail_candidates(video_bytes, title, script_text, image_prompt=ai_prompt, clean_out=clean_pics)
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail=str(e))
 
     job = get_or_create_job(db, project)
     storage.ensure_bucket()
     technical = [thumbnail_rank.score_image(b) for _, b in candidates]
-    relevance = await asyncio.to_thread(thumbnail_relevance.relevance, [b for _, b in candidates], brief["subject"] or title)
+    # measured on the text-free pictures: CLIP reads words burned into an image, which would reward the headline itself
+    relevance = await asyncio.to_thread(thumbnail_relevance.relevance, [clean_pics.get(label, b) for label, b in candidates], brief["subject"] or title)
     scores = [thumbnail_relevance.combine(t, relevance[i] if relevance else None) for i, t in enumerate(technical)]
     best = thumbnail_rank.recommended_index(scores)
     items: list[ThumbnailCandidateItem] = []

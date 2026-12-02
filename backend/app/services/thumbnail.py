@@ -165,19 +165,18 @@ def _escape_drawtext(text: str) -> str:
 
 
 def _drawtext_lines(prompt: str) -> str:
-    """Up to 3 centered, bold-outlined lines near the bottom of the frame —
-    drawtext has no built-in wrapping, so lines are pre-wrapped in Python and
-    each rendered as its own drawtext filter stacked bottom-up."""
-    lines = textwrap.wrap(prompt.strip(), width=22, max_lines=3, placeholder="…")[:3] or ["Untitled"]
+    """Up to 3 centered, bold-outlined lines in the lower part of the frame, large enough to read in a phone feed and clear of the
+    bottom edge (the duration badge sits in the bottom-right corner). drawtext has no wrapping, so lines are pre-wrapped in Python
+    and each is its own drawtext filter, stacked bottom-up."""
+    lines = textwrap.wrap(prompt.strip(), width=16, max_lines=3, placeholder="…")[:3] or ["Untitled"]
     filters = []
     n = len(lines)
     for i, line in enumerate(lines):
         escaped = _escape_drawtext(line.upper())
-        # Bottom line closest to the edge; earlier lines stack upward.
-        offset_from_bottom = (n - i) * 78 - 20
+        offset_from_bottom = (n - i) * 104 + 36          # bottom line sits 36 px above the edge; earlier lines stack upward
         filters.append(
-            f"drawtext=text='{escaped}':fontsize=58:fontcolor=white:"
-            f"borderw=6:bordercolor=black@0.85:x=(w-text_w)/2:y=h-{offset_from_bottom}"
+            f"drawtext=text='{escaped}':fontsize=88:fontcolor=white:"
+            f"borderw=8:bordercolor=black@0.9:x=(w-text_w)/2:y=h-{offset_from_bottom}"
         )
     return ",".join(filters)
 
@@ -236,6 +235,22 @@ def _render_frame_thumbnail(video_bytes: bytes, prompt: str, seek_fraction: floa
             return f.read()
 
 
+def _plain_frame(video_bytes: bytes, fraction: float) -> bytes | None:
+    """The frame at `fraction` with no text on it (JPEG), used to measure what the picture shows: CLIP also reads words burned into an
+    image, so a headline would otherwise raise the topic score by itself."""
+    try:
+        with tempfile.TemporaryDirectory(prefix="clipify_thumb_plain_") as tmp:
+            in_path, out_path = os.path.join(tmp, "in.mp4"), os.path.join(tmp, "o.jpg")
+            with open(in_path, "wb") as f:
+                f.write(video_bytes)
+            duration = _probe_duration_seconds(in_path)
+            seek = max(0.2, min(duration * fraction, max(duration - 0.2, 0.2)))
+            r = subprocess.run([FFMPEG, "-y", "-ss", f"{seek:.2f}", "-i", in_path, "-frames:v", "1", "-vf", "scale=-2:480", out_path], capture_output=True)
+            return open(out_path, "rb").read() if r.returncode == 0 and os.path.exists(out_path) else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def generate_thumbnail_from_frame(video_bytes: bytes, prompt: str) -> bytes:
     return _render_frame_thumbnail(video_bytes, prompt)
 
@@ -275,7 +290,7 @@ def _extract_hook(title: str) -> tuple[str, str]:
     return (words[0], words[1] if len(words) > 1 else "") if words else ("WOW", "")
 
 
-def _render_template_thumbnail(video_bytes: bytes, title: str, template: str) -> bytes:
+def _render_template_thumbnail(video_bytes: bytes, title: str, template: str, primary: float = 0.3, secondary: float = 0.85) -> bytes:
     """One designed layout from frames of the project's own video. Same
     synchronous single-ffmpeg-call shape as _render_frame_thumbnail."""
     if template not in TEMPLATE_NAMES:
@@ -291,7 +306,7 @@ def _render_template_thumbnail(video_bytes: bytes, title: str, template: str) ->
         def seek_at(fraction: float) -> str:
             return f"{max(0.2, min(duration * fraction, max(duration - 0.2, 0.2))):.2f}"
 
-        inputs = ["-ss", seek_at(0.3), "-i", in_path]
+        inputs = ["-ss", seek_at(primary), "-i", in_path]
         if template == "split":
             # Frame on the left, solid panel with a big accent-coloured title on the right.
             fc = (
@@ -314,7 +329,7 @@ def _render_template_thumbnail(video_bytes: bytes, title: str, template: str) ->
             if rest:
                 fc += "," + _text_block(rest, wrap=20, fontsize=70, line_h=86, x="(w-text_w)/2", color="white", center_y="h*0.72", max_lines=3)
         else:  # beforeafter
-            inputs += ["-ss", seek_at(0.85), "-i", in_path]
+            inputs += ["-ss", seek_at(secondary), "-i", in_path]
             fc = (
                 f"[0:v]scale={W // 2}:{H}:force_original_aspect_ratio=increase,crop={W // 2}:{H}[a];"
                 f"[1:v]scale={W // 2}:{H}:force_original_aspect_ratio=increase,crop={W // 2}:{H}[b];"
@@ -334,7 +349,7 @@ def _render_template_thumbnail(video_bytes: bytes, title: str, template: str) ->
             return f.read()
 
 
-async def _generate_ai_background_thumbnail(image_prompt: str, overlay_text: str) -> bytes | None:
+async def _generate_ai_background_thumbnail(image_prompt: str, overlay_text: str, clean_out: dict | None = None) -> bytes | None:
     """A genuinely AI-generated background (not a video frame), from
     Pollinations' free, no-key Flux endpoint — `image_prompt` is a visual
     scene description (generate_thumbnail_image_prompt), not the on-screen
@@ -349,6 +364,11 @@ async def _generate_ai_background_thumbnail(image_prompt: str, overlay_text: str
         fetched = await asyncio.to_thread(image_gen.fetch_image, image_prompt, 1080, 1080, Path(bg_path))
         if fetched is None:
             return None
+        if clean_out is not None:
+            try:
+                clean_out["ai"] = open(bg_path, "rb").read()
+            except OSError:
+                pass
 
         vf = f"scale=1080:1080:force_original_aspect_ratio=increase,crop=1080:1080,{_drawtext_lines(overlay_text)}"
         result = subprocess.run(
@@ -372,25 +392,36 @@ def _smart_fractions(video_bytes: bytes) -> list[float]:
 
 
 async def generate_thumbnail_candidates(video_bytes: bytes, title: str, script_text: str = "",
-                                        image_prompt: str | None = None) -> list[tuple[str, bytes]]:
+                                        image_prompt: str | None = None, clean_out: dict | None = None) -> list[tuple[str, bytes]]:
     """Renders the candidates the picker shows: the best-scoring frames of the video (thumbnail_frames.py; the three fixed points
     CANDIDATE_FRACTIONS when no frame could be measured), one genuinely AI-generated background (best effort) and the designed
     layouts. Each item is (label, image_bytes); label is a seek fraction (frame candidates), "ai" or "template:<name>".
     `title` is the on-screen text burned onto every candidate; `image_prompt` (the brief's "subject") describes what the AI
-    background must show, so it is about this video and not a generic scene."""
+    background must show, so it is about this video and not a generic scene. When `clean_out` is given it is filled with
+    label -> a text-free picture of each candidate, for measuring the topic match."""
     fractions = await asyncio.to_thread(_smart_fractions, video_bytes) or CANDIDATE_FRACTIONS
     candidates: list[tuple[str, bytes]] = [
         (str(round(frac, 3)), _render_frame_thumbnail(video_bytes, title, frac)) for frac in fractions
     ]
     image_prompt = image_prompt or await generate_thumbnail_image_prompt(script_text or title)
-    ai_image = await _generate_ai_background_thumbnail(image_prompt, title)
+    if clean_out is not None:
+        for label, _ in candidates:
+            plain = await asyncio.to_thread(_plain_frame, video_bytes, float(label))
+            if plain:
+                clean_out[label] = plain
+    ai_image = await _generate_ai_background_thumbnail(image_prompt, title, clean_out)
     if ai_image is not None:
         candidates.append(("ai", ai_image))
+    primary, secondary = fractions[0], fractions[-1]
     for template in TEMPLATE_NAMES:
         # A template failing (odd video, ffmpeg build without a filter) just
         # means one fewer option — never an error for the whole picker.
         try:
-            candidates.append((f"template:{template}", _render_template_thumbnail(video_bytes, title, template)))
+            candidates.append((f"template:{template}", _render_template_thumbnail(video_bytes, title, template, primary, secondary)))
+            if clean_out is not None:
+                plain = await asyncio.to_thread(_plain_frame, video_bytes, primary)
+                if plain:
+                    clean_out[f"template:{template}"] = plain
         except (RuntimeError, ValueError):
             continue
     # Technical sanity check (services/thumbnail_checks.py): a malformed, blank or too-small candidate is dropped before the

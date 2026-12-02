@@ -38,11 +38,15 @@ def load_rows(path: str) -> list[dict]:
                     continue
                 hour = weekday = None
                 if r.get("published_at"):
+                    raw = r["published_at"].strip()
                     try:
-                        dt = datetime.fromisoformat(r["published_at"].replace("Z", "+00:00"))
+                        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
                         hour, weekday = dt.hour, dt.weekday()
                     except ValueError:
-                        pass
+                        try:                                   # a date without a time (13/11/2017): the weekday is known, the hour is not
+                            weekday = datetime.strptime(raw, "%d/%m/%Y").weekday()
+                        except ValueError:
+                            pass
                 rows.append({"channel": r["channel"], "title": title, "views": views,
                              "duration_s": float(r["duration_s"]) if r.get("duration_s") else None, "hour": hour, "weekday": weekday})
             except (KeyError, ValueError):

@@ -15,12 +15,18 @@ Who does what: **YOU** = needs your hands (your accounts, consoles, ears, decisi
 | What is left in the time | CPU: 101 s of scene encoding (sharpening costs about 1.5 s per 5 s scene, zoom 0.3 s) on 2 vCPU. The 8-vCPU estimate (about 40 s) is still **not measured** | `bench_filters.py` |
 | Voice (separate step) | about 42 s for 66 s of speech with Kokoro; not changed today. Whisper timing from the voice engine was **not** done: the voice file is mixed and joined after synthesis, so engine timings would not match it | code reading |
 | Thumbnails | checked brief (headline max 4 words), best-frame choice (24 sampled frames scored), layouts use the best frames, **topic score with CLIP** measured on text-free pictures (CLIP reads burned-in words, found and fixed), larger headline clear of the edge, shown as "On topic N" in the picker | ran on a real video on the server: skeleton-costume frame 100, rain-only frames 7 and 24 against a description naming a child |
-| Analytics model | built: ridge model on title / length / hour relative to the channel's own usual video, trainer with 5-fold validation **grouped by channel** and a baseline, honest verdict stored in the model file, `/analytics/predict`, line on the Publish page. **No trained model exists yet**: the page says "not available until a model has been trained". Tested on synthetic data only to prove the trainer (finds a planted signal, admits when there is none, refuses too little data) | `test_performance_model.py` |
+| Analytics model | **trained and deployed** on YouNiverse (CC BY 4.0, 231,249 videos, 2,328 channels): boosted trees, held-out-channel rank correlation 0.158, percentile output, the evaluation text is shown in the app. Modest on purpose: it sees only title, length and posting time. Details and the negative first run: `docs/ANALYTICS_MODEL_RESULT.md` | `test_performance_model.py`, `performance_model.json` |
 | YouTube stats | now from the Data API (minutes, not 1-2 days); poll failures are logged; analysis says "nothing to analyse yet" instead of a failure | server run: 2 videos polled, 0 failed |
 | Captions | bottom margin 320 px (YouTube) / 340 px (Facebook), was 210 / 260: they touched the player bar | needs a new render to see |
 
+### Also done on 2 Dec (evening)
+- Every publish now saves the video's inputs (length, posting hour, title size, the chosen thumbnail's scores, the opening line) in `publish_jobs.features`, so the model can later learn from this app's own uploads. A scored hook strength is **not** stored (it is computed only on request).
+- **Full flow on the live server: 58 of 58 checks pass** (`backend/scripts/smoke_e2e.py`: safety gates, voice, 30 s render in about 62 s with picture and sound 0.02 s apart, six valid thumbnail candidates, scheduled publish snapshot then cancel, share link, encryption, rate limit). Nothing was uploaded to YouTube.
+- Not built, on purpose: per-channel personalisation (needs about 20 of one creator's own videos with numbers; fitting it on fewer is noise), a faster voice engine, a 720p fast mode. What is waiting on you is in `docs/YOUR_STEPS.md`.
+
 ### What still needs YOU
-1. **Training data for the analytics model.** I did not bulk-collect public YouTube data: YouTube's API terms do not clearly say whether training a model on API data is allowed (I could not find the clause), so that is your decision. Options: a public dataset whose licence you are happy with (for example a Kaggle table of YouTube videos with channel, title, views, duration), or your own channel's numbers after you have 200+ videos. Then: `python backend/scripts/train_performance_model.py videos.csv`. It needs at least 200 videos from at least 10 channels with 5+ videos each and writes `backend/app/assets/performance_model.json`; redeploy with `deploy/ship.sh`.
+The numbered, one-at-a-time version is `docs/YOUR_STEPS.md`.
+1. ~~Training data for the analytics model~~ done: YouNiverse dataset chosen and used (credit shown). Your own videos' numbers can be added once there are 200+ (`scripts/export_own_videos.py`).
 2. **Rate 30 thumbnails blind** (1 hour) to test whether the new ranking agrees with people. Until then "On topic" is a measurement of match, not proof the ranking is better.
 3. **Server size decision** for the 2-minute target including voice (see 2.2). On the current 2 vCPU box the video step alone is 111 s and the voice about 42 s more.
 4. OAuth consent screen to "In production", Facebook developer app, a real-phone check, push to GitHub when you want it.
@@ -37,7 +43,7 @@ Who does what: **YOU** = needs your hands (your accounts, consoles, ears, decisi
 | Slow run today (253 s) | not a regression: Pexels downloads took 150 s instead of 16 s (network); the zoom costs about 10 s more | profile log |
 | Trends in the topic box | fixed (YouTube suggestions work from the server; Google Trends is blocked from cloud IPs and skipped) | `services/trends.py`, tests |
 | YouTube `invalid_grant` | handled in code (clear "Reconnect" message, no retry loop). **Cause is not fixed until you reconnect**, see step 1 | `token_refresh.py` |
-| Phone layout | redone: bottom action bar + tab bar, "Step N of 6", visible sliders. Committed locally (979b9e5), **not deployed yet** | previewed at 375 px |
+| Phone layout | redone and **deployed**: bottom action bar + tab bar, "Step N of 6", visible sliders. Not yet seen on a real phone | previewed at 375 px |
 | GitHub | 20+ commits **not pushed** (you said not yet) | `git log origin/main..` |
 
 Not verified yet (do not claim these in the viva until checked): Google OAuth consent screen status, a second YouTube account, Facebook publishing,

@@ -78,11 +78,13 @@ def _snapshot_features(db: Session, job_ids: list, video: Artifact, platform: st
     try:
         scenes = (video.metadata_json or {}).get("scenes") or []
         duration = float(scenes[-1]["end"]) if scenes else None
-        thumb = (
+        thumbs = (
             db.query(Artifact).filter(Artifact.job_id.in_(job_ids), Artifact.type == ArtifactType.thumbnail,
                                       (Artifact.platform == platform) | (Artifact.platform.is_(None)))
-            .order_by(Artifact.created_at.desc()).first()
-        ) if job_ids else None
+            .order_by(Artifact.created_at.desc()).limit(20).all()
+        ) if job_ids else []
+        # The one the person chose (candidate=False after /thumbnail/select), not merely the newest candidate offered.
+        thumb = next((t for t in thumbs if not (t.metadata_json or {}).get("candidate")), None)
         return build_features(title, duration, (thumb.metadata_json or {}) if thumb else None, script_text, scheduled_dt or datetime.now(timezone.utc))
     except Exception:  # noqa: BLE001
         return None

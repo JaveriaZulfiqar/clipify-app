@@ -214,6 +214,28 @@ try:
         ok("a 16:9 frame candidate exists", any(c["source"] == "frame" for c in cands), "")
         ok("layout templates survive the validator (at least 2 template candidates)", sum(1 for c in cands if c["source"].startswith("template:")) >= 2, f"sources={[c['source'] for c in cands]}")
 
+        # ------------------------------------------------------------ 3b2. publish saves the video's inputs (scheduled far ahead, then cancelled: nothing is uploaded)
+        print("\n-- 3b2. publish snapshot of the video's inputs", flush=True)
+        from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+        when = (_dt.now(_tz.utc) + _td(days=30)).replace(microsecond=0)
+        rp = client.post("/publish", json={"project_id": pid, "account_ids": [str(acct.id)], "title": "Smoke title for the snapshot", "scheduled_at": when.isoformat()})
+        ok("scheduling a publish works", rp.status_code == 200 and len(rp.json()) == 1, f"{rp.status_code} {rp.text[:120]}")
+        if rp.status_code == 200:
+            db.expire_all()
+            feats = db.query(PublishJob).filter(PublishJob.id == rp.json()[0]["publish_job_id"]).first().features or {}
+            ok("the publish record holds the video's length and posting time", (feats.get("duration_s") or 0) > 5 and feats.get("hour_utc") == when.hour and feats.get("weekday_utc") == when.weekday() and feats.get("scheduled") is True, str(feats)[:230])
+            ok("with no thumbnail chosen yet it holds the opening line but no thumbnail scores (a mere candidate is not the choice)", feats.get("opening_line") and feats.get("thumbnail_technical") is None, f"opening={feats.get('opening_line')!r} technical={feats.get('thumbnail_technical')}")
+            client.delete(f"/publish/{rp.json()[0]['publish_job_id']}")
+            best = next((c for c in cands if c.get("recommended")), cands[0])
+            rs = client.post("/export/thumbnail/select", json={"project_id": pid, "artifact_id": best["artifact_id"], "manual": False})
+            rp2 = client.post("/publish", json={"project_id": pid, "account_ids": [str(acct.id)], "title": "Second smoke title", "scheduled_at": when.isoformat()})
+            db.expire_all()
+            f2 = (db.query(PublishJob).filter(PublishJob.id == rp2.json()[0]["publish_job_id"]).first().features or {}) if rp2.status_code == 200 else {}
+            ok("once a thumbnail is chosen, its scores are saved with the publish", rs.status_code == 200 and f2.get("thumbnail_technical") == best.get("technical") and f2.get("thumbnail_was_recommended") is True, f"select={rs.status_code} saved={f2.get('thumbnail_technical')} relevance={f2.get('thumbnail_relevance')} offered={best.get('technical')}")
+            if rp2.status_code == 200:
+                rp = rp2
+            ok("the scheduled publish can be cancelled", client.delete(f"/publish/{rp.json()[0]['publish_job_id']}").status_code == 200)
+
         # ------------------------------------------------------------ 3c. read-only share link
         print("\n-- 3c. share link", flush=True)
         sh = client.post(f"/share/project/{pid}")

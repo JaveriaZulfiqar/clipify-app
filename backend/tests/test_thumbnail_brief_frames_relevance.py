@@ -80,6 +80,12 @@ def test_relevance_is_none_without_text_or_images():
     assert thumbnail_relevance.relevance([b"x"], "  ") is None
 
 
+def _has_drawtext() -> bool:
+    out = subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True).stdout
+    return " drawtext " in out
+
+
+@pytest.mark.skipif(not _has_drawtext(), reason="this FFmpeg build has no drawtext filter (the server's does)")
 def test_candidates_carry_text_free_pictures_for_the_topic_score(tmp_path, monkeypatch):
     import asyncio
     from app.services import thumbnail

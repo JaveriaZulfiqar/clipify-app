@@ -178,3 +178,77 @@ def test_many_zoomed_scenes_joined_and_graded_keep_the_voice_length(tmp_path):
                                  capture_output=True, text=True).stdout.strip())
         assert v == pytest.approx(total, abs=0.3), f"{f.name}: picture {v:.1f}s vs voice {total:.1f}s"
     assert "zoompan" not in build_visual_filter("youtube", 0.0, 1.0, 1.0, True)
+
+
+def test_grade_filter_has_no_aspect_crop_and_skips_default_eq():
+    from app.services.visual_effects import build_grade_filter
+    assert build_grade_filter() == "unsharp=5:5:0.8:5:5:0.0"
+    assert build_grade_filter(0.1, 1.0, 1.0).startswith("eq=brightness=0.1")
+    assert "crop" not in build_grade_filter(0.1, 1.2, 0.9)
+
+
+def test_scene_grade_is_part_of_the_scene_encode(tmp_path):
+    import subprocess
+    from app.services import scene_render
+    src = tmp_path / "src.mp4"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=320x240:r=24:d=3", "-pix_fmt", "yuv420p", str(src)], check=True)
+    dst = tmp_path / "scene.mp4"
+    scene_render.render_stock_scene(src, 0.0, 1.0, dst, "ffmpeg", zoom=True, grade="eq=brightness=0.1,unsharp=5:5:0.8:5:5:0.0")
+    assert abs(scene_render.probe_duration(dst) - 1.0) < 0.1
+
+
+def test_caption_only_keeps_picture_and_sound_length_and_copies_graded(tmp_path):
+    import subprocess
+    from app.services import encode, scene_render
+    raw = tmp_path / "raw.mp4"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=1080x1920:r=24:d=2", "-f", "lavfi", "-i", "sine=d=2",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(raw)], check=True)
+    graded, final = tmp_path / "g.mp4", tmp_path / "f.mp4"
+    encode.caption_only(str(raw), "drawbox=x=0:y=1500:w=1080:h=200:color=red@1:t=fill", str(graded), str(final), "ffmpeg")
+    assert graded.read_bytes() == raw.read_bytes()
+    assert abs(scene_render.probe_duration(final) - scene_render.probe_duration(raw)) < 0.15
+
+
+def test_cached_download_reuses_a_clip(tmp_path, monkeypatch):
+    from app.services import stock_footage
+    monkeypatch.setattr(stock_footage, "CACHE_DIR", str(tmp_path / "cache"))
+    calls = []
+
+    def fake(url, dest):
+        calls.append(url)
+        open(dest, "wb").write(b"x" * 10)
+        return dest
+    monkeypatch.setattr(stock_footage, "download_video", fake)
+    stock_footage.download_video_cached("42", "http://x/a.mp4", str(tmp_path / "a.mp4"))
+    stock_footage.download_video_cached("42", "http://x/a.mp4", str(tmp_path / "b.mp4"))
+    assert calls == ["http://x/a.mp4"]            # the second request came from the cache
+    assert (tmp_path / "b.mp4").read_bytes() == b"x" * 10
+
+
+def test_cache_trim_removes_oldest_first(tmp_path):
+    import os
+    from app.services import stock_footage
+    for i, name in enumerate(["old", "mid", "new"]):
+        p = tmp_path / f"{name}.mp4"
+        p.write_bytes(b"x" * 100)
+        os.utime(p, (1000 + i, 1000 + i))
+    stock_footage._trim_cache(str(tmp_path), 150)
+    assert sorted(f.name for f in tmp_path.iterdir()) == ["new.mp4"]
+
+
+def test_scenes_never_share_a_clip_while_others_are_free(tmp_path, monkeypatch):
+    import threading
+    from app.services import scene_render, stock_footage
+    monkeypatch.setattr(scene_render, "probe_duration", lambda *a, **k: 10.0)
+    monkeypatch.setattr(scene_render, "frame_problem", lambda *a, **k: None)
+    monkeypatch.setattr(scene_render, "render_stock_scene", lambda *a, **k: None)
+    monkeypatch.setattr(stock_footage, "download_video_cached", lambda cid, url, dest: open(dest, "wb").write(b"x"))
+    cands = [{"id": str(n), "link": "u"} for n in range(6)]
+    claimed, lock, got = set(), threading.Lock(), []
+
+    def one(i):
+        got.append(scene_render.make_scene(i, 2.0, list(cands), tmp_path, claimed, lock, False, "", "ffmpeg", [(0, 0, 0)])[1])
+    ts = [threading.Thread(target=one, args=(i,)) for i in range(6)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert len(set(got)) == 6

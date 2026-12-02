@@ -34,6 +34,7 @@ import random
 import shutil
 import subprocess
 import tempfile
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -235,63 +236,70 @@ def _scene_clip(
 
 
 def _prefetch_candidates(text: str, query: str | None, wd: Path) -> list[dict]:
-    """Runs in a worker thread: finds a scene's stock clips and downloads the two likeliest, so the network wait of scene N+1
-    overlaps with the encoding of scene N."""
+    """Runs in a worker thread: finds a scene's stock clips and downloads the two likeliest (from the shared clip cache when they
+    were fetched before), so the network wait of every scene overlaps with the encoding of the others."""
     candidates = _stock_candidates(text, query)
     for cand in candidates[:2]:
         try:
             dest = wd / f"stock_{cand['id']}.mp4"
             if not dest.exists():
-                stock_footage.download_video(cand["link"], str(dest))
+                stock_footage.download_video_cached(cand["id"], cand["link"], str(dest))
         except Exception:  # noqa: BLE001  (the build step downloads again and falls back)
             pass
     return candidates
 
 
-def _build_scenes_fast(scenes, wd: Path, visuals, slots, fade: float, scene_paths: list, used_stock: set,
-                       stock_ids_out, sources_out, on_progress, zoom: bool = False) -> None:
-    """One FFmpeg command per scene; footage for every scene is looked up in parallel while earlier scenes are encoding."""
-    pool = ThreadPoolExecutor(max_workers=4)
+def render_workers() -> int:
+    """How many scenes are encoded at once. Each FFmpeg already uses several threads, so a small number is enough to keep every
+    core busy while other scenes wait for their download; RENDER_SCENE_WORKERS overrides."""
     try:
-        futures = [
-            pool.submit(_prefetch_candidates, _scene_text(sc), (visuals[i] if visuals and i < len(visuals) else {}).get("query"), wd)
+        return max(1, int(os.getenv("RENDER_SCENE_WORKERS", "")))
+    except ValueError:
+        return max(2, min(4, (os.cpu_count() or 2)))
+
+
+def uses_fast_path(ai_video_enabled: bool, presenter_style: str | None, presenter_portrait_path: str | None, voiceover_path: str | None) -> bool:
+    """Plain footage scenes (no presenter overlay, no AI video) are built with FFmpeg alone; the MoviePy route stays for the
+    presenter and AI-video scenes, which composite several layers."""
+    return not ai_video_enabled and not (presenter_style and presenter_portrait_path and voiceover_path)
+
+
+def _build_scenes_fast(scenes, wd: Path, visuals, slots, fade: float, scene_paths: list, used_stock: set,
+                       stock_ids_out, sources_out, on_progress, zoom: bool = False, grade: str = "") -> None:
+    """One FFmpeg command per scene. Footage lookups and downloads run in one pool and the scene encodes in another, all scenes at
+    once, so the video is limited by the slowest resource (CPU, or the network on a slow day) rather than by the sum of all steps."""
+    fetch_pool = ThreadPoolExecutor(max_workers=4)
+    render_pool = ThreadPoolExecutor(max_workers=render_workers())
+    lock = threading.Lock()
+    done = 0
+    try:
+        fetches = [
+            fetch_pool.submit(_prefetch_candidates, _scene_text(sc), (visuals[i] if visuals and i < len(visuals) else {}).get("query"), wd)
             for i, sc in enumerate(scenes)
         ]
-        for i, sc in enumerate(scenes):
+
+        def work(i: int):
             duration = slots[i] + (fade if i < len(scenes) - 1 else 0.0)   # the tail that the next scene fades in over
-            dst = wd / f"scene_{i:03d}.mp4"
             try:
-                candidates = futures[i].result(timeout=120)
+                candidates = fetches[i].result(timeout=120)
             except Exception:  # noqa: BLE001
                 candidates = []
-            stock_id, source = None, "color"
-            for cand in stock_footage.prefer_unused(candidates, set(), used_stock):
-                try:
-                    src = wd / f"stock_{cand['id']}.mp4"
-                    if not src.exists():
-                        stock_footage.download_video(cand["link"], str(src))
-                    clip_len = scene_render.probe_duration(src) or 0.0
-                    start = random.uniform(0, clip_len - duration) if clip_len > duration else 0.0
-                    if scene_render.frame_problem(src, start, duration, FFMPEG) is not None:
-                        continue
-                    scene_render.render_stock_scene(src, start, duration, dst, FFMPEG, zoom=zoom)
-                    stock_id, source = cand["id"], "stock"
-                    break
-                except Exception:  # noqa: BLE001
-                    continue
-            if source == "color":
-                scene_render.render_color_scene(BACKGROUND_COLORS[i % len(BACKGROUND_COLORS)], duration, dst, FFMPEG)
-            if stock_id:
-                used_stock.add(stock_id)
+            return scene_render.make_scene(i, duration, candidates, wd, used_stock, lock, zoom, grade, FFMPEG, BACKGROUND_COLORS)
+
+        jobs = [render_pool.submit(work, i) for i in range(len(scenes))]
+        for i, job in enumerate(jobs):
+            dst, stock_id, source = job.result()
             if stock_ids_out is not None:
                 stock_ids_out.append(stock_id)
             if sources_out is not None:
                 sources_out.append(source)
             scene_paths.append(dst)
+            done += 1
             if on_progress:
-                on_progress(i + 1, len(scenes))
+                on_progress(done, len(scenes))
     finally:
-        pool.shutdown(wait=False, cancel_futures=True)
+        fetch_pool.shutdown(wait=False, cancel_futures=True)
+        render_pool.shutdown(wait=False, cancel_futures=True)
 
 
 def assemble_scenes(
@@ -300,7 +308,7 @@ def assemble_scenes(
     presenter_style: str | None = None, presenter_portrait_path: str | None = None,
     presenter_slot: str = "top", stock_ids_out: list | None = None, presenter_fast: bool = False,
     visuals: list | None = None, sources_out: list | None = None,
-    transition: str = "none", sfx: str = "none", sfx_volume: int = 50, zoom: bool = False,
+    transition: str = "none", sfx: str = "none", sfx_volume: int = 50, zoom: bool = False, grade: str = "",
 ) -> str:
     """`on_progress`, if given, is called as on_progress(index, total) after
     each scene finishes rendering — the one part of assembly slow enough
@@ -316,11 +324,12 @@ def assemble_scenes(
     used_stock: set[str] = set()
     fade = transitions.FADE_SECONDS if (transition == "crossfade" and len(scenes) > 1) else 0.0
     slots = [max(sc.end - sc.start, 0.5) for sc in scenes]       # each scene's slot, without the cross-fade tail
-    # Plain footage scenes (no presenter overlay, no AI video) are built with FFmpeg alone; the MoviePy route below stays for the
-    # presenter and AI-video scenes, which composite several layers.
-    use_fast = not ai_video_enabled and not (presenter_style and presenter_portrait_path and voiceover_path)
+    # Plain footage scenes are built with FFmpeg alone; the MoviePy route below stays for the presenter and AI-video scenes. Only
+    # the fast route applies `grade` per scene: the caller must grade the finished video itself when this returns False first
+    # (see uses_fast_path).
+    use_fast = uses_fast_path(ai_video_enabled, presenter_style, presenter_portrait_path, voiceover_path)
     if use_fast:
-        _build_scenes_fast(scenes, wd, visuals, slots, fade, scene_paths, used_stock, stock_ids_out, sources_out, on_progress, zoom)
+        _build_scenes_fast(scenes, wd, visuals, slots, fade, scene_paths, used_stock, stock_ids_out, sources_out, on_progress, zoom, grade)
     else:
         for i, s in enumerate(scenes):
             clip = _scene_clip(

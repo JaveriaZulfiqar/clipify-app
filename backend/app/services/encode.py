@@ -37,3 +37,16 @@ def grade_and_caption(raw: str, visual_filter: str, ass_filter: str, graded_out:
                       ffmpeg: str = "ffmpeg", final_preset: str | None = None) -> None:
     subprocess.run(grade_and_caption_command(raw, visual_filter, ass_filter, graded_out, final_out, ffmpeg, final_preset),
                    check=True, capture_output=True)
+
+
+def caption_only_command(raw: str, ass_filter: str, final_out: str, ffmpeg: str = "ffmpeg", final_preset: str | None = None) -> list[str]:
+    """Captions burned onto an already graded video: the only full-size encode left when scenes were graded as they were built."""
+    return [ffmpeg, "-y", "-v", "error", "-i", raw, "-vf", ass_filter, "-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264",
+            "-preset", final_preset or FINAL_PRESET, "-crf", FINAL_CRF, "-pix_fmt", "yuv420p", "-c:a", "copy", final_out]
+
+
+def caption_only(raw: str, ass_filter: str, graded_out: str, final_out: str, ffmpeg: str = "ffmpeg", final_preset: str | None = None) -> None:
+    """graded.mp4 is the (already graded) joined video itself, copied as is; final.mp4 is the same picture with captions."""
+    import shutil
+    shutil.copyfile(raw, graded_out)
+    subprocess.run(caption_only_command(raw, ass_filter, final_out, ffmpeg, final_preset), check=True, capture_output=True)

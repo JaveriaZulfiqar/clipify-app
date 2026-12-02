@@ -92,7 +92,9 @@ def main(project_id: str, style: str = "storytelling", keep: bool = False) -> No
     visuals = step("plan footage (LLM)", lambda: scene_plan.plan_visuals([scene_text(s) for s in scenes], script_text[:300]))
 
     raw = str(wd / "raw.mp4")
-    step("build scenes + join + mux", lambda: va.assemble_scenes(scenes, voice_path, raw, work_dir=str(wd), visuals=visuals, zoom=True))
+    from app.services.visual_effects import build_grade_filter
+    step("build scenes (graded) + join + mux", lambda: va.assemble_scenes(scenes, voice_path, raw, work_dir=str(wd), visuals=visuals, zoom=True,
+                                                                       grade=build_grade_filter(0.0, 1.0, 1.0)))
 
     srt = words_to_word_srt(words)
     ass = wd / "captions.ass"
@@ -100,8 +102,7 @@ def main(project_id: str, style: str = "storytelling", keep: bool = False) -> No
     ffmpeg = va.FFMPEG
     graded, final = str(wd / "graded.mp4"), str(wd / "final.mp4")
     from app.services import encode
-    step("grade + captions, one pass (graded.mp4 and final.mp4)", lambda: encode.grade_and_caption(
-        raw, build_visual_filter("youtube", 0.0, 1.0, 1.0, True), build_ass_filter(str(ass)), graded, final, ffmpeg))
+    step("captions (final.mp4; graded.mp4 is a copy)", lambda: encode.caption_only(raw, build_ass_filter(str(ass)), graded, final, ffmpeg))
 
     total = time.perf_counter() - t_all
     print("\n== steps (seconds)")

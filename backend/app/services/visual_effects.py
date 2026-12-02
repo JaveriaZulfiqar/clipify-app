@@ -53,6 +53,16 @@ def build_visual_filter(
     return ",".join(filters)
 
 
+def build_grade_filter(brightness: float = 0.0, contrast: float = 1.0, saturation: float = 1.0) -> str:
+    """The colour and clarity part of build_visual_filter without the aspect crop (scene footage is already 1080x1920). Applied to
+    each scene as it is built, so the finished video needs no separate grading pass."""
+    filters = []
+    if (brightness, contrast, saturation) != (0.0, 1.0, 1.0):
+        filters.append(f"eq=brightness={brightness}:contrast={contrast}:saturation={saturation}")
+    filters.append("unsharp=5:5:0.8:5:5:0.0")
+    return ",".join(filters)
+
+
 def build_watermark_filter(text: str = "Made with Clipify") -> str:
     """Simple text-overlay watermark (Phase 4 publish toggle) — bottom-right,
     semi-transparent. A text overlay rather than a logo image since there's

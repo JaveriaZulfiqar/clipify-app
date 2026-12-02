@@ -12,6 +12,7 @@ footage is a quality improvement, not a hard dependency.
 """
 import os
 import re
+import shutil
 import threading
 
 import httpx
@@ -159,6 +160,53 @@ def search_video(query_text: str) -> str | None:
     except httpx.HTTPError:
         return None
     return None
+
+
+CACHE_DIR = os.getenv("STOCK_CACHE_DIR", "/tmp/clipify_stock_cache")
+CACHE_MAX_BYTES = int(float(os.getenv("STOCK_CACHE_MAX_GB", "3")) * (1 << 30))
+
+
+def _trim_cache(directory: str, max_bytes: int) -> None:
+    """Deletes the least recently used clips until the cache fits. Best effort."""
+    try:
+        files = [(os.path.getatime(os.path.join(directory, f)), os.path.getsize(os.path.join(directory, f)), os.path.join(directory, f))
+                 for f in os.listdir(directory) if f.endswith(".mp4")]
+        total = sum(size for _, size, _ in files)
+        for _, size, path in sorted(files):
+            if total <= max_bytes:
+                break
+            try:
+                os.remove(path)
+                total -= size
+            except OSError:
+                pass
+    except OSError:
+        pass
+
+
+def download_video_cached(clip_id: str, url: str, dest_path: str) -> str:
+    """Same as download_video, but a clip fetched before (by Pexels id) is reused instead of downloaded again, which turns a slow
+    Pexels day into a non-event for any topic that was made before. `dest_path` is a link to the cached file."""
+    try:
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        cached = os.path.join(CACHE_DIR, f"{clip_id}.mp4")
+    except OSError:
+        return download_video(url, dest_path)
+    if not os.path.exists(cached):
+        download_video(url, cached)
+        _trim_cache(CACHE_DIR, CACHE_MAX_BYTES)
+    else:
+        try:
+            os.utime(cached)
+        except OSError:
+            pass
+    try:
+        if os.path.lexists(dest_path):
+            os.remove(dest_path)
+        os.symlink(cached, dest_path)
+    except OSError:
+        shutil.copyfile(cached, dest_path)
+    return dest_path
 
 
 def download_video(url: str, dest_path: str) -> str:

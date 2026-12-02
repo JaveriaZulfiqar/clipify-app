@@ -15,9 +15,9 @@ from app.services import storage, clip_checks, stock_footage, consistency, scene
 from app.services.artifacts import save_artifact
 from app.services.transcription import transcribe_words, WordTiming
 from app.services.video_editing import plan_scenes, words_to_srt, words_to_word_srt, scenes_to_srt, scene_text
-from app.services.video_assembly import assemble_scenes, normalize_clip_for_concat, splice_clips, generate_segment_clip, _fit_to_duration
+from app.services.video_assembly import assemble_scenes, uses_fast_path, normalize_clip_for_concat, splice_clips, generate_segment_clip, _fit_to_duration
 from app.services.translation import translate_lines, LANGUAGE_LABELS
-from app.services.visual_effects import build_visual_filter, build_caption_ass, build_ass_filter, build_watermark_filter, build_watermark_image_filter_complex, EXPORT_ASPECT_FILTERS
+from app.services.visual_effects import build_visual_filter, build_grade_filter, build_caption_ass, build_ass_filter, build_watermark_filter, build_watermark_image_filter_complex, EXPORT_ASPECT_FILTERS
 from app.services.highlight_detection import pick_highlight_segments
 from app.services.ws_events import publish_progress
 from app.services.token_refresh import get_valid_google_access_token, GoogleReauthRequired
@@ -193,17 +193,22 @@ def assemble_video(
         raw_path = str(work_dir / "raw.mp4")
         stock_ids: list = []
         sources: list = []
+        presenter_arg = presenter_style if presenter_portrait_path else None
+        # Plain footage scenes are colour-graded as each one is built (in parallel); the presenter / AI-video route is not, so it
+        # still gets the whole-video grading pass below.
+        graded_per_scene = uses_fast_path(ai_video_scenes, presenter_arg, presenter_portrait_path, voice_path)
         assemble_scenes(
             scenes, voice_path, raw_path, work_dir=str(work_dir),
             on_progress=lambda i, n: publish_progress(job_id, "scenes", f"Rendering scene {i}/{n}…"),
             ai_video_enabled=ai_video_scenes,
-            presenter_style=presenter_style if presenter_portrait_path else None,
+            presenter_style=presenter_arg,
             presenter_portrait_path=presenter_portrait_path,
             presenter_slot="bottom" if caption_position == "top" else "top",
             stock_ids_out=stock_ids,
             presenter_fast=presenter_fast,
             visuals=visuals, sources_out=sources, transition=transition,
             sfx=sfx, sfx_volume=sfx_volume, zoom=zoom,
+            grade=build_grade_filter(brightness, contrast, saturation) if graded_per_scene else "",
         )
 
         marks["scenes"] = time.perf_counter() - t_start
@@ -233,10 +238,13 @@ def assemble_video(
         # decodes and filters the video once (services/encode.py); two separate passes cost 120 s on a 66 s video.
         graded_path = str(work_dir / "graded.mp4")
         final_path = str(work_dir / "final.mp4")
-        encode.grade_and_caption(
-            raw_path, build_visual_filter(platform, brightness, contrast, saturation, zoom), build_ass_filter(ass_path),
-            graded_path, final_path, FFMPEG,
-        )
+        if graded_per_scene:
+            encode.caption_only(raw_path, build_ass_filter(ass_path), graded_path, final_path, FFMPEG)
+        else:
+            encode.grade_and_caption(
+                raw_path, build_visual_filter(platform, brightness, contrast, saturation, zoom), build_ass_filter(ass_path),
+                graded_path, final_path, FFMPEG,
+            )
 
         marks["encode"] = time.perf_counter() - t_start
         # Integrity check of the file the user will get (size, fps, codecs, audio

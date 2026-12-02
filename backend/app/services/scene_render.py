@@ -7,10 +7,14 @@ cover-crop, trim and loop in C and encodes with a fast preset: about 2 s per sce
 Every scene file is written with identical settings (size, frame rate, pixel format, codec) so they can be joined by stream copy.
 The scene files are only an intermediate: the one real quality encode happens once, at the end (encode.py).
 """
+import random
 import subprocess
+import threading
 from pathlib import Path
 
 import numpy as np
+
+from app.services import stock_footage
 
 FRAME_SIZE = (1080, 1920)   # 9:16, same as video_assembly.FRAME_SIZE
 FPS = 24
@@ -86,10 +90,11 @@ def zoom_filter(duration: float) -> str:
 
 
 def render_stock_scene(src: str | Path, start: float, duration: float, dst: str | Path, ffmpeg: str = "ffmpeg",
-                       zoom: bool = False) -> None:
+                       zoom: bool = False, grade: str = "") -> None:
     """Cover-crops `duration` seconds of `src` (from `start`, looping when the clip is shorter) into a 1080x1920 scene file,
-    with a slow push-in when `zoom` is on."""
-    vf = cover_filter() + ("," + zoom_filter(duration) if zoom else "")
+    with a slow push-in when `zoom` is on and the colour/clarity filters (`grade`) applied. Grading per scene is equal to grading
+    the joined video (every filter works on one frame at a time) and runs in parallel with the other scenes."""
+    vf = cover_filter() + ("," + zoom_filter(duration) if zoom else "") + ("," + grade if grade else "")
     subprocess.run(
         [ffmpeg, "-y", "-v", "error", "-stream_loop", "-1", "-ss", f"{max(start, 0):.3f}", "-i", str(src),
          "-t", f"{duration:.3f}", "-vf", vf, *SCENE_ENCODE, str(dst)],
@@ -106,3 +111,35 @@ def render_color_scene(color: tuple[int, int, int], duration: float, dst: str | 
          "-vf", "setsar=1", *SCENE_ENCODE, str(dst)],
         check=True, capture_output=True,
     )
+
+
+def make_scene(i: int, duration: float, candidates: list, wd: Path, claimed: set, lock: threading.Lock, zoom: bool, grade: str,
+               ffmpeg: str, colors: list) -> tuple[Path, str | None, str]:
+    """Picks, downloads, checks and encodes one scene. Returns (scene file, stock id, "stock" | "color"). A clip is reserved the
+    moment it is chosen, so two scenes encoding at the same time never take the same one while others are still unused."""
+    wd = Path(wd)
+    dst = wd / f"scene_{i:03d}.mp4"
+    tried: set[str] = set()
+    while True:
+        with lock:
+            order = stock_footage.prefer_unused(candidates, tried, claimed)
+            cand = order[0] if order else None
+            if cand is not None:
+                claimed.add(cand["id"])
+        if cand is None:
+            break
+        tried.add(cand["id"])
+        try:
+            src = wd / f"stock_{cand['id']}.mp4"
+            if not src.exists():
+                stock_footage.download_video_cached(cand["id"], cand["link"], str(src))
+            clip_len = probe_duration(src) or 0.0
+            start = random.uniform(0, clip_len - duration) if clip_len > duration else 0.0
+            if frame_problem(src, start, duration, ffmpeg) is not None:
+                continue
+            render_stock_scene(src, start, duration, dst, ffmpeg, zoom=zoom, grade=grade)
+            return dst, cand["id"], "stock"
+        except Exception:  # noqa: BLE001
+            continue
+    render_color_scene(colors[i % len(colors)], duration, dst, ffmpeg)
+    return dst, None, "color"

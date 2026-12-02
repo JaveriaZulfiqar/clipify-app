@@ -32,13 +32,13 @@ def engagement_rate(views: int | None, likes: int | None, comments: int | None) 
 
 
 def views_per_day(views: int | None, published_at: datetime | None, now: datetime | None = None) -> float | None:
-    """Average views per day since publishing (at least one hour counts as the age, so a new video is not divided by ~0)."""
+    """Average views per day since publishing (under a day counts as one day: 1 view in the first minute is not "1,440 a day")."""
     if views is None or published_at is None:
         return None
     now = now or datetime.now(timezone.utc)
     if published_at.tzinfo is None:
         published_at = published_at.replace(tzinfo=timezone.utc)
-    days = max((now - published_at).total_seconds() / 86400, 1 / 24)
+    days = max((now - published_at).total_seconds() / 86400, 1.0)
     return round(views / days, 2)
 
 

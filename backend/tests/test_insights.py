@@ -23,9 +23,9 @@ def test_engagement_rate():
     assert insights.engagement_rate(200, None, None) == 0.0
 
 
-def test_views_per_day_uses_at_least_an_hour():
+def test_views_per_day_uses_at_least_a_day():
     assert insights.views_per_day(100, NOW - timedelta(days=2), NOW) == 50.0
-    assert insights.views_per_day(10, NOW - timedelta(minutes=5), NOW) == 240.0   # one hour counts as the age, not 5 minutes
+    assert insights.views_per_day(10, NOW - timedelta(minutes=5), NOW) == 10.0    # a day counts as the age, not 5 minutes
     assert insights.views_per_day(None, NOW, NOW) is None
     naive = (NOW - timedelta(days=1)).replace(tzinfo=None)
     assert insights.views_per_day(50, naive, NOW) == 50.0                         # a timestamp without a zone is read as UTC

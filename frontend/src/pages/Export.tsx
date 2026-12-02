@@ -72,7 +72,7 @@ const Export = () => {
   const [videoStarted, setVideoStarted] = useState(false);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
   const [thumbError, setThumbError] = useState("");
-  const [candidates, setCandidates] = useState<{ artifactId: string; url: string; source: string; recommended?: boolean; score?: number | null }[]>([]);
+  const [candidates, setCandidates] = useState<{ artifactId: string; url: string; source: string; recommended?: boolean; score?: number | null; relevance?: number | null }[]>([]);
   const [selectingId, setSelectingId] = useState<string | null>(null);
 
   // Captions editor — loaded from the assembled video's own saved SRT
@@ -302,7 +302,7 @@ const Export = () => {
       // flip on whether it's actually relevant. Leaving the prompt blank
       // lets the backend write a title from the script itself (Groq); the
       // resolved title is filled back in so it's visible and editable.
-      const res = await apiFetch<{ candidates: { artifact_id: string; storage_url: string; source: string; recommended?: boolean; score?: number | null }[]; title: string }>(
+      const res = await apiFetch<{ candidates: { artifact_id: string; storage_url: string; source: string; recommended?: boolean; score?: number | null; relevance?: number | null }[]; title: string }>(
         "/export/thumbnail/candidates",
         { method: "POST", body: JSON.stringify({ project_id: project.projectId, prompt, script_text: project.script ?? "", platform }) }
       );
@@ -310,7 +310,7 @@ const Export = () => {
       const loaded = await Promise.all(
         res.candidates.map(async (c) => {
           const blob = await apiFetchBlob(`/projects/${project.projectId}/versions/${c.artifact_id}/download`);
-          return { artifactId: c.artifact_id, url: URL.createObjectURL(blob), source: c.source, recommended: c.recommended, score: c.score };
+          return { artifactId: c.artifact_id, url: URL.createObjectURL(blob), source: c.source, recommended: c.recommended, score: c.score, relevance: c.relevance };
         })
       );
       setCandidates(loaded);
@@ -339,7 +339,7 @@ const Export = () => {
     setThumbError("");
     setThumbLoading(true);
     try {
-      const res = await apiFetch<{ candidates: { artifact_id: string; storage_url: string; source: string; recommended?: boolean; score?: number | null }[]; title: string }>(
+      const res = await apiFetch<{ candidates: { artifact_id: string; storage_url: string; source: string; recommended?: boolean; score?: number | null; relevance?: number | null }[]; title: string }>(
         "/export/thumbnail/styled",
         { method: "POST", body: JSON.stringify({ project_id: project.projectId, style: thumbStyle, prompt, script_text: project.script ?? "", platform }) }
       );
@@ -347,7 +347,7 @@ const Export = () => {
       const loaded = await Promise.all(
         res.candidates.map(async (c) => {
           const blob = await apiFetchBlob(`/projects/${project.projectId}/versions/${c.artifact_id}/download`);
-          return { artifactId: c.artifact_id, url: URL.createObjectURL(blob), source: c.source, recommended: c.recommended, score: c.score };
+          return { artifactId: c.artifact_id, url: URL.createObjectURL(blob), source: c.source, recommended: c.recommended, score: c.score, relevance: c.relevance };
         })
       );
       setCandidates(loaded);
@@ -691,7 +691,12 @@ const Export = () => {
                       >
                         <img src={c.url} alt="Thumbnail candidate" className={`w-full object-cover ${c.source.startsWith("style:") ? "aspect-video" : "aspect-square"}`} />
                         {c.recommended && (
-                          <span className="absolute top-1 right-1 rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-semibold text-white" title={`Technical quality ${c.score ?? ""}/100`}>Best quality</span>
+                          <span className="absolute top-1 right-1 rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-semibold text-white" title={c.relevance != null ? `Rank ${c.score ?? ""}/100: technical quality and match with the topic. Not a click prediction.` : `Technical quality ${c.score ?? ""}/100 (topic match could not be measured)`}>Best match</span>
+                        )}
+                        {c.relevance != null && (
+                          <span className="absolute bottom-1 left-1 rounded bg-black/65 px-1.5 py-0.5 text-[10px] font-medium text-white" title="How well this picture matches the video's topic (0-100)">
+                            On topic {Math.round(c.relevance)}
+                          </span>
                         )}
                         {c.source === "ai" && (
                           <span className="absolute top-1 left-1 flex items-center gap-0.5 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-semibold text-white">

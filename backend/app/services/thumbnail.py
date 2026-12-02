@@ -35,7 +35,7 @@ from pathlib import Path
 
 import httpx
 
-from app.services import image_gen, llm_provider, thumbnail_checks
+from app.services import image_gen, llm_provider, thumbnail_checks, thumbnail_frames
 
 REPLICATE_API_TOKEN = os.getenv("REPLICATE_API_TOKEN")
 REPLICATE_MODEL = "black-forest-labs/flux-schnell"
@@ -361,20 +361,28 @@ async def _generate_ai_background_thumbnail(image_prompt: str, overlay_text: str
             return f.read()
 
 
-async def generate_thumbnail_candidates(video_bytes: bytes, title: str, script_text: str = "") -> list[tuple[str, bytes]]:
-    """Renders one candidate per CANDIDATE_FRACTIONS point plus (best-effort)
-    one genuinely AI-generated background — the set the multi-frame picker
-    shows the user to choose from, instead of committing to a single
-    algorithmic guess. Each item is (label, image_bytes); label is either a
-    seek fraction (frame candidates), "ai" (generated background) or
-    "template:<name>" (designed layout).
-    `title` is the on-screen text burned onto every candidate; `script_text`
-    (when available) additionally grounds the AI background's own visual
-    prompt in the actual topic, not just the punchy title text."""
+def _smart_fractions(video_bytes: bytes) -> list[float]:
+    """Time points of the best-looking frames (thumbnail_frames.py), or [] to fall back to the fixed points."""
+    with tempfile.TemporaryDirectory(prefix="clipify_thumb_pick_") as tmp:
+        path = os.path.join(tmp, "in.mp4")
+        with open(path, "wb") as f:
+            f.write(video_bytes)
+        duration = _probe_duration_seconds(path)
+        return thumbnail_frames.best_fractions(path, duration, FFMPEG, k=len(CANDIDATE_FRACTIONS))
+
+
+async def generate_thumbnail_candidates(video_bytes: bytes, title: str, script_text: str = "",
+                                        image_prompt: str | None = None) -> list[tuple[str, bytes]]:
+    """Renders the candidates the picker shows: the best-scoring frames of the video (thumbnail_frames.py; the three fixed points
+    CANDIDATE_FRACTIONS when no frame could be measured), one genuinely AI-generated background (best effort) and the designed
+    layouts. Each item is (label, image_bytes); label is a seek fraction (frame candidates), "ai" or "template:<name>".
+    `title` is the on-screen text burned onto every candidate; `image_prompt` (the brief's "subject") describes what the AI
+    background must show, so it is about this video and not a generic scene."""
+    fractions = await asyncio.to_thread(_smart_fractions, video_bytes) or CANDIDATE_FRACTIONS
     candidates: list[tuple[str, bytes]] = [
-        (str(frac), _render_frame_thumbnail(video_bytes, title, frac)) for frac in CANDIDATE_FRACTIONS
+        (str(round(frac, 3)), _render_frame_thumbnail(video_bytes, title, frac)) for frac in fractions
     ]
-    image_prompt = await generate_thumbnail_image_prompt(script_text or title)
+    image_prompt = image_prompt or await generate_thumbnail_image_prompt(script_text or title)
     ai_image = await _generate_ai_background_thumbnail(image_prompt, title)
     if ai_image is not None:
         candidates.append(("ai", ai_image))

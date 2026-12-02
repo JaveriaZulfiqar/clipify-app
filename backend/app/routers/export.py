@@ -4,6 +4,7 @@ already serves any artifact type (script/voice/video) as a direct download.
 The one genuinely new capability is re-cropping an assembled video into a
 cross-posting aspect ratio (square, landscape) beyond the default 9:16.
 """
+import asyncio
 import io
 import uuid
 
@@ -17,7 +18,7 @@ from app.database import get_db
 from app.dependencies import get_current_user
 from app.services import rate_limit
 from app.models import User, Artifact, ArtifactType, PipelineJob, Project
-from app.services import storage, thumbnail_rank
+from app.services import storage, thumbnail_rank, thumbnail_brief, thumbnail_relevance
 from app.services.artifacts import get_owned_project, get_or_create_job, save_artifact, get_latest_video_artifact as _latest_video_artifact
 from app.services.thumbnail import generate_thumbnail, generate_thumbnail_candidates, generate_thumbnail_title
 from app.services.thumbnail_styles import STYLES as THUMBNAIL_STYLES, generate_styled_thumbnails
@@ -104,8 +105,10 @@ class ThumbnailCandidateItem(BaseModel):
     artifact_id: str
     storage_url: str
     source: str = "frame"  # "frame", "ai" (generated background) or "template:<split|bignum|beforeafter>"
-    score: float | None = None        # technical-quality score 0-100 (services/thumbnail_rank.py), not a click prediction
-    recommended: bool = False         # the technically strongest candidate of this batch
+    score: float | None = None        # rank score 0-100: technical quality, and topic match when available. Not a click prediction
+    technical: float | None = None    # technical quality alone (sharp, readable at feed size, no critical fault)
+    relevance: float | None = None    # how well the picture matches the video's topic (CLIP), None when that model could not run
+    recommended: bool = False         # the strongest candidate of this batch by `score`
 
 
 class ThumbnailCandidatesResponse(BaseModel):
@@ -258,16 +261,20 @@ async def create_thumbnail_candidates(data: ThumbnailRequest, db: Session = Depe
         )
     video_bytes = _video_bytes_for_thumbnail(video_artifact)
     script_text = data.script_text.strip() or _latest_script_text(db, project, platform)
-    title = data.prompt.strip() or await generate_thumbnail_title(script_text)
+    brief = await thumbnail_brief.make_brief(script_text)
+    title = data.prompt.strip() or brief["headline"]
+    ai_prompt = (brief["subject"] + (f", {brief['mood']} mood" if brief["mood"] else "") + ", cinematic, no text") if brief["subject"] else None
 
     try:
-        candidates = await generate_thumbnail_candidates(video_bytes, title, script_text)
+        candidates = await generate_thumbnail_candidates(video_bytes, title, script_text, image_prompt=ai_prompt)
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail=str(e))
 
     job = get_or_create_job(db, project)
     storage.ensure_bucket()
-    scores = [thumbnail_rank.score_image(b) for _, b in candidates]
+    technical = [thumbnail_rank.score_image(b) for _, b in candidates]
+    relevance = await asyncio.to_thread(thumbnail_relevance.relevance, [b for _, b in candidates], brief["subject"] or title)
+    scores = [thumbnail_relevance.combine(t, relevance[i] if relevance else None) for i, t in enumerate(technical)]
     best = thumbnail_rank.recommended_index(scores)
     items: list[ThumbnailCandidateItem] = []
     for i, (label, image_bytes) in enumerate(candidates):
@@ -277,11 +284,13 @@ async def create_thumbnail_candidates(data: ThumbnailRequest, db: Session = Depe
         artifact = save_artifact(
             db, job, "thumbnail", ArtifactType.thumbnail, storage_url,
             metadata={"prompt": title, "candidate": True, "source": source, "seek_fraction": label,
-                      "score": scores[i], "recommended": i == best},
+                      "score": scores[i], "technical": technical[i], "relevance": relevance[i] if relevance else None,
+                      "recommended": i == best},
             platform=platform,
         )
         items.append(ThumbnailCandidateItem(artifact_id=str(artifact.id), storage_url=storage_url, source=source,
-                                            score=scores[i], recommended=(i == best)))
+                                            score=scores[i], technical=technical[i], relevance=relevance[i] if relevance else None,
+                                            recommended=(i == best)))
 
     return ThumbnailCandidatesResponse(candidates=items, title=title)
 

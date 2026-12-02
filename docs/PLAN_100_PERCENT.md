@@ -7,6 +7,26 @@ Who does what: **YOU** = needs your hands (your accounts, consoles, ears, decisi
 
 ---
 
+## Progress, 2 Dec (afternoon): what is now built and measured
+
+| Item | State | Evidence |
+|---|---|---|
+| Render speed | **111 s** for the 66 s video step (was 253 s on the same project this morning, 348 s originally); picture 64.92 s = sound 64.90 s. Scenes are colour-graded and zoomed inside their own parallel encode, `graded.mp4` is a copy, only the caption encode is full size (33 s), clips are cached, scenes render in parallel | `profile6` run, `render_profile.py` |
+| What is left in the time | CPU: 101 s of scene encoding (sharpening costs about 1.5 s per 5 s scene, zoom 0.3 s) on 2 vCPU. The 8-vCPU estimate (about 40 s) is still **not measured** | `bench_filters.py` |
+| Voice (separate step) | about 42 s for 66 s of speech with Kokoro; not changed today. Whisper timing from the voice engine was **not** done: the voice file is mixed and joined after synthesis, so engine timings would not match it | code reading |
+| Thumbnails | checked brief (headline max 4 words), best-frame choice (24 sampled frames scored), layouts use the best frames, **topic score with CLIP** measured on text-free pictures (CLIP reads burned-in words, found and fixed), larger headline clear of the edge, shown as "On topic N" in the picker | ran on a real video on the server: skeleton-costume frame 100, rain-only frames 7 and 24 against a description naming a child |
+| Analytics model | built: ridge model on title / length / hour relative to the channel's own usual video, trainer with 5-fold validation **grouped by channel** and a baseline, honest verdict stored in the model file, `/analytics/predict`, line on the Publish page. **No trained model exists yet**: the page says "not available until a model has been trained". Tested on synthetic data only to prove the trainer (finds a planted signal, admits when there is none, refuses too little data) | `test_performance_model.py` |
+| YouTube stats | now from the Data API (minutes, not 1-2 days); poll failures are logged; analysis says "nothing to analyse yet" instead of a failure | server run: 2 videos polled, 0 failed |
+| Captions | bottom margin 320 px (YouTube) / 340 px (Facebook), was 210 / 260: they touched the player bar | needs a new render to see |
+
+### What still needs YOU
+1. **Training data for the analytics model.** I did not bulk-collect public YouTube data: YouTube's API terms do not clearly say whether training a model on API data is allowed (I could not find the clause), so that is your decision. Options: a public dataset whose licence you are happy with (for example a Kaggle table of YouTube videos with channel, title, views, duration), or your own channel's numbers after you have 200+ videos. Then: `python backend/scripts/train_performance_model.py videos.csv`. It needs at least 200 videos from at least 10 channels with 5+ videos each and writes `backend/app/assets/performance_model.json`; redeploy with `deploy/ship.sh`.
+2. **Rate 30 thumbnails blind** (1 hour) to test whether the new ranking agrees with people. Until then "On topic" is a measurement of match, not proof the ranking is better.
+3. **Server size decision** for the 2-minute target including voice (see 2.2). On the current 2 vCPU box the video step alone is 111 s and the voice about 42 s more.
+4. OAuth consent screen to "In production", Facebook developer app, a real-phone check, push to GitHub when you want it.
+
+---
+
 ## 0. Where things stand
 
 | Area | State | Evidence |

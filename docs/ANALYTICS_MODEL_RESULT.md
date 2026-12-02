@@ -1,27 +1,39 @@
-# Analytics model: first training run (2 Dec 2026)
+# Analytics model: results (2 Dec 2026)
 
-**Result: negative. The model was NOT deployed.** The Publish page keeps saying "not available until a model has been trained".
+Two training runs. The first failed and was not shipped; the second works modestly and is deployed with its limits stated in the app.
 
-## What was run
-- Data: the Kaggle table "YouTube Trending Videos Dataset" (The Devastator), `youtube.csv`: 161,470 rows, 2017–2018, US/GB/CA trending lists. Licence was to be checked by the team on the dataset page.
-- Reshaped with `backend/scripts/prepare_training_csv.py`: a video listed on several days is kept once with its highest views, giving 55,886 videos from 12,248 channels. The trainer kept the 2,304 channels with 5 or more videos: **40,727 videos**.
-- Target: log10(views+1) minus the channel's own median, i.e. better or worse than that channel's usual video.
-- Features: title length and words, number / question / exclamation, capitals, hashtags, emoji, opening word, 64 hashed title words, weekday. No duration or posting hour exist in this file.
-- Model: ridge regression (numpy), six regularisation strengths, 5-fold cross-validation **grouped by channel** (no channel in both train and test).
+## Run 1: trending-videos table (negative, not shipped)
+Kaggle "YouTube Trending Videos Dataset": 40,727 videos from 2,304 channels, every video already a trending winner, no length or hour.
+Held-out-channel result: rank correlation **0.034**, error 0.349 = baseline 0.349, bucket accuracy 66.7% = baseline. The ridge model answered "near the usual" for everything.
+Reason: a sample of winners only has small differences between a channel's videos, and the features had no length or time.
 
-## Numbers (held-out channels)
-| | Model | Always answers "usual" |
-|---|---|---|
-| Spearman rank correlation | **0.034** | 0 |
-| RMSE (log10 views) | 0.349 | 0.349 |
-| Bucket accuracy (below / near / above) | 0.667 | 0.667 |
+## Run 2: YouNiverse (shipped)
+- **Data:** YouNiverse (Ribeiro, Horta, West et al., EPFL; https://zenodo.org/records/4650046; **CC BY 4.0, credit required**): every video of each channel (flops included), crawled 2019-10-31, with title, duration, upload date, view count. A 150 MB slice of `yt_metadata_en.jsonl.gz` gave **231,249 videos from 2,328 channels** (at most 120 random videos per channel, channels with 20+ videos).
+- **Target:** log10 views minus what that channel's videos *of the same age* usually get (a per-channel line of views against age; older videos have simply had longer).
+- **Features:** title length, words, number, question, exclamation, capitals, separators, year, "how to", "vs", opening word, 128 hashed title words, duration, weekday (the hour is not in this data).
+- **Models:** ridge regression (plain), and gradient-boosted decision trees (depth 4, 300 rounds). Evaluation: 5-fold cross-validation **grouped by channel** (no channel in both train and test).
 
-All six regularisation strengths gave the same picture. The model's answer was "near the usual" for essentially every video.
+| held-out channels | ridge | boosted trees | always "the usual" |
+|---|---|---|---|
+| Spearman rank correlation | 0.090 | **0.158** | 0 |
+| RMSE (log10 views) | 0.630 | **0.624** | 0.632 |
 
-## What this means
-- Titles, their wording and the weekday carry almost no information about which of a channel's videos does better, **in this data**.
-- Caveats that limit what the data can say, not proof that title cannot matter: every video here already reached the trending page (the sample is only winners, so differences between a channel's videos are small and dominated by news timing); there is no duration, hour, thumbnail or first-seconds information; the data is from 2017–2018 and contains no Shorts.
-- A model that says "near your usual" for everything would mislead on the Publish page, so it is not shipped.
+The boosted trees were shipped (`backend/app/assets/performance_model.json`, 310 KB, evaluated in plain numpy on the server).
 
-## What would be needed for a model that might work
-Data that is not only winners and that includes length and posting time: for example a channel's complete upload list, with Shorts. The trainer, converter and `/analytics/predict` page line are ready; once such a table exists, run `prepare_training_csv.py` then `train_performance_model.py` and it will print the same table. The descriptive layer (engagement rate, views per day, comparison with your own earlier videos, comment reading) is unaffected and works today.
+## How to read it, honestly
+- It is a **modest** signal. A rank correlation of 0.16 means titles the model likes do better on average than titles it does not, but it will often be wrong for one video. Three-way "below / near / above" accuracy is barely above a plain guess, so the app shows a **percentile of title strength**, not a prediction of views.
+- The data is from 2019 and has almost no vertical short-form video, so what it learned about **length does not transfer**; the app sets length to neutral and compares titles (and the posting day, once scheduled) only.
+- It cannot see the picture, the first seconds, the voice or the topic's timing, which matter more than the title.
+- Percentile = share of held-out videos that scored lower than this title.
+
+## What would raise it (next steps, in order of value)
+1. **Personalise per channel:** a creator's own upload history (their authorised YouTube account) shows what works for that channel; blending it with this population model is the usual cold-start answer.
+2. **Add inputs the pipeline already has:** hook score, thumbnail on-topic score, video length for Shorts, posting hour. Needs a table of published videos with those columns; this app logs them for every video it publishes, so the table grows with use.
+3. **Topic meaning:** sentence embeddings of the title (not tried yet) would add what hashed words only approximate.
+
+## Reproduce
+```
+curl -L -r 0-200000000 -o yn_head.gz "https://zenodo.org/api/records/4650046/files/yt_metadata_en.jsonl.gz/content"
+python backend/scripts/prepare_youniverse.py yn_head.gz --per-channel 120 --out videos.csv
+python backend/scripts/train_performance_model.py videos.csv      # needs scikit-learn locally; the server does not
+```

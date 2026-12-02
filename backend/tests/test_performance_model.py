@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from app.services import performance_model as pm
 
@@ -57,8 +58,8 @@ def test_trainer_finds_a_planted_signal_and_says_it_beats_the_baseline(tmp_path)
     data = json.loads(out.read_text())
     assert data["evaluation"]["beats_baseline"] is True
     m = pm.Model(data)
-    with_num = m.predict("cats money 5 ways", 30, 18, 0)
-    without = m.predict("cats money ways", 30, 18, 0)
+    with_num = m.predict("cats money gym 5 ways", 30, 18, 0)
+    without = m.predict("cats money gym ways", 30, 18, 0)
     assert with_num["lift_log10"] > without["lift_log10"] + 0.2
     assert with_num["reasons"] and with_num["evaluation"]["channels"] == 30
 
@@ -83,3 +84,24 @@ def test_predict_without_a_model_says_so(tmp_path, monkeypatch):
     monkeypatch.setattr(pm, "MODEL_PATH", tmp_path / "nope.json")
     res = pm.predict("anything", 30)
     assert res["available"] is False and "No trained model" in res["reason"]
+
+
+def test_exported_trees_predict_exactly_like_sklearn():
+    sk = pytest.importorskip("sklearn.ensemble")
+    rng = np.random.default_rng(5)
+    X = rng.normal(size=(400, len(pm.feature_names())))
+    y = X[:, 3] * 0.8 - X[:, 20] * 0.5 + rng.normal(scale=0.1, size=400)
+    m = sk.HistGradientBoostingRegressor(max_depth=3, max_iter=40, random_state=0).fit(X, y)
+    data = pm.export_sklearn_gbt(m)
+    data["mean"] = X.mean(axis=0).tolist()
+    data["features"] = pm.feature_names()
+    mine = pm.Model(data)
+    assert mine.ok
+    for i in range(0, 400, 40):
+        assert abs(mine.raw(X[i]) - float(m.predict(X[i:i + 1])[0])) < 1e-6
+
+
+def test_a_model_for_other_features_is_refused(tmp_path):
+    p = tmp_path / "m.json"
+    p.write_text(json.dumps({"kind": "ridge", "weights": [0.0], "intercept": 0.0, "mean": [0.0], "std": [1.0]}))
+    assert pm.load_model(p) is None

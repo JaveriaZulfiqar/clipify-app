@@ -126,3 +126,27 @@ def test_with_comparison_excludes_the_video_itself():
     out = video_history.with_comparison(items[0], items)
     assert out["comparison"]["baseline_videos"] == 2                     # b and c only; not itself, not the scheduled one
     assert out["comparison"]["engagement"] == "above"
+
+
+def test_nothing_to_analyse_when_no_views_and_no_comments():
+    from app.services import insights
+    assert insights.nothing_to_analyse({"views": None}, [])
+    assert insights.nothing_to_analyse({"views": 0}, ["   "])
+    assert not insights.nothing_to_analyse({"views": 5}, [])
+    assert not insights.nothing_to_analyse({"views": None}, ["nice video"])
+
+
+def test_analyze_refuses_with_a_clear_message_when_there_is_nothing():
+    import asyncio
+    import pytest
+    from app.services import insights
+    with pytest.raises(ValueError, match="nothing to analyse"):
+        asyncio.run(insights.analyze({"views": 0}, [], []))
+
+
+def test_video_statistics_parsing():
+    from app.services.analytics import parse_video_statistics
+    assert parse_video_statistics({"items": [{"statistics": {"viewCount": "12", "likeCount": "3", "commentCount": "1"}}]}) == {"views": 12, "likes": 3, "comments": 1}
+    # a hidden like count is unknown, not zero
+    assert parse_video_statistics({"items": [{"statistics": {"viewCount": "7"}}]}) == {"views": 7, "likes": None, "comments": None}
+    assert parse_video_statistics({"items": []}) is None

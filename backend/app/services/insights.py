@@ -179,9 +179,20 @@ def parse_insight(raw: str, comment_count: int) -> dict | None:
     }
 
 
+def nothing_to_analyse(video: dict, comments: list[str]) -> bool:
+    """True when there is no evidence at all: no views and no readable comments. The model is then not asked (it correctly answers
+    with nothing, which used to be shown as a failure)."""
+    has_comments = any(_clean_comment(c) for c in comments)
+    return not has_comments and not (video.get("views") or 0)
+
+
 async def analyze(video: dict, previous: list[dict], comments: list[str]) -> dict:
-    """One model call. Raises RuntimeError with a readable message when the model is unavailable or answers badly."""
+    """One model call. Raises ValueError (shown as is) when there is nothing to analyse yet, and RuntimeError with a readable
+    message when the model is unavailable or answers badly."""
     import httpx
+
+    if nothing_to_analyse(video, comments):
+        raise ValueError("There is nothing to analyse yet: this video has no views or comments. Try again once people have watched it.")
 
     if not analytics.GROQ_API_KEY:
         raise RuntimeError("The writing AI isn't configured on this server.")

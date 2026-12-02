@@ -28,7 +28,8 @@ export function formatWhen(iso: string | null): string {
 export function PreviousVideos({ className = "" }: { className?: string }) {
   const [items, setItems] = useState<HistoryItem[] | null>(null);
   const [error, setError] = useState(false);
-  const [open, setOpen] = useState(true);
+  // Closed on a phone: the list is a reference, and open it pushed the topic box (the thing you came to type in) off the screen.
+  const [open, setOpen] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 768px)").matches);
   const [all, setAll] = useState(false);
 
   useEffect(() => {

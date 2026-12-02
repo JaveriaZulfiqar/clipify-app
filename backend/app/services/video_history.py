@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Account, Artifact, ArtifactType, PipelineJob, Project, PublishJob, PublishStatus, User, VideoInsight, VideoMetrics
 from app.services import insights
-from app.services.analytics import fetch_youtube_top_comments
+from app.services.analytics import fetch_youtube_top_comments, pull_youtube_stats
 from app.services.token_refresh import get_valid_google_access_token
 
 HISTORY_STATUSES = (PublishStatus.published, PublishStatus.scheduled)
@@ -113,9 +113,30 @@ def latest_insights(db: Session, job_ids: list[uuid.UUID]) -> dict[uuid.UUID, Vi
     return out
 
 
+async def refresh_youtube_stats(db: Session, job: PublishJob) -> bool:
+    """Reads the video's current counters from YouTube and stores them as a new VideoMetrics row. Best effort: False when it could
+    not (no account, revoked token, video gone), so the caller carries on with whatever numbers it already has."""
+    if job.platform != "youtube" or not job.external_video_id:
+        return False
+    account = db.query(Account).filter(Account.id == job.account_id).first()
+    if account is None:
+        return False
+    try:
+        token = await get_valid_google_access_token(db, account)
+        stats = await pull_youtube_stats(token, job.external_video_id)
+        db.add(VideoMetrics(publish_job_id=job.id, views=stats.get("views"), likes=stats.get("likes"), comments=stats.get("comments"),
+                            shares=stats.get("shares"), watch_time_seconds=stats.get("watch_time_seconds")))
+        db.commit()
+        return True
+    except Exception:  # noqa: BLE001
+        db.rollback()
+        return False
+
+
 async def analyze_video(db: Session, user: User, job: PublishJob) -> VideoInsight:
     """Reads a published video's newest comments, compares its numbers with the creator's earlier videos, asks the model for
     an analysis and stores it. Comment reading is best-effort: with no token or no comments the analysis rests on the numbers."""
+    await refresh_youtube_stats(db, job)        # numbers as of now, not as of the last hourly poll
     items = history_for_user(db, user, 50)
     current = next((i for i in items if i["publish_job_id"] == str(job.id)), None)
     if current is None:

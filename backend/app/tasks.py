@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import os
 import shutil
 import subprocess
@@ -23,6 +24,8 @@ from app.services.token_refresh import get_valid_google_access_token, GoogleReau
 from app.services.youtube_publish import upload_video, set_thumbnail, explain_thumbnail_error
 from app.services.facebook_publish import upload_reel
 from app.services.analytics import pull_youtube_stats, pull_facebook_stats
+
+log = logging.getLogger(__name__)
 
 FFMPEG = shutil.which("ffmpeg") or "ffmpeg"
 FFPROBE = shutil.which("ffprobe") or "ffprobe"
@@ -1071,9 +1074,11 @@ def poll_all_published_videos():
                 ))
                 db.commit()
                 polled += 1
-            except Exception:
+            except Exception as e:  # noqa: BLE001
                 db.rollback()
                 failed += 1
+                # Said out loud: a dead token used to make every video silently show "no numbers" for days.
+                log.warning("stats poll failed for publish job %s (%s): %s", job.id, job.platform, str(e)[:200])
         return {"polled": polled, "failed": failed}
     finally:
         db.close()

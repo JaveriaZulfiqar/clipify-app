@@ -24,27 +24,51 @@ YOUTUBE_COMMENTS_URL = "https://www.googleapis.com/youtube/v3/commentThreads"
 GRAPH_API_VERSION = "v21.0"
 
 
+YOUTUBE_VIDEOS_URL = "https://www.googleapis.com/youtube/v3/videos"
+
+
+def parse_video_statistics(payload: dict) -> dict | None:
+    """views / likes / comments from a YouTube Data API `videos.list?part=statistics` reply, or None when the video is not in it
+    (deleted, private, or the id is wrong). A hidden like count comes back as None, not 0, so it is not shown as "no likes"."""
+    items = payload.get("items") or []
+    if not items:
+        return None
+    st = items[0].get("statistics") or {}
+
+    def num(key: str):
+        try:
+            return int(st[key])
+        except (KeyError, TypeError, ValueError):
+            return None
+    return {"views": num("viewCount"), "likes": num("likeCount"), "comments": num("commentCount")}
+
+
 async def pull_youtube_stats(access_token: str, video_id: str) -> dict:
-    """Lifetime-to-date view/engagement stats for one video via the YouTube
-    Analytics API (requires the yt-analytics.readonly scope)."""
+    """Current view / like / comment counts for one video.
+
+    The counters come from the YouTube Data API (`videos.list`, the same numbers YouTube shows under the video, available within
+    minutes). The YouTube Analytics API is only asked for the extras (shares, watch time): it reports a day or two late, so on its
+    own a new video showed no numbers at all."""
+    headers = {"Authorization": f"Bearer {access_token}"}
     async with httpx.AsyncClient(timeout=15) as client:
-        resp = await client.get(YOUTUBE_ANALYTICS_URL, headers={"Authorization": f"Bearer {access_token}"}, params={
-            "ids": "channel==MINE",
-            "startDate": "2020-01-01",
-            "endDate": "2100-01-01",
-            "metrics": "views,likes,comments,shares,estimatedMinutesWatched",
-            "filters": f"video=={video_id}",
-        })
-    if resp.status_code != 200:
-        raise RuntimeError(f"YouTube Analytics request failed: {resp.text}")
-    rows = resp.json().get("rows")
-    if not rows:
-        return {"views": 0, "likes": 0, "comments": 0, "shares": 0, "watch_time_seconds": 0.0}
-    views, likes, comments, shares, minutes_watched = rows[0]
-    return {
-        "views": views, "likes": likes, "comments": comments, "shares": shares,
-        "watch_time_seconds": float(minutes_watched) * 60,
-    }
+        resp = await client.get(YOUTUBE_VIDEOS_URL, headers=headers, params={"part": "statistics", "id": video_id})
+        if resp.status_code != 200:
+            raise RuntimeError(f"YouTube statistics request failed ({resp.status_code}): {resp.text[:300]}")
+        counts = parse_video_statistics(resp.json())
+        if counts is None:
+            raise RuntimeError("YouTube does not list this video (deleted or private?).")
+        shares, watch_seconds = 0, 0.0
+        try:
+            extra = await client.get(YOUTUBE_ANALYTICS_URL, headers=headers, params={
+                "ids": "channel==MINE", "startDate": "2020-01-01", "endDate": "2100-01-01",
+                "metrics": "shares,estimatedMinutesWatched", "filters": f"video=={video_id}",
+            })
+            rows = extra.json().get("rows") if extra.status_code == 200 else None
+            if rows:
+                shares, watch_seconds = int(rows[0][0]), float(rows[0][1]) * 60
+        except Exception:  # noqa: BLE001 - the extras are optional; the counters above are what matter
+            pass
+    return {**counts, "shares": shares, "watch_time_seconds": watch_seconds}
 
 
 async def pull_facebook_stats(video_id: str, page_access_token: str) -> dict:

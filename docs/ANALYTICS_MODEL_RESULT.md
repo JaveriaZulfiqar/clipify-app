@@ -27,8 +27,8 @@ The boosted trees were shipped (`backend/app/assets/performance_model.json`, 310
 - Percentile = share of held-out videos that scored lower than this title.
 
 ## What would raise it (next steps, in order of value)
-1. **Personalise per channel:** a creator's own upload history (their authorised YouTube account) shows what works for that channel; blending it with this population model is the usual cold-start answer.
-2. **Add inputs the pipeline already has:** hook score, thumbnail on-topic score, video length for Shorts, posting hour. Needs a table of published videos with those columns; this app logs them for every video it publishes, so the table grows with use.
+1. **Personalise per channel:** a creator's own upload history (their authorised YouTube account) shows what works for that channel; blending it with this population model is the usual cold-start answer. Not built: with fewer than about 20 of a creator's own videos with numbers, a per-creator adjustment would be fitted on noise.
+2. **Add inputs the pipeline already has:** opening line, thumbnail on-topic score, video length for Shorts, posting hour. Since 2 December 2026 every publish stores these in `publish_jobs.features` (`services/publish_features.py`), beside the numbers the video later earns, so the table grows with use. Not stored yet: a scored hook strength (it is only computed on request). Nothing trains on this table until it holds enough videos.
 3. **Topic meaning:** sentence embeddings of the title (not tried yet) would add what hashed words only approximate.
 
 ## Reproduce

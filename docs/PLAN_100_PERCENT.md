@@ -38,7 +38,7 @@ Who does what: **YOU** = needs your hands (your accounts, consoles, ears, decisi
 | Trends in the topic box | fixed (YouTube suggestions work from the server; Google Trends is blocked from cloud IPs and skipped) | `services/trends.py`, tests |
 | YouTube `invalid_grant` | handled in code (clear "Reconnect" message, no retry loop). **Cause is not fixed until you reconnect**, see step 1 | `token_refresh.py` |
 | Phone layout | redone: bottom action bar + tab bar, "Step N of 6", visible sliders. Committed locally (979b9e5), **not deployed yet** | previewed at 375 px |
-| GitHub | 13 commits **not pushed** (you said not yet) | `git log origin/main..` |
+| GitHub | 20+ commits **not pushed** (you said not yet) | `git log origin/main..` |
 
 Not verified yet (do not claim these in the viva until checked): Google OAuth consent screen status, a second YouTube account, Facebook publishing,
 analytics numbers against YouTube Studio, the phone layout on a real phone.

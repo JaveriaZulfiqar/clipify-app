@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import Column, String, DateTime, ForeignKey, Enum as SAEnum, Boolean, Text
+from sqlalchemy import Column, String, DateTime, ForeignKey, Enum as SAEnum, Boolean, Text, JSON
 from sqlalchemy.dialects.postgresql import UUID
 import enum
 from app.database import Base
@@ -38,3 +38,5 @@ class PublishJob(Base):
     published_at = Column(DateTime(timezone=True), nullable=True)
     scheduled_at = Column(DateTime(timezone=True), nullable=True)
     celery_task_id = Column(String, nullable=True)
+    # Snapshot of the video's inputs at publish time (services/publish_features.py), kept beside the numbers it later earns.
+    features = Column(JSON, nullable=True)

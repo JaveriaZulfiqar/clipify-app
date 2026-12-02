@@ -18,6 +18,7 @@ from datetime import timedelta
 from app.services.token_refresh import get_valid_google_access_token
 from app.services.youtube_publish import set_thumbnail, explain_thumbnail_error
 from app.services.video_history import history_for_user
+from app.services.publish_features import build_features
 from app.tasks import publish_video
 
 router = APIRouter()
@@ -60,6 +61,31 @@ def _owned_publish_job(db: Session, job_id: uuid.UUID, user: User) -> PublishJob
     if project is None:
         raise HTTPException(status_code=403, detail="Not your project")
     return job
+
+
+def _latest_script_text(db: Session, job_ids: list) -> str:
+    row = db.query(Artifact).filter(Artifact.job_id.in_(job_ids), Artifact.type == ArtifactType.script).order_by(Artifact.created_at.desc()).first() if job_ids else None
+    if row is None:
+        return ""
+    try:
+        return storage.download_bytes(storage.key_from_storage_url(row.storage_url)).decode("utf-8", errors="ignore")
+    except Exception:  # noqa: BLE001 — the snapshot is a bonus; never block a publish on it
+        return ""
+
+
+def _snapshot_features(db: Session, job_ids: list, video: Artifact, platform: str, title: str, script_text: str, scheduled_dt) -> dict | None:
+    """Saves what is known about the video now, for the model that learns from this app's own uploads. Never raises."""
+    try:
+        scenes = (video.metadata_json or {}).get("scenes") or []
+        duration = float(scenes[-1]["end"]) if scenes else None
+        thumb = (
+            db.query(Artifact).filter(Artifact.job_id.in_(job_ids), Artifact.type == ArtifactType.thumbnail,
+                                      (Artifact.platform == platform) | (Artifact.platform.is_(None)))
+            .order_by(Artifact.created_at.desc()).first()
+        ) if job_ids else None
+        return build_features(title, duration, (thumb.metadata_json or {}) if thumb else None, script_text, scheduled_dt or datetime.now(timezone.utc))
+    except Exception:  # noqa: BLE001
+        return None
 
 
 @router.get("/health")
@@ -134,10 +160,13 @@ def start_publish(data: PublishRequest, db: Session = Depends(get_db), user: Use
         if scheduled_dt <= datetime.now(timezone.utc):
             raise HTTPException(status_code=400, detail="scheduled_at must be in the future")
 
+    script_text = _latest_script_text(db, job_ids)
     results = []
     for account_uuid in account_uuids:
         account = accounts_by_id[account_uuid]
+        features = _snapshot_features(db, job_ids, video_by_platform[account.platform], account.platform, data.title, script_text, scheduled_dt)
         publish_job = PublishJob(
+            features=features,
             project_id=project.id,
             account_id=account.id,
             artifact_id=video_by_platform[account.platform].id,

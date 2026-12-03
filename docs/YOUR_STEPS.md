@@ -75,7 +75,7 @@ If a screen looks different from what I describe (Meta changes its menus often),
 
 ## Step 6. Decisions (30 seconds each)
 - **Bigger AWS server:** AWS refused because your account is on the **free plan**; bigger servers need you to upgrade the plan, and that costs real money. My advice is to **skip it** and keep demo videos to 30 to 45 seconds. **Send me:** "skip" or "upgrade".
-- **GitHub:** 28 commits are only on your Mac. Say **"push to GitHub"** whenever you want them uploaded (it is a private repo). Nothing is pushed until you say so.
+- **GitHub:** 32 commits are only on your Mac. Say **"push to GitHub"** whenever you want them uploaded (it is a private repo). Nothing is pushed until you say so.
 - **Second YouTube account** (optional): connect a different channel and publish one test video. **Send me:** "worked".
 
 ---

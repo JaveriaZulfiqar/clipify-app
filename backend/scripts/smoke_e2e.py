@@ -131,6 +131,20 @@ try:
         ok(f"{status.value} job is claimed and processed (fails at the missing file, as intended)",
            row.status == PublishStatus.failed and "skipped" not in str(er.result), f"status={row.status.value} error={str(row.error_message)[:80]}")
 
+    # ---------------------------------------------------------------- 2a. disconnecting a channel that has a published video
+    print("\n-- 2a. disconnect an account that has stats and an analysis saved (was a 500: foreign key)", flush=True)
+    from app.models import VideoInsight, VideoMetrics
+    acct2 = Account(user_id=user.id, platform="youtube", external_page_id="smoke2", display_name="smoke2")
+    db.add(acct2); db.commit()
+    pj2 = PublishJob(project_id=proj.id, account_id=acct2.id, artifact_id=art.id, platform="youtube", status=PublishStatus.published, title="t2")
+    db.add(pj2); db.commit()
+    db.add(VideoMetrics(publish_job_id=pj2.id, views=3)); db.add(VideoInsight(publish_job_id=pj2.id, comments_analyzed=0)); db.commit()
+    rd = client.delete(f"/accounts/{acct2.id}")
+    db.expire_all()
+    ok("disconnect works and removes the account, its publish records, stats and analyses",
+       rd.status_code == 200 and db.query(Account).filter(Account.id == acct2.id).first() is None
+       and db.query(VideoMetrics).filter(VideoMetrics.publish_job_id == pj2.id).count() == 0, f"{rd.status_code} {rd.text[:100]}")
+
     # ---------------------------------------------------------------- 2b. encryption at rest + rate limit
     print("\n-- 2b. tokens encrypted in the database; rate limit", flush=True)
     from sqlalchemy import text as _sql

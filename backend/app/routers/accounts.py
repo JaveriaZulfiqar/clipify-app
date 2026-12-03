@@ -35,7 +35,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models import User, Account, PublishJob
+from app.models import User, Account, PublishJob, VideoMetrics, VideoInsight
 from app.services import persona as persona_service
 from app.services.token_refresh import get_valid_google_access_token
 
@@ -187,7 +187,13 @@ def delete_account(account_id: uuid.UUID, db: Session = Depends(get_db), user: U
     # disconnect-and-reconnect for a widened OAuth scope) blocks the delete
     # with an IntegrityError otherwise. The job's own history isn't useful
     # once its account is gone, so it goes with it.
-    db.query(PublishJob).filter(PublishJob.account_id == account_id).delete()
+    # The stats and audience analyses saved for a published video point at its publish record, so they go first
+    # (without this the delete failed with a foreign-key error for any account that had a published video).
+    job_ids = [j.id for j in db.query(PublishJob.id).filter(PublishJob.account_id == account_id).all()]
+    if job_ids:
+        db.query(VideoMetrics).filter(VideoMetrics.publish_job_id.in_(job_ids)).delete(synchronize_session=False)
+        db.query(VideoInsight).filter(VideoInsight.publish_job_id.in_(job_ids)).delete(synchronize_session=False)
+    db.query(PublishJob).filter(PublishJob.account_id == account_id).delete(synchronize_session=False)
     db.delete(account)
     db.commit()
     return {"status": "disconnected"}

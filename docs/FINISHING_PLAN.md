@@ -1,0 +1,71 @@
+# Clipify: finishing plan, vertical review and loopholes (3 December 2026)
+
+Supervisor's rule for the evaluation of 7–11 December: features must work **vertically**, meaning end to end across the user interface, the
+logic and the data. This page is the check of that rule against the real system, the loopholes found while checking, and what to do next.
+Everything marked "verified" was run on the deployed server on 3 December (backend 328 tests; live smoke test 36 checks without a render on 3 December and 58 with a full
+render on 2 December; `deploy/verify_live.sh` 14 of 14).
+
+## 1. Vertical review: does each feature work UI → logic → data?
+
+| Feature | UI | Logic | Data | Verdict |
+|---|---|---|---|---|
+| Sign in with Google, 2FA, logout | Login, Settings | `routers/auth.py`, JWT + blocklist | `users`, `token_blocklist` | **Complete.** Now also: expired login sends you to sign in again; sign-up cap; delete my account and data |
+| Topic → script → hooks | Input, Script | `routers/script.py`, `consistency.py`, `hooks.py`, `topic_safety.py` | artifacts (script, hooks) | **Complete** |
+| Voice and music | Voice | `routers/voice.py`, Edge-TTS, optional Kokoro | voice artifact + metadata | **Complete** (English Kokoro only; voice step about 40 s for a minute of speech) |
+| Video assembly and captions | Video | `tasks.assemble_video`, `scene_render.py`, `encode.py` | video artifact, quality record | **Complete** (66 s video in about 111 s on this server) |
+| Thumbnails | Export | `thumbnail_brief/_frames/_relevance/_rank.py` | thumbnail artifacts with scores | **Complete.** Agreement with a person's choice not measured yet |
+| Publish to YouTube | Publish | `tasks.publish_video`, `youtube_publish.py` | `publish_jobs` (+ inputs snapshot, visibility) | **Complete and tested from a phone.** Visibility is now chosen (default unlisted) |
+| Publish to Facebook | Accounts, Publish | `facebook_publish.py` | `publish_jobs` | **Gap: never run.** Needs a Facebook app; the Connect button now explains this in plain words |
+| YouTube analytics | Analytics, Previous videos | `analytics.py` (Data API), `insights.py` | `video_metrics`, `video_insights` | **Complete for YouTube**; shares and watch time lag 1–2 days (Analytics API) |
+| Performance prediction | Publish page line | `performance_model.py` (boosted trees, YouNiverse) | model file + `publish_jobs.features` | **Partly vertical.** Prediction works; the stored inputs are not yet compared with the real results (see 3.1) |
+| Templates, brand kit, share link, repurpose, studio | own pages | own routers | own tables | **Complete** (Wav2Lip presenter is slow and non-commercial licensed) |
+| Delete my data | Settings | `account_erasure.py` | all user tables, stored files | **Complete (new)**, verified live |
+
+Honest reading: nine of the eleven rows are complete end to end. Facebook is the one real gap, and the prediction model's learning loop is the one half-gap.
+
+## 2. Loopholes found, and what was done
+
+### Fixed on 3 December
+| # | Problem a person could hit | Fix |
+|---|---|---|
+| 1 | Disconnecting a YouTube channel that had a published video crashed ("Request failed") because stats pointed at it | stats and analyses are removed first; tested live |
+| 2 | A login lasts 24 hours; after that every page said "Request failed" until the browser was cleared by hand | any 401 now sends you to sign in again with a plain note |
+| 3 | A valid token for a deleted account **recreated the account silently** | refused with "This account no longer exists" |
+| 4 | No way to delete your data, although the Privacy page promises it | Settings → Delete my account and data (typed email to confirm); also revokes the Google permission |
+| 5 | Anyone with a Google account could sign up and spend the free AI quotas | `MAX_USERS` cap (set to 40 on the server); existing users still sign in |
+| 6 | Captions overlapped YouTube's channel name on a real phone | caption margin 480 px (YouTube) and 560 px (Facebook) |
+| 7 | Every video went out Unlisted with no choice | Unlisted / Public / Private control; the page warns that YouTube may keep videos from unreviewed apps private |
+| 8 | Publish record saved the newest thumbnail candidate, not the chosen one | now the chosen one |
+| 9 | Queued jobs and scheduled posts lived only in Redis memory with no volume | Redis volume + append-only mode |
+| 10 | Disk at 68 % (6 GB of old build cache) | cache cleared, 58 %; the HTTPS certificate is valid to 15 Jan 2027 and renews itself |
+
+### Open: know these before the evaluation
+| # | Risk | What happens | What to do |
+|---|---|---|---|
+| A | **No backup language model configured** | when Groq's daily free token cap is reached, scripts fail for everyone (it happened once on a heavy test day) | add a second provider key (step in `docs/YOUR_STEPS.md`, Gemini is free); do not run extra tests on demo day |
+| B | **YouTube daily quota** (10,000 units by default; an upload is the most expensive call, 1,600 units when last checked, re-check the official table) | after a handful of uploads in a day the API refuses | publish only what you must in front of the examiners; keep one finished video ready |
+| C | Google shows "unverified app" | examiners must click Advanced → Go to Clipify. Real verification needs a domain you own; `nip.io` cannot be verified | warn the examiners; a real domain (about 10 USD a year) is the long-term fix |
+| D | Facebook never run | Connect Facebook says it is not switched on | create the Facebook app (steps in `docs/YOUR_STEPS.md`), then test once |
+| E | One render at a time (worker concurrency 1) | a second person's render waits; the page shows "queued" but no position or time | do not run two renders in front of examiners; improvement 3.3 |
+| F | Server size | the free AWS plan refuses larger servers ("not available for free plan accounts"); the voice step alone is about 40 s | upgrading the AWS plan is your decision; otherwise keep videos at 30–45 s for the demo |
+| G | Backups sit on the same disk | a lost disk loses the backups too; the nightly job only runs if the server is on at 02:15 UTC | before the evaluation copy one to your Mac (command in `docs/YOUR_STEPS.md`) |
+| H | Scheduled posts do nothing while the server is stopped | they run when it starts again, late | keep the server on from the evening before a scheduled post |
+| I | `nip.io` is a free DNS service | if it is down the site cannot be reached by name | accept; mention in limits |
+| J | Wav2Lip presenter licence is research / non-commercial | cannot be sold as is | say so; faceless reels are the default |
+
+## 3. What would make the project better, in order of value for the evaluation
+
+1. **Close the prediction loop (about half a day).** The publish record already stores title size, length, hour, thumbnail scores and the
+   opening line. Add to the Analytics page a table: *what the model predicted* against *what the video actually earned*, for the person's own
+   videos. It turns "a model" into "a system that checks itself" (UI + logic + data in one feature), and it is honest when the answer is "too
+   few videos yet". Do not train on it before about 20 videos.
+2. **Facebook end to end (about 2 hours once the app exists).** Create the app, connect a Page, publish one Reel, and show its numbers.
+3. **Queue position and time estimate on the Video page (about 2 hours).** Removes the "is it stuck?" moment.
+4. **A quota panel (about 3 hours):** YouTube uploads left today, whether the backup language model is on, disk left. Prevents demo-day surprises.
+5. **Off-server backups to S3 (about 2 hours)** and one practised restore.
+6. **A browser test of the whole flow (about 4 hours, Playwright)** that signs in with a test account and goes topic → published-as-private, run before every demo.
+7. **A real domain and Google verification (money and weeks):** removes the "unverified" screen. Not before 11 December.
+8. **Bigger server (needs the AWS plan upgrade):** the render would be about 2.5× faster; not measured.
+
+Not recommended before the evaluation: new AI features. Every new feature adds something to explain and defend; the evaluation rewards
+explaining what exists, tracing it in code and showing it was verified.

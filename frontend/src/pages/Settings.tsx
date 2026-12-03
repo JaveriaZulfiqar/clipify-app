@@ -6,6 +6,7 @@ import { InstallApp } from "@/components/InstallApp";
 import { useTheme, type Theme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
 import { UserAvatar } from "@/components/UserAvatar";
+import { DeleteAccount } from "@/components/DeleteAccount";
 import { apiFetch, apiFetchForm, apiFetchBlob } from "@/lib/apiClient";
 
 const cardClass = "rounded-xl border border-border bg-card p-5";
@@ -390,6 +391,8 @@ const Settings = () => {
               )}
               {twoFaError && <p className="mt-2 text-xs text-red-400">{twoFaError}</p>}
             </div>
+
+            <DeleteAccount className={`${cardClass} lg:col-span-2`} />
           </div>
         </div>
       </div>

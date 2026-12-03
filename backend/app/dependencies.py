@@ -37,16 +37,9 @@ def get_user_from_token(token: str, db: Session) -> User:
 
     user = db.query(User).filter(User.google_sub == google_sub).first()
     if user is None:
-        # Defensive fallback — normally /auth/callback already created this row.
-        user = User(
-            google_sub=google_sub,
-            email=payload.get("email"),
-            name=payload.get("name"),
-            picture=payload.get("picture", ""),
-        )
-        db.add(user)
-        db.commit()
-        db.refresh(user)
+        # /auth/callback creates the row at sign-in, so a valid token with no row means the account was deleted. It must not be
+        # recreated from the token's claims: that would undo "delete my account" and skip the sign-up cap.
+        raise HTTPException(status_code=401, detail="This account no longer exists. Sign in again to start a new one.")
 
     return user
 

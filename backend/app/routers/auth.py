@@ -9,6 +9,7 @@ from fastapi.responses import RedirectResponse, JSONResponse
 from authlib.integrations.starlette_client import OAuth
 import pyotp
 import qrcode
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.auth_utils import create_access_token, create_pending_2fa_token, decode_token
@@ -16,6 +17,7 @@ from app.database import get_db
 from app.dependencies import get_current_user
 from app.models import User, TokenBlocklist
 from app.services import storage
+from app.services.account_erasure import erase_user
 
 # Load .env explicitly from project root
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".env"))
@@ -33,6 +35,14 @@ oauth.register(
     server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
     client_kwargs={"scope": "openid email profile"},
 )
+
+
+def _signups_full(db: Session) -> bool:
+    try:
+        cap = int(os.getenv("MAX_USERS", "0") or 0)
+    except ValueError:
+        return False
+    return cap > 0 and db.query(User).count() >= cap
 
 
 @router.get("/login")
@@ -53,6 +63,10 @@ async def callback(request: Request, db: Session = Depends(get_db)):
         # protected-route call — keeps "sign in" and "user exists in Postgres"
         # the same event.
         user = db.query(User).filter(User.google_sub == user_info["sub"]).first()
+        if user is None and _signups_full(db):
+            # A public sign-in page lets anyone with a Google account in; every video spends free-tier quota and server time, so the
+            # number of accounts is capped (MAX_USERS in the environment; empty or 0 means no cap).
+            return RedirectResponse(url=f"{os.getenv('FRONTEND_URL', 'http://localhost:8080')}/login?full=1")
         if user is None:
             user = User(
                 google_sub=user_info["sub"],
@@ -270,6 +284,20 @@ async def logout(request: Request, db: Session = Depends(get_db)):
             ))
             db.commit()
     return JSONResponse({"message": "Logged out successfully"})
+
+
+class DeleteAccountRequest(BaseModel):
+    confirm_email: str
+
+
+@router.delete("/me")
+def delete_my_account(data: DeleteAccountRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Deletes the signed-in person and all their data (projects, videos, thumbnails, published-video records, connected channels).
+    The person must type their own email as confirmation, so a stray request cannot do it. Videos already posted to YouTube are not
+    touched: they belong to the channel."""
+    if data.confirm_email.strip().lower() != (user.email or "").strip().lower():
+        raise HTTPException(status_code=400, detail="Type your account email exactly to confirm.")
+    return {"status": "deleted", **erase_user(db, user)}
 
 
 @router.get("/health")

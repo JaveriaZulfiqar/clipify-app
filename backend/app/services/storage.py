@@ -103,3 +103,12 @@ def key_from_storage_url(storage_url: str) -> str:
     if storage_url.startswith(prefix):
         return storage_url[len(prefix):]
     raise ValueError(f"storage_url {storage_url!r} is not in this bucket ({S3_BUCKET_NAME})")
+
+
+def delete_object(key: str) -> None:
+    """Removes one stored file. Missing files are not an error (deleting twice must be harmless)."""
+    try:
+        _client().delete_object(Bucket=S3_BUCKET_NAME, Key=key)
+    except ClientError:
+        pass
+

@@ -139,11 +139,12 @@ try:
     pj2 = PublishJob(project_id=proj.id, account_id=acct2.id, artifact_id=art.id, platform="youtube", status=PublishStatus.published, title="t2")
     db.add(pj2); db.commit()
     db.add(VideoMetrics(publish_job_id=pj2.id, views=3)); db.add(VideoInsight(publish_job_id=pj2.id, comments_analyzed=0)); db.commit()
-    rd = client.delete(f"/accounts/{acct2.id}")
+    a2id, pj2id = acct2.id, pj2.id
+    rd = client.delete(f"/accounts/{a2id}")
     db.expire_all()
     ok("disconnect works and removes the account, its publish records, stats and analyses",
-       rd.status_code == 200 and db.query(Account).filter(Account.id == acct2.id).first() is None
-       and db.query(VideoMetrics).filter(VideoMetrics.publish_job_id == pj2.id).count() == 0, f"{rd.status_code} {rd.text[:100]}")
+       rd.status_code == 200 and db.query(Account).filter(Account.id == a2id).first() is None
+       and db.query(VideoMetrics).filter(VideoMetrics.publish_job_id == pj2id).count() == 0, f"{rd.status_code} {rd.text[:100]}")
 
     # ---------------------------------------------------------------- 2b. encryption at rest + rate limit
     print("\n-- 2b. tokens encrypted in the database; rate limit", flush=True)
@@ -268,6 +269,30 @@ try:
         ok("a new link replaces the old one", anon.get(f"/share/view/{tok}").status_code == 404 and anon.get(f"/share/view/{sh2.json()['token']}").status_code == 200)
         client.delete(f"/share/project/{pid}")
         ok("revoking stops the link working", anon.get(f"/share/view/{sh2.json()['token']}").status_code == 404)
+    # ---------------------------------------------------------------- 4. delete my account and data
+    print("\n-- 4. delete my account and data", flush=True)
+    from app.models import Artifact as _A, PipelineJob as _PJ
+    del_sub = "del-" + uuid.uuid4().hex[:8]
+    du = User(google_sub=del_sub, email=f"{del_sub}@example.com", name="Del")
+    db.add(du); db.commit()
+    dclient = httpx.Client(base_url="http://localhost:8000", timeout=60, headers={"Authorization": "Bearer " + create_access_token({"sub": del_sub, "email": du.email, "name": "Del"})})
+    dp = Project(user_id=du.id, platform="youtube", title="to delete"); db.add(dp); db.commit()
+    dj = PipelineJob(project_id=dp.id); db.add(dj); db.commit()
+    dart = save_artifact(db, dj, "assembly", ArtifactType.video, "s3://smoke/gone.mp4", metadata={}, platform="youtube")
+    dacct = Account(user_id=du.id, platform="youtube", external_page_id="del", display_name="del"); db.add(dacct); db.commit()
+    dpj = PublishJob(project_id=dp.id, account_id=dacct.id, artifact_id=dart.id, platform="youtube", status=PublishStatus.published, title="t"); db.add(dpj); db.commit()
+    from app.models import VideoMetrics as _VM
+    db.add(_VM(publish_job_id=dpj.id, views=1)); db.commit()
+    duid, dpid = du.id, dp.id
+    bad = dclient.request("DELETE", "/auth/me", json={"confirm_email": "someone@else.com"})
+    ok("a wrong confirmation email deletes nothing", bad.status_code == 400 and db.query(User).filter(User.id == duid).first() is not None, f"{bad.status_code}")
+    good = dclient.request("DELETE", "/auth/me", json={"confirm_email": du.email.upper()})
+    db.expire_all()
+    ok("the right email deletes the account and everything under it", good.status_code == 200 and db.query(User).filter(User.id == duid).first() is None
+       and db.query(Project).filter(Project.id == dpid).first() is None and db.query(Account).filter(Account.user_id == duid).count() == 0
+       and db.query(PublishJob).filter(PublishJob.project_id == dpid).count() == 0, f"{good.status_code} {good.text[:140]}")
+    ok("the deleted person's old login no longer works", dclient.get("/auth/me").status_code in (401, 403, 404), "")
+
 finally:
     # remove everything this run created
     try:

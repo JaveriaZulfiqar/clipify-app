@@ -15,6 +15,15 @@ function joinUrl(path: string): string {
   return path.startsWith("http") ? path : `${API_BASE_URL}${path.startsWith("/") ? "" : "/"}${path}`;
 }
 
+/** A 401 on a request we sent a token with means the login ran out (it lasts 24 hours) or was ended elsewhere. Without this the person
+ * saw "Request failed" on every page until they cleared the browser by hand. Sends them to sign in again, once. */
+function signInAgainIfExpired(res: Response): void {
+  if (res.status !== 401 || !localStorage.getItem("clipify_token")) return;
+  if (typeof window === "undefined" || window.location.pathname.startsWith("/login")) return;
+  try { localStorage.removeItem("clipify_token"); } catch { /* storage blocked: still redirect */ }
+  window.location.assign("/login?expired=1");
+}
+
 async function parseErrorDetail(res: Response, fallback: string): Promise<string> {
   try {
     const err = await res.json();
@@ -41,6 +50,7 @@ export async function apiFetch<T = unknown>(path: string, options: RequestInit =
     },
   });
   if (!res.ok) {
+    signInAgainIfExpired(res);
     throw new Error(await parseErrorDetail(res, "Request failed"));
   }
   if (res.status === 204) return undefined as T;
@@ -61,6 +71,7 @@ export async function apiFetchForm<T = unknown>(path: string, formData: FormData
     body: formData,
   });
   if (!res.ok) {
+    signInAgainIfExpired(res);
     throw new Error(await parseErrorDetail(res, "Request failed"));
   }
   return res.json();
@@ -78,6 +89,7 @@ export async function apiFetchBlob(path: string, options: RequestInit = {}): Pro
     },
   });
   if (!res.ok) {
+    signInAgainIfExpired(res);
     throw new Error(await parseErrorDetail(res, "Request failed"));
   }
   return res.blob();

@@ -68,6 +68,16 @@ const Login = () => {
             >
               Start Creating <ArrowRight size={15} />
             </button>
+            {typeof window !== "undefined" && new URLSearchParams(window.location.search).has("expired") && (
+              <p role="status" className="mx-auto mt-4 max-w-sm rounded-lg border border-border bg-secondary px-3 py-2 text-xs text-foreground">
+                Your sign-in ran out (it lasts 24 hours). Sign in again to carry on; your projects are saved.
+              </p>
+            )}
+            {typeof window !== "undefined" && new URLSearchParams(window.location.search).has("full") && (
+              <p role="status" className="mx-auto mt-4 max-w-sm rounded-lg border border-border bg-secondary px-3 py-2 text-xs text-foreground">
+                Clipify is in a limited beta and every place is taken right now. Existing users can still sign in; new sign-ups open when places free up.
+              </p>
+            )}
             <p className="mt-3 text-xs text-muted-foreground">Free to use while in beta · Sign in with your Google account</p>
           </div>
 

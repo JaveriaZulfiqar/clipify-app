@@ -21,6 +21,11 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    # Every change is written to disk (appendonly) and the disk is a named volume, so queued renders and publishes scheduled for later
+    # survive a restart or a recreated container. Without this a scheduled post could be forgotten.
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - clipify_redis_data:/data
     ports:
       - "127.0.0.1:6379:6379"
     healthcheck:
@@ -116,3 +121,4 @@ volumes:
   clipify_postgres_data:
   clipify_minio_data:
   clipify_hf_cache:
+  clipify_redis_data:

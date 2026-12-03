@@ -206,8 +206,8 @@ def start_connect(platform: str, user: User = Depends(get_current_user)):
     if platform == "facebook" and not FACEBOOK_CONFIGURED:
         raise HTTPException(
             status_code=501,
-            detail="Facebook is not configured yet — FACEBOOK_APP_ID/FACEBOOK_APP_SECRET are unset. "
-                   "A Facebook Developer App must be created first.",
+            detail="Facebook publishing is not switched on for this server yet. The site's owner needs to add a Facebook app first; "
+                   "YouTube publishing works now.",
         )
 
     ticket = str(uuid.uuid4())

@@ -46,7 +46,7 @@ The numbered, one-at-a-time version is `docs/YOUR_STEPS.md`.
 | Phone layout | redone and **deployed**: bottom action bar + tab bar, "Step N of 6", visible sliders. Not yet seen on a real phone | previewed at 375 px |
 | GitHub | 20+ commits **not pushed** (you said not yet) | `git log origin/main..` |
 
-Not verified yet (do not claim these in the viva until checked): Google OAuth consent screen status, a second YouTube account, Facebook publishing,
+Google OAuth consent screen: set to In production on 3 Dec (project CLIPIFY Auth, <GCP_PROJECT_NUMBER>; the YouTube account must be reconnected once to get a long-lived token). Not verified yet (do not claim these in the viva until checked): a second YouTube account, Facebook publishing,
 analytics numbers against YouTube Studio, the phone layout on a real phone.
 
 ---

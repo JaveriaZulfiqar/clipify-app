@@ -32,8 +32,8 @@ def test_unknown_platform_behaves_like_youtube():
 
 def test_bottom_margin_never_shrinks_and_none_means_unchanged():
     assert pr.caption_bottom_margin(None, 130) == 130
-    assert pr.caption_bottom_margin("youtube", 130) == 320
-    assert pr.caption_bottom_margin("facebook", 130) == 340
+    assert pr.caption_bottom_margin("youtube", 130) == 480
+    assert pr.caption_bottom_margin("facebook", 130) == 560
     assert pr.caption_bottom_margin("youtube", 500) == 500
 
 

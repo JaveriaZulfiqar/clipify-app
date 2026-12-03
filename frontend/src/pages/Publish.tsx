@@ -63,6 +63,7 @@ const Publish = () => {
   const [prediction, setPrediction] = useState<{ available: boolean; bucket?: string; percentile?: number | null; factor_vs_usual?: number; reasons?: { factor: string; effect: string }[]; reason?: string; evaluation?: { beats_baseline: boolean; videos: number; channels: number; spearman?: number | null; data?: string } | null } | null>(null);
   const [description, setDescription] = useState("");
   const [watermark, setWatermark] = useState(false);
+  const [privacy, setPrivacy] = useState<"public" | "unlisted" | "private">("unlisted");
   type PolicyItem = { id: string; level: "ok" | "info" | "warn" | "block"; title: string; detail: string; fix: string; source: string };
   type PolicyReport = { status: "pass" | "warn" | "block"; items: PolicyItem[]; disclaimer: string };
   const [policy, setPolicy] = useState<PolicyReport | null>(null);
@@ -252,7 +253,7 @@ const Publish = () => {
         method: "POST",
         body: JSON.stringify({
           project_id: project.projectId, account_ids: selectedIds,
-          title, description, watermark, scheduled_at,
+          title, description, watermark, privacy, scheduled_at,
         }),
       });
       const newJobs: PublishStatusResponse[] = refs.map((r) => ({
@@ -441,6 +442,29 @@ const Publish = () => {
                 <div>
                   <label className={labelClass}>Description</label>
                   <textarea className={`${inputClass} min-h-20 resize-y`} value={description} onChange={(e) => { setDescription(e.target.value); setPolicy(null); }} placeholder="Optional description / caption" />
+                </div>
+
+                <div>
+                  <label className={labelClass}>Who can watch it on YouTube</label>
+                  <div className="flex gap-2" role="radiogroup" aria-label="YouTube visibility">
+                    {([["unlisted", "Unlisted"], ["public", "Public"], ["private", "Private"]] as const).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        role="radio"
+                        aria-checked={privacy === value}
+                        onClick={() => setPrivacy(value)}
+                        className={`flex-1 rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${privacy === value ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-secondary"}`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    {privacy === "unlisted" && "Anyone with the link can watch. It does not appear in search or on your channel page."}
+                    {privacy === "public" && "Everyone can find it. YouTube may still keep videos from apps it has not reviewed as private; if so, change it in YouTube Studio."}
+                    {privacy === "private" && "Only you can watch it."}
+                  </p>
                 </div>
 
                 <div className="flex items-center justify-between">

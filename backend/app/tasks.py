@@ -989,7 +989,7 @@ def publish_video(self, publish_job_id: str):
 
         if job.platform == "youtube":
             access_token = asyncio.run(get_valid_google_access_token(db, account))
-            result = upload_video(access_token, upload_path, title, description, contains_synthetic_media=synthetic)
+            result = upload_video(access_token, upload_path, title, description, privacy_status=job.privacy or "unlisted", contains_synthetic_media=synthetic)
         elif job.platform == "facebook":
             result = asyncio.run(upload_reel(account.external_page_id, account.access_token, upload_path, description))
         else:

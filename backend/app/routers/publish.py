@@ -30,6 +30,7 @@ class PublishRequest(BaseModel):
     title: str
     description: str = ""
     watermark: bool = False
+    privacy: str = "unlisted"        # YouTube only: "public", "unlisted" or "private"
     # ISO 8601 datetime, e.g. "2026-08-20T14:30:00" — omit or leave null to
     # publish immediately instead of scheduling for later.
     scheduled_at: str | None = None
@@ -112,6 +113,8 @@ def start_publish(data: PublishRequest, db: Session = Depends(get_db), user: Use
 
     if not account_uuids:
         raise HTTPException(status_code=400, detail="Select at least one account to publish to")
+    if data.privacy not in ("public", "unlisted", "private"):
+        raise HTTPException(status_code=400, detail="Visibility must be public, unlisted or private")
 
     project = get_owned_project(db, project_uuid, user)
     if project is None:
@@ -169,6 +172,7 @@ def start_publish(data: PublishRequest, db: Session = Depends(get_db), user: Use
         features = _snapshot_features(db, job_ids, video_by_platform[account.platform], account.platform, data.title, script_text, scheduled_dt)
         publish_job = PublishJob(
             features=features,
+            privacy=data.privacy,
             project_id=project.id,
             account_id=account.id,
             artifact_id=video_by_platform[account.platform].id,

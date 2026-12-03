@@ -11,8 +11,8 @@ Caption placement
 """
 
 PLATFORMS = {
-    "youtube": {"label": "YouTube Shorts", "max_seconds": 180, "caption_bottom_margin": 320, "caption_side_margin": 60},
-    "facebook": {"label": "Facebook Reels", "max_seconds": 90, "caption_bottom_margin": 340, "caption_side_margin": 60},
+    "youtube": {"label": "YouTube Shorts", "max_seconds": 180, "caption_bottom_margin": 480, "caption_side_margin": 60},
+    "facebook": {"label": "Facebook Reels", "max_seconds": 90, "caption_bottom_margin": 560, "caption_side_margin": 60},
 }
 DEFAULT = "youtube"
 MIN_SECONDS = 10

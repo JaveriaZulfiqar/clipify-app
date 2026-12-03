@@ -40,3 +40,5 @@ class PublishJob(Base):
     celery_task_id = Column(String, nullable=True)
     # Snapshot of the video's inputs at publish time (services/publish_features.py), kept beside the numbers it later earns.
     features = Column(JSON, nullable=True)
+    # YouTube visibility chosen at publish time: "public", "unlisted" or "private" (empty means unlisted, the old fixed behaviour).
+    privacy = Column(String, nullable=True)

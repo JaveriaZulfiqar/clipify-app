@@ -14,6 +14,12 @@ app = FastAPI(title="Clipify API")
 @app.on_event("startup")
 def on_startup():
     storage.ensure_bucket()
+    # The thumbnail topic-match model takes ~5 s to load the first time it is used; loading it now, in the background, keeps that
+    # wait out of the first thumbnail request. (Skipped under the test runner.)
+    if not os.getenv("PYTEST_CURRENT_TEST"):
+        import threading
+        from app.services import thumbnail_relevance
+        threading.Thread(target=thumbnail_relevance._load, daemon=True, name="clip-preload").start()
 
 app.add_middleware(
     SessionMiddleware,

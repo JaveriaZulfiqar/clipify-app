@@ -155,7 +155,7 @@ async def call_groq_with_mcp(messages: list, platform_label: str, state: dict | 
         r1 = await _post_groq(client, {
             "model": "openai/gpt-oss-120b", "messages": messages,
             "tools": MCP_TOOLS, "tool_choice": "required",
-            "temperature": 0.75, "max_tokens": 2048, "top_p": 0.9,
+            "temperature": 0.75, "max_tokens": 2048, "top_p": 0.9, "reasoning_effort": "low",   # only picks the tool: no long thinking
         })
         if r1.status_code != 200:
             raise RuntimeError(f"Groq error (round 1): {r1.text}")
@@ -186,7 +186,7 @@ async def call_groq_with_mcp(messages: list, platform_label: str, state: dict | 
         # Round 3 — Groq formats final response using tool results
         r2 = await _post_groq(client, {
             "model": "openai/gpt-oss-120b", "messages": messages,
-            "temperature": 0.75, "max_tokens": 2048, "top_p": 0.9,
+            "temperature": 0.75, "max_tokens": 2048, "top_p": 0.9, "reasoning_effort": "low",
         })
         if r2.status_code != 200:
             raise RuntimeError(f"Groq error (round 3): {r2.text}")

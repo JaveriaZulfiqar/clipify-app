@@ -37,6 +37,7 @@ STYLES = {
     "duo": {"label": "Duo + title badge", "hint": "Two people either side of a glowing title badge"},
     "banner": {"label": "Centered subject + banner", "hint": "Bold headline on top, subject in the middle"},
     "bignumber": {"label": "Big number + face", "hint": "Huge number or hook on the left, person on the right"},
+    "scene": {"label": "Topic scene", "hint": "A picture of what your video is actually about, headline over it — no stock faces"},
     "photo": {"label": "Real photo cutout", "hint": "Real stock person cut out over a topic background — no AI, no daily limit"},
 }
 
@@ -354,6 +355,49 @@ def _compose_bignumber(photo: Image.Image, plan: dict) -> Image.Image:
     return img.convert("RGB")
 
 
+def _compose_scene(photo: Image.Image, plan: dict) -> Image.Image:
+    """A picture of the topic with the headline over a dark fade at the bottom (no person is required in the picture)."""
+    img = _vignette(_boost(_cover(photo, W, H)), 0.35).convert("RGBA")
+    shade = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    sd = ImageDraw.Draw(shade)
+    for yy in range(int(H * 0.40), H):
+        sd.line([(0, yy), (W, yy)], fill=(0, 0, 0, int(205 * (yy - H * 0.40) / (H * 0.60))))
+    img.alpha_composite(shade)
+    d = ImageDraw.Draw(img)
+    text = plan["headline"] + (f" {plan['sub']}" if plan["sub"] else "")
+    font, lines, lh = _wrap_fit(d, text, int(W * 0.88), int(H * 0.40), 128, max_lines=2, stroke=8)
+    _draw_lines(d, lines, font, lh, 48, H - 44 - lh * len(lines), (255, 255, 255), 9)
+    return img.convert("RGB")
+
+
+def _scene_variants(plan: dict, variants: int) -> list[bytes]:
+    """Topic pictures: the AI image service first (two at once), stock photos of the scene when it has nothing."""
+    import tempfile
+    from concurrent.futures import ThreadPoolExecutor
+    from app.services import photo_cutout
+
+    look = CATEGORY_LOOK.get(str(plan.get("category", "")).lower(), "")
+    generic = plan["scene"] == "an eye-catching scene related to the topic"      # the planner fell back: do not draw "a scene"
+    base = (plan["bg_query"] if generic else plan["scene"]).strip()
+    photos: list[Image.Image] = []
+    with tempfile.TemporaryDirectory(prefix="clipify_scene_") as tmp:
+        def one(v: int):
+            prompt = f"{base}, {look}{VARIANT_TWEAKS[v % len(VARIANT_TWEAKS)]}, photorealistic, sharp focus, rich color, professional photo, wide shot, no text, no letters"
+            dest = Path(tmp) / f"scene_{v}.jpg"
+            return Image.open(dest).convert("RGB") if image_gen.fetch_image(prompt, 1024, 576, dest) else None
+        with ThreadPoolExecutor(max_workers=variants) as pool:
+            photos = [im for im in pool.map(one, range(variants)) if im is not None]
+    if len(photos) < variants:                                                  # stock photos fill the gap
+        items = photo_cutout.search_photos(plan["bg_query"], "landscape", per_page=8)
+        photos += [im for im in _download_many(items[: variants - len(photos) + 2]) if im is not None][: variants - len(photos)]
+    out = []
+    for im in photos[:variants]:
+        buf = io.BytesIO()
+        _compose_scene(im, plan).save(buf, "PNG")
+        out.append(buf.getvalue())
+    return out
+
+
 COMPOSERS = {"reaction": _compose_reaction, "duo": _compose_duo, "banner": _compose_banner, "bignumber": _compose_bignumber}
 
 
@@ -492,6 +536,17 @@ def _is_colour(img: Image.Image) -> bool:
     return sum(hsv.getdata()) / (64 * 64) > 30
 
 
+def _download_many(items: list[dict]) -> list:
+    """Downloads the pictures at the same time (twelve one after another cost ~4 s on the server; together ~1 s). Order is kept."""
+    from concurrent.futures import ThreadPoolExecutor
+    from app.services import photo_cutout
+
+    if not items:
+        return []
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        return list(pool.map(lambda it: photo_cutout.download_image(it["url"]), items))
+
+
 def _real_people(plan: dict, count: int) -> list:
     """[(RGBA cutout, face box in the source image or None)] — best-framed first."""
     from app.services import photo_cutout
@@ -500,11 +555,13 @@ def _real_people(plan: dict, count: int) -> list:
     seen: set[str] = set()
     scored = []
     for q in queries:
+        fresh = []
         for item in photo_cutout.search_photos(q, "portrait", per_page=12):
             if item["url"] in seen or len(seen) >= 12:
                 continue
             seen.add(item["url"])
-            img = photo_cutout.download_image(item["url"])
+            fresh.append(item)
+        for img in _download_many(fresh):
             if img is not None and _is_colour(img):
                 box = photo_cutout.face_box(img)
                 scored.append(((box[2] / img.width) if box else 0.0, img, box))
@@ -552,6 +609,11 @@ async def generate_styled_thumbnails(style: str, title: str, script: str = "", v
     if style not in STYLES:
         raise ValueError(f"Unknown thumbnail style: {style}")
     plan = await plan_shot(title, script)
+    if style == "scene":
+        scenes = await asyncio.to_thread(_scene_variants, plan, variants)
+        if not scenes:
+            raise RuntimeError("No picture service responded for this topic — try again in a moment.")
+        return scenes
     if style == "photo":
         photos = await asyncio.to_thread(_photo_variants, plan, variants)
         if not photos:

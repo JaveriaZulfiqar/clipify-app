@@ -201,6 +201,7 @@ def _probe_duration_seconds(path: str) -> float:
 # to 3 (plus the AI-generated background candidate below) to land around
 # the 3-4 options a MrBeast-style picker actually needs, not a long grid.
 CANDIDATE_FRACTIONS = [0.15, 0.45, 0.75]
+AI_IMAGE_WAIT = 40   # seconds the AI picture service may take before the candidates go out without it
 
 
 def _render_frame_thumbnail(video_bytes: bytes, prompt: str, seek_fraction: float = 0.15) -> bytes:
@@ -399,17 +400,23 @@ async def generate_thumbnail_candidates(video_bytes: bytes, title: str, script_t
     `title` is the on-screen text burned onto every candidate; `image_prompt` (the brief's "subject") describes what the AI
     background must show, so it is about this video and not a generic scene. When `clean_out` is given it is filled with
     label -> a text-free picture of each candidate, for measuring the topic match."""
+    image_prompt = image_prompt or await generate_thumbnail_image_prompt(script_text or title)
+    # The AI picture is the slowest step (~8 s on the server) and needs nothing from the video, so it runs while the frames are picked
+    # and rendered. A picture service that does not answer within AI_IMAGE_WAIT seconds is skipped: one candidate fewer, not a stall.
+    ai_task = asyncio.create_task(asyncio.wait_for(_generate_ai_background_thumbnail(image_prompt, title, clean_out), AI_IMAGE_WAIT))
     fractions = await asyncio.to_thread(_smart_fractions, video_bytes) or CANDIDATE_FRACTIONS
     candidates: list[tuple[str, bytes]] = [
         (str(round(frac, 3)), _render_frame_thumbnail(video_bytes, title, frac)) for frac in fractions
     ]
-    image_prompt = image_prompt or await generate_thumbnail_image_prompt(script_text or title)
     if clean_out is not None:
         for label, _ in candidates:
             plain = await asyncio.to_thread(_plain_frame, video_bytes, float(label))
             if plain:
                 clean_out[label] = plain
-    ai_image = await _generate_ai_background_thumbnail(image_prompt, title, clean_out)
+    try:
+        ai_image = await ai_task
+    except Exception:  # noqa: BLE001 (timeout or any failure of the picture service)
+        ai_image = None
     if ai_image is not None:
         candidates.append(("ai", ai_image))
     primary, secondary = fractions[0], fractions[-1]

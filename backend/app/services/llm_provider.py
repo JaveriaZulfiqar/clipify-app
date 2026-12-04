@@ -71,6 +71,17 @@ def wait_seconds_from_429(response: httpx.Response) -> float | None:
     return float(m.group(1)) + 0.5 if m else 2.0
 
 
+def budget_reasoning(payload: dict) -> dict:
+    """gpt-oss models think before they answer and the thinking is counted against max_tokens. With a small budget and the default
+    effort the whole budget goes on thinking, the reply comes back EMPTY with status 200, and every caller that parses JSON quietly
+    used its fallback (found on the thumbnail planner: a 250-token budget returned an empty reply every time, so every thumbnail was
+    planned from generic defaults). A call with a small budget and no stated effort is therefore sent with effort "low"."""
+    max_tokens = payload.get("max_tokens")
+    if "gpt-oss" in str(payload.get("model", "")) and "reasoning_effort" not in payload and isinstance(max_tokens, int) and 0 < max_tokens < 2000:
+        return {**payload, "reasoning_effort": "low"}
+    return payload
+
+
 def _fallback_payload(payload: dict, cfg: dict) -> dict:
     out = dict(payload)
     out["model"] = cfg["model"]
@@ -88,6 +99,7 @@ def _note_fallback(ok: bool) -> None:
 
 async def post_chat(client: httpx.AsyncClient, payload: dict) -> httpx.Response:
     """Groq with the short-limit retry, then the fallback provider if Groq is exhausted. Returns the last response."""
+    payload = budget_reasoning(payload)
     response: httpx.Response | None = None
     cfg = fallback_config()
     for attempt in range(MAX_ATTEMPTS):
@@ -136,6 +148,7 @@ async def post_chat(client: httpx.AsyncClient, payload: dict) -> httpx.Response:
 
 def post_chat_sync(payload: dict, timeout: float = 30) -> httpx.Response:
     """Same as post_chat for the blocking callers (no retry sleep: those callers have their own try/except and degrade quietly)."""
+    payload = budget_reasoning(payload)
     cfg = fallback_config()
     response: httpx.Response | None = None
     try:

@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from pathlib import Path
 from urllib.parse import quote
 
@@ -25,7 +26,8 @@ log = logging.getLogger("uvicorn.error")
 GEO = os.getenv("TRENDS_GEO", "PK")              # ISO country code: where the audience is
 CACHE_DIR = Path(os.getenv("TRENDS_CACHE_DIR", "/tmp/clipify_trends"))
 CACHE_TTL_SECONDS = 6 * 3600                      # trends move slowly; this also keeps us under Google's limits
-BLOCKED_FOR_SECONDS = 10 * 60                     # after Google Trends refuses us, do not ask again for a while
+BLOCKED_FOR_SECONDS = 30 * 60                     # after Google Trends refuses us, do not ask again for a while
+GOOGLE_TRENDS_BUDGET = 6                          # seconds the slow, unofficial source may take before the answer goes out without it
 SUGGEST_URL = "https://suggestqueries.google.com/complete/search"
 # Different openings of the same topic bring up different real searches ("fitness" vs "how fitness", "best fitness", ...).
 SUGGEST_VARIANTS = ["{q}", "{q} how", "best {q}", "why {q}", "{q} vs"]
@@ -62,19 +64,25 @@ def _http_get_json(url: str, params: dict):
     return json.loads(r.text)
 
 
+def _suggest_one(pattern: str, query: str, geo: str) -> list:
+    try:
+        data = _http_get_json(SUGGEST_URL, {"client": "firefox", "ds": "yt", "hl": "en", "gl": geo.lower(), "q": pattern.format(q=query.strip())})
+        return data[1] if isinstance(data, list) and len(data) > 1 else []
+    except Exception as e:  # noqa: BLE001
+        log.warning("YouTube suggestions failed for %r: %s", pattern, e)
+        return []
+
+
 def youtube_suggestions(query: str, geo: str = GEO) -> list[str]:
-    """Real YouTube search completions for the topic, most-searched first, without duplicates and without the bare topic."""
+    """Real YouTube search completions for the topic, most-searched first, without duplicates and without the bare topic.
+    The openings are asked at the same time (five requests one after another cost about 3 s; together about 0.6 s); the order of
+    the result is still the order of SUGGEST_VARIANTS."""
     seen: set[str] = set()
     out: list[str] = []
     base = query.strip().lower()
-    for pattern in SUGGEST_VARIANTS:
-        try:
-            data = _http_get_json(SUGGEST_URL, {"client": "firefox", "ds": "yt", "hl": "en", "gl": geo.lower(),
-                                                "q": pattern.format(q=query.strip())})
-            items = data[1] if isinstance(data, list) and len(data) > 1 else []
-        except Exception as e:  # noqa: BLE001
-            log.warning("YouTube suggestions failed for %r: %s", pattern, e)
-            continue
+    with ThreadPoolExecutor(max_workers=len(SUGGEST_VARIANTS)) as pool:
+        batches = list(pool.map(lambda pattern: _suggest_one(pattern, query, geo), SUGGEST_VARIANTS))
+    for items in batches:
         for term in items:
             t = str(term).strip()
             if t and t.lower() != base and t.lower() not in seen:
@@ -85,7 +93,7 @@ def youtube_suggestions(query: str, geo: str = GEO) -> list[str]:
 
 def _pytrends_related(query: str, geo: str) -> dict:
     from pytrends.request import TrendReq
-    pt = TrendReq(hl="en-US", tz=300, timeout=(10, 25))
+    pt = TrendReq(hl="en-US", tz=300, timeout=(5, 10))
     pt.build_payload([query], timeframe="now 7-d", gprop="youtube", geo=geo)
     rel = pt.related_queries().get(query) or {}
 
@@ -104,19 +112,14 @@ def google_trends_related(query: str, geo: str = GEO) -> dict:
     if cached is not None:
         return cached
     result = None
-    for attempt in range(2):
-        try:
-            result = _pytrends_related(query, geo)
-            break
-        except Exception as e:  # noqa: BLE001
-            refused = "429" in str(e) or "TooManyRequests" in type(e).__name__
-            log.warning("Google Trends failed (%s): %s", "refused" if refused else "error", str(e)[:120])
-            if refused and attempt == 0:
-                time.sleep(2.5)
-                continue
-            if refused:
-                _cache_put("blocked", True, BLOCKED_FOR_SECONDS)
-            break
+    try:
+        result = _pytrends_related(query, geo)
+    except Exception as e:  # noqa: BLE001
+        refused = "429" in str(e) or "TooManyRequests" in type(e).__name__
+        log.warning("Google Trends failed (%s): %s", "refused" if refused else "error", str(e)[:120])
+        if refused:
+            # Measured from the server: every request is refused, and retrying after a pause only added 2.5 s to every answer.
+            _cache_put("blocked", True, BLOCKED_FOR_SECONDS)
     if result is None:
         return {"top": [], "rising": []}
     if not (result["top"] or result["rising"]) and geo:
@@ -138,8 +141,18 @@ def fetch(query: str, geo: str = GEO) -> str:
     cached = _cache_get(f"fetch_{geo}_{q}")
     if cached:
         return cached
-    suggestions = youtube_suggestions(q, geo)
-    related = google_trends_related(q, geo)
+    # Both sources at once; Google Trends (unofficial, often refused) may take at most GOOGLE_TRENDS_BUDGET seconds.
+    pool = ThreadPoolExecutor(max_workers=2)
+    try:
+        f_sug, f_rel = pool.submit(youtube_suggestions, q, geo), pool.submit(google_trends_related, q, geo)
+        suggestions = f_sug.result()
+        try:
+            related = f_rel.result(timeout=GOOGLE_TRENDS_BUDGET)
+        except FutureTimeout:
+            log.warning("Google Trends did not answer within %ds; continuing without it", GOOGLE_TRENDS_BUDGET)
+            related = {"top": [], "rising": []}
+    finally:
+        pool.shutdown(wait=False)
     lines = []
     if suggestions:
         lines.append(f"People are searching YouTube for (region {geo}): " + "; ".join(suggestions))

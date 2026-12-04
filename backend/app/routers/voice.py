@@ -131,22 +131,113 @@ def _clean_for_tts(text: str) -> str:
     return re.sub(r"[ \t]+", " ", text).strip()
 
 
+# Measured on the server: most requests for a 69 s narration finish in 1-2 s, but now and then the speech service streams a request at
+# about real-time speed (66 s and 97 s for 69 s of speech; 29 s for 25 s). A slower request cannot be sped up, but the same text cut
+# into a few pieces and requested at the same time finishes in about a quarter of the time. So: one request as before; if it has not
+# finished after HEDGE_AFTER seconds, the script is also requested in parallel pieces, and whichever finishes first is kept. In the
+# normal case the output is exactly what one request returns.
+STALL_LIMIT = 15      # seconds of silence from the service before one request is given up on
+HEDGE_AFTER = 6       # seconds before the parallel-pieces request is started alongside a slow one
+PARALLEL_PIECES = 4
+MIN_WORDS_TO_SPLIT = 30
+
+
+def split_for_parallel(text: str, pieces: int = PARALLEL_PIECES) -> list[str]:
+    """The text cut at sentence ends into at most `pieces` parts of similar length (by words). One part when it is short or has one sentence."""
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text.strip()) if s.strip()]
+    words = len(text.split())
+    if words < MIN_WORDS_TO_SPLIT or len(sentences) < 2:
+        return [text.strip()]
+    target = words / min(pieces, len(sentences))
+    parts: list[str] = []
+    cur: list[str] = []
+    count = 0
+    for sent in sentences:
+        cur.append(sent)
+        count += len(sent.split())
+        if count >= target and len(parts) < pieces - 1:
+            parts.append(" ".join(cur))
+            cur, count = [], 0
+    if cur:
+        parts.append(" ".join(cur))
+    return parts
+
+
+def _join_audio(paths: list[str], out: str) -> None:
+    """Joins the pieces into one mp3 (re-encoded, so the pieces need not match exactly)."""
+    list_file = out + ".list.txt"
+    with open(list_file, "w") as f:
+        f.write("".join(f"file '{p}'\n" for p in paths))
+    try:
+        subprocess.run([FFMPEG, "-y", "-f", "concat", "-safe", "0", "-i", list_file, "-c:a", "libmp3lame", "-b:a", "192k", out],
+                       check=True, capture_output=True)
+    finally:
+        try:
+            os.remove(list_file)
+        except OSError:
+            pass
+
+
+async def _speak_once(text: str, voice: str, rate: str, pitch: str, volume: str, path: str) -> None:
+    await edge_tts.Communicate(text=text, voice=voice, rate=rate, pitch=pitch, volume=volume,
+                               connect_timeout=8, receive_timeout=STALL_LIMIT).save(path)
+    if not (os.path.exists(path) and os.path.getsize(path) > 1000):
+        raise RuntimeError("the speech service returned no audio")
+
+
+async def _speak_in_pieces(text: str, voice: str, rate: str, pitch: str, volume: str, path: str) -> None:
+    parts = split_for_parallel(text)
+    if len(parts) == 1:
+        return await _speak_once(text, voice, rate, pitch, volume, path)
+    piece_paths = [f"{path}.p{i}" for i in range(len(parts))]
+    try:
+        await asyncio.gather(*(_speak_once(t, voice, rate, pitch, volume, pp) for t, pp in zip(parts, piece_paths)))
+        await asyncio.to_thread(_join_audio, piece_paths, path)
+    finally:
+        for pp in piece_paths:
+            try:
+                os.remove(pp)
+            except OSError:
+                pass
+
+
 async def _synthesize(script: str, voice: str, rate: str, pitch: str, path: str, volume: str = "+0%") -> None:
-    """edge-tts talks to a Microsoft service that sometimes drops a request
-    (NoAudioReceived, timeouts). Retry up to 3 times, cleaning the text from
-    the second attempt on."""
+    """edge-tts talks to a Microsoft service that sometimes drops a request (NoAudioReceived) or serves it slowly. Up to 3 rounds,
+    cleaning the text from the second round on; inside a round a slow request is raced against the parallel-pieces version."""
     last: Exception | None = None
     for attempt in range(3):
         text = script if attempt == 0 else _clean_for_tts(script)
+        paths = [f"{path}.r{attempt}a", f"{path}.r{attempt}b"]
+        runs = [asyncio.create_task(_speak_once(text, voice, rate, pitch, volume, paths[0]))]
         try:
-            await edge_tts.Communicate(text=text, voice=voice, rate=rate, pitch=pitch, volume=volume).save(path)
-            if os.path.exists(path) and os.path.getsize(path) > 1000:
+            done, _ = await asyncio.wait(runs, timeout=HEDGE_AFTER)
+            if not done:
+                log.warning("edge-tts: no finished audio after %ds, requesting it in parallel pieces as well", HEDGE_AFTER)
+                runs.append(asyncio.create_task(_speak_in_pieces(text, voice, rate, pitch, volume, paths[1])))
+            pending = set(runs)
+            winner = None
+            while pending and winner is None:
+                done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+                for t in done:
+                    if t.exception() is None:
+                        winner = paths[runs.index(t)]
+                        break
+                    last = t.exception()
+            if winner:
+                os.replace(winner, path)
                 return
-            last = RuntimeError("the speech service returned no audio")
-        except Exception as e:  # noqa: BLE001 — any failure is worth one more try
-            last = e
+        finally:
+            for t in runs:
+                if not t.done():
+                    t.cancel()
+            await asyncio.gather(*runs, return_exceptions=True)
+            for p in paths:
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
         log.warning("edge-tts attempt %d failed: %r", attempt + 1, last)
-        await asyncio.sleep(1.5 * (attempt + 1))
+        await asyncio.sleep(1.0 * (attempt + 1))
     raise last or RuntimeError("speech generation failed")
 
 

@@ -326,13 +326,14 @@ const Export = () => {
   };
 
   const THUMB_STYLES: { key: string; label: string; hint: string }[] = [
+    { key: "scene", label: "Topic scene", hint: "A picture of what your video is about, headline over it — no stock faces" },
     { key: "reaction", label: "High-energy reaction", hint: "MrBeast-style: giant expressive face over the topic scene" },
     { key: "duo", label: "Duo + title badge", hint: "Two people either side of a glowing title badge" },
     { key: "banner", label: "Subject + banner", hint: "Bold headline on top, subject in the middle" },
     { key: "bignumber", label: "Big number + face", hint: "Huge number or hook beside a person" },
     { key: "photo", label: "Real photo cutout", hint: "Real stock person cut out over a topic background — no AI, no daily limit" },
   ];
-  const [thumbStyle, setThumbStyle] = useState("reaction");
+  const [thumbStyle, setThumbStyle] = useState("scene");
 
   const handleGenerateStyled = async () => {
     if (!project?.projectId) return;

@@ -164,3 +164,31 @@ def test_sync_version_follows_the_same_rules(monkeypatch):
 def test_sync_without_fallback_returns_groq_error(monkeypatch):
     monkeypatch.setattr(httpx, "post", lambda *a, **k: quota_429())
     assert lp.post_chat_sync({"model": "m", "messages": []}).status_code == 429
+
+
+def test_small_budget_gpt_oss_call_gets_low_reasoning_effort():
+    out = lp.budget_reasoning({"model": "openai/gpt-oss-120b", "max_tokens": 250, "messages": []})
+    assert out["reasoning_effort"] == "low"
+
+
+def test_reasoning_effort_left_alone_when_stated_or_budget_is_large():
+    stated = {"model": "openai/gpt-oss-120b", "max_tokens": 250, "reasoning_effort": "medium"}
+    assert lp.budget_reasoning(stated) is stated
+    big = {"model": "openai/gpt-oss-120b", "max_tokens": 4000}
+    assert lp.budget_reasoning(big) is big
+    other = {"model": "llama-3.3-70b", "max_tokens": 250}
+    assert lp.budget_reasoning(other) is other
+    assert "reasoning_effort" not in {"model": "openai/gpt-oss-120b"}                     # no max_tokens: untouched
+    assert lp.budget_reasoning({"model": "openai/gpt-oss-120b"}) == {"model": "openai/gpt-oss-120b"}
+
+
+def test_post_chat_sends_the_capped_payload(monkeypatch):
+    seen = {}
+
+    def handler(request):
+        import json
+        seen.update(json.loads(request.content))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
+
+    run(handler, {"model": "openai/gpt-oss-120b", "max_tokens": 250, "messages": []})
+    assert seen["reasoning_effort"] == "low"

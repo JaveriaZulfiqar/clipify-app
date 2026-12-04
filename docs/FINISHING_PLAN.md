@@ -69,3 +69,13 @@ Honest reading: nine of the eleven rows are complete end to end. Facebook is the
 
 Not recommended before the evaluation: new AI features. Every new feature adds something to explain and defend; the evaluation rewards
 explaining what exists, tracing it in code and showing it was verified.
+
+
+## Speed and quality pass, 4 December 2026 (measured on the server, not estimated)
+
+| What the owner reported | What was found | What was changed |
+|---|---|---|
+| Trending ideas slow | 3.4-8 s: Google Trends is refused from the server and was retried after a 2.5 s sleep; five suggestion lookups ran one after another; the tool-choosing model call used full reasoning | One try only, then skipped for 30 min; suggestions fetched together; Google Trends may take at most 6 s; low reasoning for the two routing calls. Cold 4.6 s, repeat 3.1 s, same query within 30 min instant |
+| Voice about a minute | The free Microsoft speech service is intermittently throttled (1-2 s normally; 30-100 s about one request in four: requests queue ~5 s apart or audio trickles at real-time speed) | Stalled requests are cut at 15 s; after 6 s the script is also requested in parallel sentence pieces and the first to finish wins. Cannot be removed: it is the service, not the server |
+| Thumbnails slow and unrelated (screaming man for "Study like orchestra") | The thumbnail planner asked gpt-oss-120b for JSON with a 250-token limit; the model spent all of it thinking and returned an empty reply every time, so the planner silently used generic defaults ("excited young person", "colorful abstract background") | `llm_provider.budget_reasoning` (low effort for small budgets, fixes every such call); new default style "Topic scene" (a picture of the video's subject with the headline); stock-photo downloads in parallel; AI background started while frames render; topic-match model preloaded at start-up |
+| Render could be faster | 69 s video: listen 8 s, scenes ~61 s, final caption encode ~30 s (one serial pass) | Not changed before evaluation. Option: burn captions into each scene in the parallel phase and join with stream copy (about -15 s, moderate risk to caption timing at scene joins) |

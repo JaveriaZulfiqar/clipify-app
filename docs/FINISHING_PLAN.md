@@ -79,3 +79,18 @@ explaining what exists, tracing it in code and showing it was verified.
 | Voice about a minute | The free Microsoft speech service is intermittently throttled (1-2 s normally; 30-100 s about one request in four: requests queue ~5 s apart or audio trickles at real-time speed) | Stalled requests are cut at 15 s; after 6 s the script is also requested in parallel sentence pieces and the first to finish wins. Cannot be removed: it is the service, not the server |
 | Thumbnails slow and unrelated (screaming man for "Study like orchestra") | The thumbnail planner asked gpt-oss-120b for JSON with a 250-token limit; the model spent all of it thinking and returned an empty reply every time, so the planner silently used generic defaults ("excited young person", "colorful abstract background") | `llm_provider.budget_reasoning` (low effort for small budgets, fixes every such call); new default style "Topic scene" (a picture of the video's subject with the headline); stock-photo downloads in parallel; AI background started while frames render; topic-match model preloaded at start-up |
 | Render could be faster | 69 s video: listen 8 s, scenes ~61 s, final caption encode ~30 s (one serial pass) | Not changed before evaluation. Option: burn captions into each scene in the parallel phase and join with stream copy (about -15 s, moderate risk to caption timing at scene joins) |
+
+## Innovation pass (supervisor's request of 4 December 2026: "add something that makes the product stand out")
+
+Rule used: each addition must work vertically (screen, logic, stored data), be checkable by a program, and be explainable in a minute.
+Nothing here claims to predict clicks; each page says what it can and cannot judge.
+
+| # | Feature | Screen | Logic | Data | Status |
+|---|---|---|---|---|---|
+| 1 | **Thumbnail coach** inside the Image Studio: score, plain-language fixes (text too small for a phone, too many words, dark, soft, face cut, busy length-badge corner, off-topic) and a real-size phone-feed preview | Studio | `services/thumbnail_coach.py` over `thumbnail_checks.py` (OpenCV/NumPy rules) + CLIP topic match; `POST /studio/coach` | `/studio/save` recomputes the score and stores `technical`, `relevance`, `score` on the thumbnail artifact, which the publish snapshot then reads | built, deployed, 9 unit tests + live smoke |
+| 2 | **Picture adjustments and one-click looks** (brightness, contrast, colour, blur; Punchy, Cinematic, Bright and soft, Black and white) | Studio, image layers | Konva filters in the browser, so the saved PNG equals what is seen | the numbers are saved inside the design JSON, so a reopened design keeps them | built, deployed (type-checked; click-through is the owner's check) |
+| 3 | **"Did the prediction come true?"** table | Analytics | `services/prediction_check.py`: recomputes the estimate from the saved publish inputs and compares it with the views against the person's own median video; says "too early" under 48 h, "needs more videos" under 3, shows a rate only from 8 compared videos | `publish_jobs.features` + `video_metrics` | built, deployed, 6 unit tests + live smoke |
+| 4 | Facebook Reels end to end | Accounts, Publish | built earlier | needs the Meta app (owner) | waiting for the app keys |
+
+Candidates not built (cost against the days left): comment-reply assistant (needs a new Google permission, so re-verification), queue
+position and time estimate, quota panel, Playwright run of the whole flow.

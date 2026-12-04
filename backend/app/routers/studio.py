@@ -29,7 +29,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.dependencies import get_current_user
 from app.models import Project, User, ArtifactType
-from app.services import image_gen, photo_cutout, storage, thumbnail_layers, thumbnail_styles
+from app.services import image_gen, photo_cutout, rate_limit, storage, thumbnail_coach, thumbnail_layers, thumbnail_relevance, thumbnail_styles
 from app.services.artifacts import get_or_create_job, get_owned_project, save_artifact
 
 log = logging.getLogger("uvicorn.error")
@@ -203,6 +203,28 @@ async def generate_image(data: ImageRequest, user: User = Depends(get_current_us
     raise HTTPException(status_code=502, detail="No image service answered (the free daily AI quota may be used up) — try again later.")
 
 
+def _coach_blocking(raw: bytes, design: dict | None, topic: str) -> dict:
+    relevance = None
+    if topic.strip():
+        scores = thumbnail_relevance.relevance([raw], topic.strip())
+        relevance = scores[0] if scores else None
+    return thumbnail_coach.coach(raw, design, relevance)
+
+
+@router.post("/coach", dependencies=[Depends(rate_limit.limit("coach", 40, 60))])
+async def coach_design(png: UploadFile = File(...), design: str = Form("{}"), topic: str = Form(""), user: User = Depends(get_current_user)):
+    """Plain-language feedback on the design as it is right now (see services/thumbnail_coach.py). Nothing is stored."""
+    raw = await png.read(MAX_IMAGE_BYTES + 1)
+    if len(raw) > MAX_IMAGE_BYTES:
+        raise HTTPException(status_code=413, detail="That image is too large")
+    try:
+        spec = json.loads(design) if design else {}
+        Image.open(io.BytesIO(raw)).verify()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Could not read the image")
+    return await asyncio.to_thread(_coach_blocking, raw, spec if isinstance(spec, dict) else None, topic[:300])
+
+
 @router.post("/save")
 async def save_design(
     png: UploadFile = File(...), design: str = Form("{}"), title: str = Form("Thumbnail"),
@@ -233,9 +255,16 @@ async def save_design(
     storage.ensure_bucket()
     key = f"thumbnail/{user.id}/{job.id}/{uuid.uuid4()}.png"
     url = storage.upload_fileobj(io.BytesIO(raw), key, content_type="image/png")
+    # the same checks the coach showed, recomputed here (never trusted from the browser) so the publish record carries real numbers
+    scores: dict = {}
+    try:
+        report = await asyncio.to_thread(_coach_blocking, raw, layers if isinstance(layers, dict) else None, title)
+        scores = {"technical": report["technical"], "relevance": report["relevance"], "score": report["score"], "coach_label": report["label"]}
+    except Exception as e:  # noqa: BLE001 (feedback is a bonus; saving never fails because of it)
+        log.warning("coach on save failed: %s", str(e)[:160])
     artifact = save_artifact(
         db, job, "thumbnail", ArtifactType.thumbnail, url,
-        metadata={"source": "studio", "candidate": False, "prompt": title, "design": layers, "version_note": "Edited in Thumbnail Studio"},
+        metadata={"source": "studio", "candidate": False, "prompt": title, "design": layers, "version_note": "Edited in Thumbnail Studio", **scores},
         platform=None,
     )
     db.commit()

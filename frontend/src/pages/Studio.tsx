@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Stage, Layer as KLayer, Image as KImage, Text as KText, Rect, Ellipse, Transformer } from "react-konva";
-import type Konva from "konva";
+import Konva from "konva";
 import {
   Wand2, Image as ImageIcon, Upload, Film, Type, Square, Circle, Undo2, Redo2, Download, Save, Eye, EyeOff, Lock, Unlock,
-  Trash2, Copy, ChevronUp, ChevronDown, Loader2, Layers, Sparkles, Scissors, ArrowLeft, Plus,
+  Trash2, Copy, ChevronUp, ChevronDown, Loader2, Layers, Sparkles, Scissors, ArrowLeft, Plus, CheckCircle2, AlertTriangle, XCircle, Smartphone, SlidersHorizontal,
 } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { PageHeader } from "@/components/PageHeader";
@@ -16,11 +16,30 @@ interface DLayer {
   id: string; type: LayerType; name: string;
   x: number; y: number; width: number; height: number; rotation: number; opacity: number; visible: boolean; locked: boolean;
   assetId?: string; flipX?: boolean;
+  brightness?: number; contrast?: number; saturation?: number; blur?: number;   // picture adjustments (Konva filters)
   text?: string; fontFamily?: string; fontSize?: number; fill?: string; stroke?: string; strokeWidth?: number;
   align?: "left" | "center" | "right"; lineHeight?: number; shadow?: boolean;
   shape?: "rect" | "ellipse"; cornerRadius?: number; glow?: string | null;
 }
 interface Design { width: number; height: number; layers: DLayer[] }
+interface CoachItem { id: string; status: "good" | "warn" | "fix"; title: string; tip: string }
+interface CoachResult { score: number; label: string; items: CoachItem[]; relevance: number | null; note: string; text: { words: number } }
+
+// One-click looks for a picture layer. Values are the same four sliders the person can fine-tune afterwards.
+const LOOKS: { name: string; values: { brightness: number; contrast: number; saturation: number; blur: number } }[] = [
+  { name: "Punchy", values: { brightness: 0.05, contrast: 20, saturation: 0.6, blur: 0 } },
+  { name: "Cinematic", values: { brightness: -0.05, contrast: 15, saturation: -0.15, blur: 0 } },
+  { name: "Bright & soft", values: { brightness: 0.12, contrast: -8, saturation: 0.1, blur: 0 } },
+  { name: "Black & white", values: { brightness: 0, contrast: 12, saturation: -1, blur: 0 } },
+];
+const hasAdjustments = (l: DLayer) => !!(l.brightness || l.contrast || l.saturation || l.blur);
+// Filters need the node cached; clearing the cache again when nothing is adjusted keeps untouched pictures sharp and cheap.
+function syncFilters(n: Konva.Image, l: DLayer) {
+  const adjusted = hasAdjustments(l);
+  n.filters(adjusted ? [Konva.Filters.Brighten, Konva.Filters.Contrast, Konva.Filters.HSL, Konva.Filters.Blur] : []);
+  n.brightness(l.brightness ?? 0); n.contrast(l.contrast ?? 0); n.saturation(l.saturation ?? 0); n.blurRadius(l.blur ?? 0);
+  if (adjusted) n.cache(); else n.clearCache();
+}
 
 const ASPECTS: Record<string, [number, number]> = { "16:9": [1280, 720], "9:16": [720, 1280], "1:1": [1024, 1024], "4:3": [1024, 768] };
 const FONTS = ["Anton", "Impact", "Arial Black", "Georgia", "Verdana", "Courier New"];
@@ -92,6 +111,9 @@ const Studio = () => {
   const [saved, setSaved] = useState<{ projectId: string } | null>(null);
   const [attachToProject, setAttachToProject] = useState(!!project?.projectId);
   const [aiPrompt, setAiPrompt] = useState("");
+  const [coach, setCoach] = useState<CoachResult | null>(null);
+  const [coachPreview, setCoachPreview] = useState("");
+  const [coachOf, setCoachOf] = useState("");          // the design (as JSON) the coach last looked at
 
   useEffect(() => { document.fonts?.load("40px Anton").then(() => setFontTick((n) => n + 1)).catch(() => {}); }, []);
   useAssetImages(design.layers);
@@ -275,6 +297,7 @@ const Studio = () => {
       const img = l.assetId ? imageCache.get(l.assetId) : undefined;
       if (!img || !img.complete || !img.naturalWidth) return null;
       return <KImage {...common} image={img} x={l.x} y={l.y} width={l.width} height={l.height}
+        ref={(n: Konva.Image | null) => { if (n) { nodes.current[l.id] = n; syncFilters(n, l); } else delete nodes.current[l.id]; }}
         scaleX={l.flipX ? -1 : 1} offsetX={l.flipX ? l.width : 0} />;
     }
     if (l.type === "text") {
@@ -318,6 +341,19 @@ const Studio = () => {
     const res = await apiFetchForm<{ artifact_id: string; project_id: string }>("/studio/save", form);
     setSaved({ projectId: res.project_id });
   });
+
+  const checkDesign = () => run("Checking your design…", async () => {
+    const blob = await renderPng();
+    const form = new FormData();
+    form.append("png", blob, "thumbnail.png");
+    form.append("design", JSON.stringify(design));
+    form.append("topic", topic || project?.topic || "");
+    const res = await apiFetchForm<CoachResult>("/studio/coach", form);
+    setCoach(res);
+    setCoachOf(JSON.stringify(design));
+    setCoachPreview((old) => { if (old) URL.revokeObjectURL(old); return URL.createObjectURL(blob); });
+  });
+  const coachStale = !!coach && coachOf !== JSON.stringify(design);
 
   // ================================================================ render
   const startScreen = (
@@ -450,6 +486,46 @@ const Studio = () => {
             <Link to="/publish" className="font-semibold underline">Go to Publish</Link>
           </div>
         )}
+        <div className={`${card} mt-4`}>
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <Smartphone size={15} className="text-primary" />
+            <h3 className="text-sm font-semibold">Thumbnail coach</h3>
+            <span className="text-[11px] text-muted-foreground">checks readability the way a phone feed shows it</span>
+            <button className={`${btnPrimary} ml-auto`} onClick={checkDesign} disabled={!!busy}><Sparkles size={13} /> {coach ? "Check again" : "Check my design"}</button>
+          </div>
+          {!coach ? (
+            <p className="text-xs text-muted-foreground">Press “Check my design” to see how readable it is at phone size, whether the words are big and few enough, and whether the picture matches your topic. You also get a preview of how it will look in a feed.</p>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_200px]">
+              <div>
+                <div className="mb-2 flex items-baseline gap-2">
+                  <span className="text-3xl font-bold tabular-nums">{Math.round(coach.score)}</span>
+                  <span className="text-sm font-semibold">{coach.label}</span>
+                  {coachStale && <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] text-amber-600">You changed the design: check again</span>}
+                </div>
+                <ul className="flex flex-col gap-1.5">
+                  {coach.items.map((i) => (
+                    <li key={i.id} className="flex gap-2 text-xs">
+                      {i.status === "good" ? <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-emerald-500" />
+                        : i.status === "warn" ? <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-500" />
+                        : <XCircle size={14} className="mt-0.5 shrink-0 text-red-500" />}
+                      <span><span className="font-semibold">{i.title}.</span> <span className="text-muted-foreground">{i.tip}</span></span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 text-[11px] text-muted-foreground">{coach.note}</p>
+              </div>
+              <div>
+                <p className="mb-1 text-[11px] font-medium text-muted-foreground">In a phone feed (real size)</p>
+                <div className="w-[168px] rounded-md bg-background/60 p-1.5">
+                  {coachPreview && <img src={coachPreview} alt="Thumbnail at phone-feed size" className="w-[168px] rounded-sm" style={{ aspectRatio: `${design.width} / ${design.height}` }} />}
+                  <p className="mt-1.5 line-clamp-2 text-[11px] font-medium leading-snug">{(topic || project?.topic || "Your video title").slice(0, 70)}</p>
+                  <p className="text-[10px] text-muted-foreground">Your channel · just now</p>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
         {project?.projectId && (
           <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
             <input type="checkbox" checked={attachToProject} onChange={(e) => setAttachToProject(e.target.checked)} />
@@ -504,6 +580,21 @@ const Studio = () => {
             </>)}
 
             {selected.type === "image" && (<>
+              <div className="rounded-lg border border-border p-2">
+                <div className="mb-2 flex items-center gap-1.5 font-semibold"><SlidersHorizontal size={12} className="text-primary" /> Adjust picture</div>
+                <div className="mb-2 flex flex-wrap gap-1">
+                  {LOOKS.map((lk) => <button key={lk.name} className={btn} onClick={() => patchLayer(selected.id, lk.values)}>{lk.name}</button>)}
+                  <button className={btn} disabled={!hasAdjustments(selected)} onClick={() => patchLayer(selected.id, { brightness: 0, contrast: 0, saturation: 0, blur: 0 })}>Reset</button>
+                </div>
+                <label className="block"><span className="mb-1 block text-muted-foreground">Brightness {Math.round((selected.brightness ?? 0) * 100)}</span>
+                  <input type="range" min={-50} max={50} value={Math.round((selected.brightness ?? 0) * 100)} onChange={(e) => patchLayer(selected.id, { brightness: Number(e.target.value) / 100 })} className="w-full accent-primary" /></label>
+                <label className="block"><span className="mb-1 block text-muted-foreground">Contrast {Math.round(selected.contrast ?? 0)}</span>
+                  <input type="range" min={-40} max={60} value={Math.round(selected.contrast ?? 0)} onChange={(e) => patchLayer(selected.id, { contrast: Number(e.target.value) })} className="w-full accent-primary" /></label>
+                <label className="block"><span className="mb-1 block text-muted-foreground">Colour {Math.round((selected.saturation ?? 0) * 100)}</span>
+                  <input type="range" min={-100} max={150} value={Math.round((selected.saturation ?? 0) * 100)} onChange={(e) => patchLayer(selected.id, { saturation: Number(e.target.value) / 100 })} className="w-full accent-primary" /></label>
+                <label className="block"><span className="mb-1 block text-muted-foreground">Blur {Math.round(selected.blur ?? 0)}</span>
+                  <input type="range" min={0} max={30} value={Math.round(selected.blur ?? 0)} onChange={(e) => patchLayer(selected.id, { blur: Number(e.target.value) })} className="w-full accent-primary" /></label>
+              </div>
               <label className="flex items-center gap-2"><input type="checkbox" checked={!!selected.flipX} onChange={(e) => patchLayer(selected.id, { flipX: e.target.checked })} /> Flip left–right</label>
               <button className={btn} disabled={!!busy} onClick={() => removeBackground(selected)}><Scissors size={12} /> Remove background</button>
               <button className={btn} disabled={!!busy} onClick={() => splitLayer(selected)}><Layers size={12} /> Split into layers</button>

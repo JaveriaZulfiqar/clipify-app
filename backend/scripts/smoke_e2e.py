@@ -293,6 +293,31 @@ try:
        and db.query(PublishJob).filter(PublishJob.project_id == dpid).count() == 0, f"{good.status_code} {good.text[:140]}")
     ok("the deleted person's old login no longer works", dclient.get("/auth/me").status_code in (401, 403, 404), "")
 
+    # ---------------------------------------------------------------- 5. Studio coach, save with score, prediction check
+    print("\n-- 5. Studio: thumbnail coach, saving with its score; Analytics: prediction check", flush=True)
+    import io
+    import numpy as np
+    from PIL import Image
+    arr = np.kron(np.random.default_rng(7).integers(30, 230, (45, 80, 3)), np.ones((16, 16, 1))).astype("uint8")
+    buf = io.BytesIO()
+    Image.fromarray(arr).save(buf, "PNG")
+    png_bytes = buf.getvalue()
+    wordy = {"width": 1280, "height": 720, "layers": [{"type": "text", "visible": True, "text": "this headline has far too many small words on it", "fontSize": 40}]}
+    r = client.post("/studio/coach", files={"png": ("t.png", png_bytes, "image/png")}, data={"design": json.dumps(wordy), "topic": "study techniques"})
+    cj = r.json() if r.status_code == 200 else {}
+    ids_fix = {i["id"] for i in cj.get("items", []) if i["status"] == "fix"}
+    ok("coach answers with a score and plain-language items", r.status_code == 200 and 0 <= cj.get("score", -1) <= 100 and len(cj.get("items", [])) >= 3, f"{r.status_code} score={cj.get('score')} items={len(cj.get('items', []))}")
+    ok("coach flags small text and too many words", {"text-small", "too-many-words"} <= ids_fix, str(sorted(ids_fix)))
+    ok("coach says it does not predict clicks", "predict clicks" in cj.get("note", ""), cj.get("note", "")[:80])
+    ok("coach refuses a file that is not an image", client.post("/studio/coach", files={"png": ("t.png", b"not an image", "image/png")}, data={"design": "{}"}).status_code == 400)
+    sv = client.post("/studio/save", files={"png": ("t.png", png_bytes, "image/png")}, data={"design": json.dumps(wordy), "title": "Smoke coach"})
+    meta = {}
+    if sv.status_code == 200:
+        meta = db.query(Artifact).filter(Artifact.id == sv.json()["artifact_id"]).first().metadata_json or {}
+    ok("saving stores the thumbnail's own checked score", sv.status_code == 200 and isinstance(meta.get("technical"), (int, float)) and "score" in meta, f"{sv.status_code} {sorted(meta)[:8]}")
+    pc = client.get("/analytics/prediction-check")
+    ok("prediction check answers and gives no verdict without enough videos", pc.status_code == 200 and pc.json()["summary"]["compared"] == 0 and "at least 3" in pc.json()["summary"]["note"], f"{pc.status_code} {pc.json()['summary'] if pc.status_code == 200 else pc.text[:120]}")
+
 finally:
     # remove everything this run created
     try:

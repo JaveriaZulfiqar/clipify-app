@@ -6,6 +6,7 @@ import { DashboardLayout } from "@/components/DashboardLayout";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { AudienceInsights } from "@/components/AudienceInsights";
+import { PredictionCheck } from "@/components/PredictionCheck";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { apiFetch } from "@/lib/apiClient";
@@ -86,6 +87,7 @@ const Analytics = () => {
 
         <div className="flex-1 overflow-y-auto px-6 py-5 animate-in fade-in slide-in-from-bottom-1 duration-300">
         <AudienceInsights />
+        <PredictionCheck />
 
         {!project?.projectId && (
           <div className="mb-4 rounded-lg border border-primary/30 bg-primary/5 p-3.5 text-sm text-foreground flex items-center gap-3">

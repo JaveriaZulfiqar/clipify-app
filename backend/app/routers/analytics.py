@@ -11,7 +11,7 @@ from app.models import User, Account, PublishJob, VideoMetrics, PublishStatus, P
 from app.services.artifacts import get_owned_project
 from app.services.analytics import score_hook_strength, fetch_youtube_top_comments, generate_content_suggestions
 from app.services.token_refresh import get_valid_google_access_token
-from app.services import rate_limit, performance_model
+from app.services import rate_limit, performance_model, prediction_check
 from app.services.llm_errors import as_http_error
 from app.services.video_history import analyze_video, history_for_user, insight_to_dict, latest_insights, with_comparison
 
@@ -268,6 +268,22 @@ async def analyze_now(publish_job_id: uuid.UUID, db: Session = Depends(get_db), 
     except Exception as e:  # noqa: BLE001
         raise as_http_error(e, "The audience analysis")
     return insight_to_dict(row)
+
+
+@router.get("/prediction-check")
+def prediction_check_route(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """The model's estimate for each of the person's published videos next to what the video really earned (services/prediction_check.py)."""
+    jobs = (
+        db.query(PublishJob).join(Project, Project.id == PublishJob.project_id)
+        .filter(Project.user_id == user.id, PublishJob.status == PublishStatus.published)
+        .order_by(PublishJob.published_at.desc()).limit(60).all()
+    )
+    rows = []
+    for job in jobs:
+        latest = db.query(VideoMetrics).filter(VideoMetrics.publish_job_id == job.id).order_by(VideoMetrics.polled_at.desc()).first()
+        rows.append({"id": job.id, "title": job.title, "platform": job.platform, "published_at": job.published_at,
+                     "views": latest.views if latest else None, "features": job.features})
+    return prediction_check.compare(rows)
 
 
 class PredictRequest(BaseModel):

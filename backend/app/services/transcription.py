@@ -7,8 +7,6 @@ import os
 from dataclasses import dataclass
 from functools import lru_cache
 
-from faster_whisper import WhisperModel
-
 # "base" (multilingual), not "base.en" — the English-only variant silently
 # mis-transcribes any other language into garbled English-sounding nonsense
 # instead of erroring, since it has no other-language vocabulary at all.
@@ -27,9 +25,11 @@ class WordTiming:
 
 
 @lru_cache(maxsize=1)
-def _get_model() -> WhisperModel:
+def _get_model():
     # Loaded once per worker process and cached — model load itself takes a
-    # few seconds, not worth repeating per task.
+    # few seconds, not worth repeating per task. Imported here, not at the top, so code that only needs WordTiming (and its tests)
+    # does not need the speech model installed.
+    from faster_whisper import WhisperModel
     return WhisperModel(WHISPER_MODEL_SIZE, device="cpu", compute_type=WHISPER_COMPUTE_TYPE)
 
 

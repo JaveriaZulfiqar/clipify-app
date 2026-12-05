@@ -23,7 +23,7 @@ from app.services.feedback import get_top_performing_scripts
 from app.services import creator_style, consistency, topic_safety, topic_suggest, llm_provider, regions, trends as trends_service
 from app.services.token_refresh import get_valid_google_access_token
 from app.services import persona as persona_service, platform_rules
-from app.services import hooks as hook_craft
+from app.services import hooks as hook_craft, script_shapes
 from app.services.llm_errors import as_http_error
 
 logger = logging.getLogger(__name__)
@@ -540,7 +540,7 @@ Requirements:
 5. Make it attention-grabbing and shareable
 6. Do not invent statistics, dates, quotes, names or sources. Use only facts you are sure are true; otherwise speak in
    general terms ("many", "often", "for years") instead of a made-up number
-{f"7. Additional instructions from user: {data.user_prompt}" if data.user_prompt.strip() else ""}
+7. {script_shapes.instructions(data.style, data.user_prompt)}
 
 {hook_craft.HOOK_RULES}
 {hook_craft.SPOKEN_STYLE}

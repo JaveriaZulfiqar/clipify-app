@@ -18,7 +18,7 @@ from app.services.video_editing import plan_scenes, words_to_srt, words_to_word_
 from app.services.video_assembly import assemble_scenes, uses_fast_path, normalize_clip_for_concat, splice_clips, generate_segment_clip, _fit_to_duration
 from app.services.translation import translate_lines, LANGUAGE_LABELS
 from app.services.visual_effects import build_visual_filter, build_grade_filter, build_caption_ass, build_ass_filter, build_watermark_filter, build_watermark_image_filter_complex, EXPORT_ASPECT_FILTERS
-from app.services.highlight_detection import pick_highlight_segments
+from app.services.highlight_detection import pick_highlight_segments, clip_command
 from app.services.ws_events import publish_progress
 from app.services.token_refresh import get_valid_google_access_token, GoogleReauthRequired
 from app.services.youtube_publish import upload_video, set_thumbnail, explain_thumbnail_error
@@ -391,7 +391,7 @@ def assemble_video(
 
 
 @celery_app.task(name="app.tasks.repurpose_video", bind=True)
-def repurpose_video(self, user_id: str, upload_key: str, max_segments: int = 5):
+def repurpose_video(self, user_id: str, upload_key: str, max_segments: int = 5, file_name: str = ""):
     """Long-form -> shorts (Phase 7). Transcribes an uploaded video, asks
     Groq to pick highlight segments (highlight_detection.py), then trims +
     crops + captions each one — reusing the same visual_effects pipeline as
@@ -408,9 +408,15 @@ def repurpose_video(self, user_id: str, upload_key: str, max_segments: int = 5):
         source_path = str(work_dir / "source.mp4")
         storage.download_to_path(upload_key, source_path)
 
-        audio_path = str(work_dir / "audio.mp3")
+        def step(text: str, done: int = 0, total: int = 0, made: list | None = None):
+            # Shown on the page ("Making clip 2 of 5"), and the clips made so far survive the person leaving the page.
+            self.update_state(state="PROGRESS", meta={"step": text, "done": done, "total": total, "projects": made or []})
+
+        step("Listening to the video")
+        # 16 kHz mono WAV is what Whisper reads anyway: no MP3 encode to wait for.
+        audio_path = str(work_dir / "audio.wav")
         subprocess.run(
-            [FFMPEG, "-y", "-i", source_path, "-vn", "-acodec", "libmp3lame", audio_path],
+            [FFMPEG, "-y", "-i", source_path, "-vn", "-ac", "1", "-ar", "16000", "-f", "wav", audio_path],
             check=True, capture_output=True,
         )
 
@@ -418,6 +424,7 @@ def repurpose_video(self, user_id: str, upload_key: str, max_segments: int = 5):
         if not words:
             raise ValueError("Could not transcribe any speech from this upload")
 
+        step("Choosing the best moments")
         segments = asyncio.run(pick_highlight_segments(words, max_segments))
         if not segments:
             raise ValueError("Could not find any highlight segments in this video")
@@ -428,14 +435,8 @@ def repurpose_video(self, user_id: str, upload_key: str, max_segments: int = 5):
 
         created: list[dict] = []
         for i, seg in enumerate(segments):
+            step(f"Making clip {i + 1} of {len(segments)}", i, len(segments), created)
             try:
-                clip_raw = str(work_dir / f"clip_{i}_raw.mp4")
-                subprocess.run(
-                    [FFMPEG, "-y", "-ss", f"{seg.start:.2f}", "-to", f"{seg.end:.2f}", "-i", source_path,
-                     "-c:v", "libx264", "-preset", "veryfast", "-c:a", "aac", clip_raw],
-                    check=True, capture_output=True,
-                )
-
                 # Rebase word timings to the trimmed clip's own zero point —
                 # the caption filter times against the trimmed file, not the
                 # original upload's absolute timeline.
@@ -449,11 +450,8 @@ def repurpose_video(self, user_id: str, upload_key: str, max_segments: int = 5):
 
                 clip_final = str(work_dir / f"clip_{i}_final.mp4")
                 vf = f"{build_visual_filter('youtube')},{build_ass_filter(clip_ass_path)}"
-                subprocess.run(
-                    [FFMPEG, "-y", "-i", clip_raw, "-vf", vf,
-                     "-c:v", "libx264", "-preset", "veryfast", "-c:a", "aac", clip_final],
-                    check=True, capture_output=True,
-                )
+                subprocess.run(clip_command(FFMPEG, source_path, seg.start, seg.end, vf, clip_final, encode.FINAL_PRESET),
+                               check=True, capture_output=True)
 
                 project = Project(user_id=user.id, title=seg.title or f"Repurposed clip {i + 1}", platform="youtube")
                 db.add(project)
@@ -468,13 +466,16 @@ def repurpose_video(self, user_id: str, upload_key: str, max_segments: int = 5):
                 save_artifact(db, job, "assembly", ArtifactType.video, storage_url, metadata={
                     "source": "repurpose", "reason": seg.reason,
                     "source_start": seg.start, "source_end": seg.end,
+                    "batch": self.request.id, "file_name": file_name[:200],
                 })
                 job.current_stage = PipelineStage.done
                 job.status = PipelineStatus.complete
                 db.commit()
 
-                created.append({"project_id": str(project.id), "title": project.title})
+                created.append({"project_id": str(project.id), "title": project.title, "reason": seg.reason,
+                                "source_start": seg.start, "source_end": seg.end})
             except Exception:
+                log.exception("repurpose: clip %s of %s failed", i + 1, len(segments))
                 db.rollback()
                 continue
 

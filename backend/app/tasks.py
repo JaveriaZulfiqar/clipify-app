@@ -145,7 +145,17 @@ def assemble_video(
 
         publish_progress(job_id, "transcribe", "Listening to your voiceover…")
         voice_language = (voice_artifact.metadata_json or {}).get("language")
-        words = transcribe_words(voice_path, language=voice_language)
+        # Timings come from the voice WITHOUT background music when the voice step kept one (same length, same moments):
+        # word starts and ends are heard far more exactly without music under them.
+        clean_voice_path = None
+        clean_url = (voice_artifact.metadata_json or {}).get("clean_voice_url")
+        if clean_url:
+            try:
+                clean_voice_path = str(work_dir / "clean_voice.mp3")
+                storage.download_to_path(storage.key_from_storage_url(clean_url), clean_voice_path)
+            except Exception:  # noqa: BLE001  (fall back to the mixed voice)
+                clean_voice_path = None
+        words = transcribe_words(clean_voice_path or voice_path, language=voice_language)
         if not words:
             raise ValueError("Transcription produced no words — voiceover may be silent or unreadable")
         # Whisper hears the voiceover; the script is what the voice actually read.
@@ -168,7 +178,7 @@ def assemble_video(
         # One batched call decides what to show in every scene. It runs while
         # the presenter portrait is being made, so it adds no waiting time.
         from concurrent.futures import ThreadPoolExecutor
-        topic_hint = ((voice_artifact.metadata_json or {}).get("script_text") or "")[:300]
+        topic_hint = ((voice_artifact.metadata_json or {}).get("script_text") or "")[:500]
         visuals_pool = ThreadPoolExecutor(max_workers=1)
         visuals_future = visuals_pool.submit(scene_plan.plan_visuals, [scene_text(s) for s in scenes], topic_hint)
 
@@ -209,6 +219,7 @@ def assemble_video(
             visuals=visuals, sources_out=sources, transition=transition,
             sfx=sfx, sfx_volume=sfx_volume, zoom=zoom,
             grade=build_grade_filter(brightness, contrast, saturation) if graded_per_scene else "",
+            presenter_audio=clean_voice_path,
         )
 
         marks["scenes"] = time.perf_counter() - t_start
@@ -991,7 +1002,10 @@ def publish_video(self, publish_job_id: str):
             access_token = asyncio.run(get_valid_google_access_token(db, account))
             result = upload_video(access_token, upload_path, title, description, privacy_status=job.privacy or "unlisted", contains_synthetic_media=synthetic)
         elif job.platform == "facebook":
-            result = asyncio.run(upload_reel(account.external_page_id, account.access_token, upload_path, description))
+            # A Reel has no separate title field: the title is the caption's first line (it used to be dropped, so a Reel
+            # published without a description had no caption at all).
+            caption = description if title.strip().lower() in description.lower() else f"{title}\n\n{description}".strip()
+            result = asyncio.run(upload_reel(account.external_page_id, account.access_token, upload_path, caption))
         else:
             raise ValueError(f"Unsupported publish platform: {job.platform}")
 
@@ -1006,15 +1020,8 @@ def publish_video(self, publish_job_id: str):
         # YouTube-only: Facebook's Graph API has no equivalent "set a custom
         # cover image" call for Reels uploaded through video_reels.
         if job.platform == "youtube":
-            thumbnail_artifact = (
-                db.query(Artifact)
-                .filter(
-                    Artifact.job_id == artifact.job_id, Artifact.type == ArtifactType.thumbnail,
-                    (Artifact.platform == job.platform) | (Artifact.platform.is_(None)),
-                )
-                .order_by(Artifact.version_number.desc())
-                .first()
-            )
+            from app.services.artifacts import chosen_thumbnail
+            thumbnail_artifact = chosen_thumbnail(db, job.project_id, job.platform)
             if thumbnail_artifact is not None:
                 try:
                     image_bytes = storage.download_bytes(storage.key_from_storage_url(thumbnail_artifact.storage_url))
@@ -1098,7 +1105,7 @@ ANALYSIS_WINDOW_DAYS = 30       # videos older than this are no longer monitored
 
 @celery_app.task(name="app.tasks.analyze_published_videos")
 def analyze_published_videos():
-    """Celery Beat job: for recently published YouTube videos that have gathered enough new comments, read the comments,
+    """Celery Beat job: for recently published YouTube videos and Facebook Reels that have gathered enough new comments, read the comments,
     compare the video with the creator's earlier ones, and store an audience analysis (sentiment, themes, questions,
     suggestions). A video is skipped until at least a few new comments have arrived and several hours have passed since its
     last analysis (insights.needs_analysis), and only a few videos are analysed per run to protect the model quota."""
@@ -1113,7 +1120,7 @@ def analyze_published_videos():
         since = datetime.now(timezone.utc) - timedelta(days=ANALYSIS_WINDOW_DAYS)
         jobs = (
             db.query(PublishJob)
-            .filter(PublishJob.status == PublishStatus.published, PublishJob.platform == "youtube", PublishJob.published_at >= since)
+            .filter(PublishJob.status == PublishStatus.published, PublishJob.platform.in_(("youtube", "facebook")), PublishJob.published_at >= since)
             .order_by(PublishJob.published_at.desc())
             .all()
         )

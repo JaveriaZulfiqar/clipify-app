@@ -50,12 +50,16 @@ FFMPEG = shutil.which("ffmpeg") or "ffmpeg"
 FFPROBE = shutil.which("ffprobe") or "ffprobe"
 
 
-async def generate_thumbnail_title(script_text: str) -> str:
+async def generate_thumbnail_title(script_text: str, project_title: str = "") -> str:
     """Best-effort short, punchy thumbnail title derived from the script, so
-    a user never has to type one by hand. Falls back to the script's own
-    opening words if Groq is unconfigured or the call fails — this is a
-    nicety on top of thumbnail generation, never a reason to fail it."""
-    fallback = " ".join(script_text.split()[:6]).strip() or "Watch This"
+    a user never has to type one by hand. Falls back to the project's own title
+    (cut to a short headline) if the model is unavailable or answers with
+    nothing; the script's opening words are the last resort. A thumbnail once
+    read "IMAGINE A SEASONED TEACHER OPENING A": the model had spent its whole
+    20-token budget thinking and the script's first six words were used."""
+    from app.services.thumbnail_brief import headline_from_title
+
+    fallback = headline_from_title(project_title) if project_title.strip() else (" ".join(script_text.split()[:6]).strip() or "Watch This")
     if not GROQ_API_KEY or not script_text.strip():
         return fallback
     try:
@@ -70,10 +74,10 @@ async def generate_thumbnail_title(script_text: str) -> str:
                     )},
                     {"role": "user", "content": script_text[:1500]},
                 ],
-                "temperature": 0.9, "max_tokens": 20,
+                "temperature": 0.9, "max_tokens": 600,   # gpt-oss thinks first; 20 left nothing for the answer
             })
             resp.raise_for_status()
-            title = resp.json()["choices"][0]["message"]["content"].strip().strip('"').strip("'")
+            title = (resp.json()["choices"][0]["message"].get("content") or "").strip().strip('"').strip("'")
             return title[:60] if title else fallback
     except Exception:
         return fallback
@@ -108,7 +112,7 @@ async def generate_thumbnail_image_prompt(script_text: str) -> str:
                     )},
                     {"role": "user", "content": script_text[:1500]},
                 ],
-                "temperature": 0.8, "max_tokens": 60,
+                "temperature": 0.8, "max_tokens": 600,
             })
             resp.raise_for_status()
             desc = resp.json()["choices"][0]["message"]["content"].strip().strip('"').strip("'")

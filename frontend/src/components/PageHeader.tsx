@@ -65,7 +65,7 @@ export function PageHeader({ icon: Icon, title, subtitle, stepper, actions, size
       : null;
 
   return (
-    <div className="shrink-0 border-b border-border bg-background/95 px-4 py-2.5 md:px-6 md:py-3.5">
+    <div className="shrink-0 border-b border-border bg-background/60 backdrop-blur-md px-4 py-2.5 md:px-6 md:py-3.5">
       {phoneBar}
       <div className={cn("flex flex-wrap items-center justify-between gap-x-6", isLg && "py-1.5")}>
         <div className="flex min-w-0 items-center gap-3">

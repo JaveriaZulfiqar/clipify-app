@@ -15,7 +15,7 @@ from app.database import get_db
 from app.dependencies import get_current_user
 from app.services import rate_limit
 from app.models import Account, User
-from app.services import creator_style, topic_safety, url_safety
+from app.services import article_extract, creator_style, topic_safety, url_safety
 from app.services.token_refresh import get_valid_google_access_token
 
 router = APIRouter()
@@ -75,18 +75,17 @@ async def submit_url(request: URLInputRequest, user: User = Depends(get_current_
     try:
         # Public addresses only — see services/url_safety.py (SSRF guard).
         html = await url_safety.fetch_public_text(request.url)
-        soup = BeautifulSoup(html, "html.parser")
-        
-        for tag in soup(["script", "style"]):
-            tag.decompose()
-        
-        text = soup.get_text(separator=" ", strip=True)
-        content = text[:3000]
+        # The article itself, without the site's menus and footers, turned into a short brief (services/article_extract.py).
+        title, body = article_extract.extract(html)
+        if len(body) < 80:
+            raise ValueError("no readable article text on that page")
+        content = await article_extract.brief(title, body)
         
         return {
             "status": "success",
             "source": "url",
             "content": content,
+            "title": content.split("\n", 1)[0][:120],
             "platform": request.platform,
             "tone": request.tone,
             "speed": request.speed

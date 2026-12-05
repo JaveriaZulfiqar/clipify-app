@@ -96,7 +96,8 @@ const Script = () => {
   const [styleRefs,      setStyleRefs]      = useState<string[]>(() => getCurrentProject()?.referenceIds ?? []);
   const [styleStrength,  setStyleStrength]  = useState<"light" | "balanced" | "strong">("balanced");
   const [copied,         setCopied]         = useState(false);
-  const [userPrompt,     setUserPrompt]     = useState("");
+  // Viewer requests carried over by "Make this next" start here; the person can edit or clear them.
+  const [userPrompt,     setUserPrompt]     = useState(() => getCurrentProject()?.scriptNotes ?? "");
   // Who narrates: kept on the server, per connected channel, with an account-wide default ("" = the default). The browser copy is only
   // the fallback for when the server cannot be reached.
   const [persona,        setPersona]        = useState(() => { try { return localStorage.getItem("clipify_persona") ?? ""; } catch { return ""; } });
@@ -243,7 +244,9 @@ const Script = () => {
           ...(styleRefs.length ? { reference_ids: styleRefs, style_strength: styleStrength } : {}),
         }),
       });
-      updateCurrentProject({ language });
+      // the viewer notes from "Make this next" have now been used; clear them so a later Regenerate starts fresh
+      updateCurrentProject({ language, scriptNotes: undefined });
+      if (startProject?.scriptNotes && userPrompt === startProject.scriptNotes) setUserPrompt("");
       setResult(scriptData);
       setSelectedHook(0);
       if (user) {
@@ -276,7 +279,7 @@ const Script = () => {
     <button
       onClick={() => onChange(value)}
       className={`flex-1 flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors
-        ${current === value ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-secondary/80"}`}
+        ${current === value ? "opt opt-on" : "opt"}`}
     >
       {children}
     </button>
@@ -317,7 +320,7 @@ const Script = () => {
                   <button
                     key={lvl}
                     onClick={() => setStyleStrength(lvl)}
-                    className={`rounded-md px-2 py-0.5 capitalize transition-colors ${styleStrength === lvl ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                    className={`rounded-md px-2 py-0.5 capitalize transition-colors ${styleStrength === lvl ? "bg-primary font-semibold text-primary-foreground shadow-sm" : "text-foreground hover:bg-primary/10"}`}
                   >{lvl}</button>
                 ))}
               </div>
@@ -518,7 +521,7 @@ const Script = () => {
                         <div
                           key={i}
                           onClick={() => setSelectedHook(i)}
-                          className={`w-72 shrink-0 rounded-lg border p-3.5 cursor-pointer transition-colors ${selectedHook === i ? "border-primary bg-primary/5" : "border-border bg-card hover:border-primary/50"}`}
+                          className={`w-72 shrink-0 rounded-lg p-3.5 cursor-pointer transition-all ${selectedHook === i ? "opt-card opt-card-on" : "opt-card"}`}
                         >
                           <div className="flex items-center justify-between mb-2">
                             <span className="inline-block rounded-full bg-primary/10 border border-primary/20 px-2 py-0.5 text-xs text-primary">

@@ -20,6 +20,7 @@ publish-scope Facebook integration is built) — this is a real external
 dependency (a Facebook Developer App must exist), not something that can be
 faked into working.
 """
+import logging
 import os
 import uuid
 from datetime import datetime, timezone
@@ -31,15 +32,18 @@ from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models import User, Account, PublishJob, VideoMetrics, VideoInsight
+from app.models import User, Account, PublishJob, PublishStatus, Project, VideoMetrics, VideoInsight
 from app.services import persona as persona_service
 from app.services.token_refresh import get_valid_google_access_token
 
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".env"))
+
+log = logging.getLogger("uvicorn.error")
 
 router = APIRouter()
 
@@ -85,7 +89,7 @@ FACEBOOK_CONFIGURED = bool(FACEBOOK_APP_ID and FACEBOOK_APP_SECRET)
 # upload_reel's video_reels endpoint needs pages_manage_posts too, and Meta
 # only issues a Page token with that permission if it was in the scope the
 # user consented to here.
-FACEBOOK_SCOPES = "public_profile,pages_show_list,pages_manage_posts,pages_read_engagement"
+FACEBOOK_SCOPES = "public_profile,pages_show_list,pages_manage_posts,pages_read_engagement,read_insights,pages_read_user_content"
 if FACEBOOK_CONFIGURED:
     oauth.register(
         name="facebook",
@@ -106,6 +110,8 @@ class AccountResponse(BaseModel):
     scopes: str | None
     needs_reauth: bool
     persona: str = ""
+    videos: int = 0                         # published through Clipify to this channel/Page
+    last_published_at: datetime | None = None
 
 
 class PersonaRequest(BaseModel):
@@ -124,6 +130,12 @@ def health_check():
 @router.get("", response_model=list[AccountResponse])
 def list_accounts(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     accounts = db.query(Account).filter(Account.user_id == user.id).all()
+    counts = {
+        aid: (n, last) for aid, n, last in
+        db.query(PublishJob.account_id, func.count(PublishJob.id), func.max(PublishJob.published_at))
+        .filter(PublishJob.account_id.in_([a.id for a in accounts]), PublishJob.status == PublishStatus.published)
+        .group_by(PublishJob.account_id).all()
+    } if accounts else {}
     return [
         AccountResponse(
             id=a.id,
@@ -138,8 +150,10 @@ def list_accounts(db: Session = Depends(get_db), user: User = Depends(get_curren
             # comes from a real failure caught in publish_video.
             needs_reauth=(a.needs_reauth or (a.platform == "youtube" and not a.refresh_token)),
             persona=a.persona or "",
+            videos=counts.get(a.id, (0, None))[0],
+            last_published_at=counts.get(a.id, (0, None))[1],
         )
-        for a in accounts
+        for a in sorted(accounts, key=lambda a: (a.platform, a.connected_at or datetime.min.replace(tzinfo=timezone.utc)))
     ]
 
 
@@ -182,21 +196,29 @@ def delete_account(account_id: uuid.UUID, db: Session = Depends(get_db), user: U
         raise HTTPException(status_code=404, detail="Account not found")
     if account.user_id != user.id:
         raise HTTPException(status_code=403, detail="Not your account")
-    # PublishJob.account_id is a NOT NULL FK with no cascade — any publish
-    # attempt (including a failed one, which is exactly what prompts a
-    # disconnect-and-reconnect for a widened OAuth scope) blocks the delete
-    # with an IntegrityError otherwise. The job's own history isn't useful
-    # once its account is gone, so it goes with it.
-    # The stats and audience analyses saved for a published video point at its publish record, so they go first
-    # (without this the delete failed with a foreign-key error for any account that had a published video).
-    job_ids = [j.id for j in db.query(PublishJob.id).filter(PublishJob.account_id == account_id).all()]
-    if job_ids:
-        db.query(VideoMetrics).filter(VideoMetrics.publish_job_id.in_(job_ids)).delete(synchronize_session=False)
-        db.query(VideoInsight).filter(VideoInsight.publish_job_id.in_(job_ids)).delete(synchronize_session=False)
-    db.query(PublishJob).filter(PublishJob.account_id == account_id).delete(synchronize_session=False)
+    # Disconnecting removes the connection and its tokens, NOT what was already published: a published video keeps its record, its
+    # numbers and its audience analysis (account_id becomes empty; reconnecting re-attaches them). Only attempts that never reached
+    # the platform (pending, failed, scheduled) are removed, because they cannot be retried without an account.
+    db.query(PublishJob).filter(PublishJob.account_id == account_id, PublishJob.status != PublishStatus.published).delete(synchronize_session=False)
+    db.query(PublishJob).filter(PublishJob.account_id == account_id).update({PublishJob.account_id: None}, synchronize_session=False)
     db.delete(account)
     db.commit()
     return {"status": "disconnected"}
+
+
+def relink_published_history(db: Session, user: User, platform: str, account: Account) -> int:
+    """After (re)connecting, re-attach this user's published videos of that platform that lost their account when it was disconnected.
+    Only when the user has a single account of the platform: with two channels it would be a guess which one a video belongs to."""
+    same = db.query(Account).filter(Account.user_id == user.id, Account.platform == platform).count()
+    if same != 1:
+        return 0
+    orphan_ids = [j.id for j in db.query(PublishJob.id).join(Project, Project.id == PublishJob.project_id)
+                  .filter(Project.user_id == user.id, PublishJob.platform == platform, PublishJob.account_id.is_(None)).all()]
+    if not orphan_ids:
+        return 0
+    db.query(PublishJob).filter(PublishJob.id.in_(orphan_ids)).update({PublishJob.account_id: account.id}, synchronize_session=False)
+    db.commit()
+    return len(orphan_ids)
 
 
 @router.post("/{platform}/connect", response_model=ConnectResponse)
@@ -232,7 +254,9 @@ async def youtube_redirect(request: Request, ticket: str):
     # access_type/prompt must be passed here: as client_kwargs they never reach Google's authorize URL, so no refresh token
     # was ever returned (and every re-login showed "reconnect needed").
     return await oauth.google_youtube.authorize_redirect(
-        request, redirect_uri, access_type="offline", prompt="consent", include_granted_scopes="true",
+        # select_account: Google always shows the account/channel chooser, so a second channel (another Google account or a Brand
+        # Account channel) can be added instead of silently reconnecting the first one.
+        request, redirect_uri, access_type="offline", prompt="consent select_account", include_granted_scopes="true",
     )
 
 
@@ -294,6 +318,9 @@ async def youtube_callback(request: Request, db: Session = Depends(get_db)):
                 token_expires_at=expires_at,
             ))
     db.commit()
+    acct = db.query(Account).filter(Account.user_id == user.id, Account.platform == "youtube").first()
+    if acct is not None:
+        relink_published_history(db, user, "youtube", acct)
 
     return RedirectResponse(url=f"{FRONTEND_URL}/accounts?connected=youtube")
 
@@ -350,7 +377,40 @@ async def facebook_callback(request: Request, db: Session = Depends(get_db)):
 
     pages = resp.json().get("data", [])
     if not pages:
-        raise HTTPException(status_code=400, detail="No Facebook Pages found for this account")
+        # Say WHICH permissions Facebook granted, so "no Pages" can be told apart from "the Page was not ticked" (shown on the Accounts page).
+        granted: list[str] = []
+        declined: list[str] = []
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                perms = await client.get("https://graph.facebook.com/v18.0/me/permissions", params={"access_token": access_token})
+            for item in perms.json().get("data", []):
+                (granted if item.get("status") == "granted" else declined).append(item.get("permission", "?"))
+        except Exception as e:  # noqa: BLE001
+            log.warning("facebook permission lookup failed: %s", str(e)[:120])
+        log.warning("facebook connect returned no Pages; granted=%s declined=%s", granted, declined)
+        # Which profile signed in, which Pages it shares per permission, and what Facebook returns for them (no secrets are logged).
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                me = await client.get("https://graph.facebook.com/v18.0/me", params={"fields": "id,name", "access_token": access_token})
+                dbg = await client.get("https://graph.facebook.com/v18.0/debug_token", params={
+                    "input_token": access_token, "access_token": f"{FACEBOOK_APP_ID}|{FACEBOOK_APP_SECRET}"})
+                biz = await client.get("https://graph.facebook.com/v18.0/me/accounts", params={
+                    "access_token": access_token, "fields": "id,name,tasks", "limit": 50})
+            data = dbg.json().get("data", {})
+            log.warning("facebook diag: me=%s granular_scopes=%s accounts=%s", me.text[:120], data.get("granular_scopes"), biz.text[:200])
+        except Exception as e:  # noqa: BLE001
+            log.warning("facebook diag failed: %s", str(e)[:120])
+        # Facebook remembers the choice made last time (no Page ticked) and would reuse it on every retry. Withdraw our own grant so
+        # the next "Connect Facebook" shows the full permission screens, including the Page picker.
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                revoked = await client.delete("https://graph.facebook.com/v18.0/me/permissions", params={"access_token": access_token})
+            log.warning("facebook grant revoked after empty Page list: %s %s", revoked.status_code, revoked.text[:80])
+        except Exception as e:  # noqa: BLE001
+            log.warning("facebook grant revoke failed: %s", str(e)[:120])
+        reason = "pages_declined" if any(p in declined for p in ("pages_show_list", "pages_manage_posts")) else \
+                 "no_page_selected" if "pages_show_list" in granted else "no_permissions"
+        return RedirectResponse(url=f"{FRONTEND_URL}/accounts?facebook_error={reason}")
 
     for page in pages:
         existing = db.query(Account).filter(
@@ -373,5 +433,8 @@ async def facebook_callback(request: Request, db: Session = Depends(get_db)):
                 access_token=page.get("access_token", access_token),
             ))
     db.commit()
+    acct = db.query(Account).filter(Account.user_id == user.id, Account.platform == "facebook").first()
+    if acct is not None:
+        relink_published_history(db, user, "facebook", acct)
 
     return RedirectResponse(url=f"{FRONTEND_URL}/accounts?connected=facebook")

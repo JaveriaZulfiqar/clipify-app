@@ -15,16 +15,16 @@ const THEME_OPTIONS: { value: Theme; label: string; description: string; icon: t
   {
     value: "dark",
     label: "Dark",
-    description: "Charcoal background, ember accent — easier on the eyes for long editing sessions.",
+    description: "Midnight navy background with bright blue and mint, easier on the eyes for long editing sessions.",
     icon: Moon,
-    swatch: ["#0e1114", "#182028", "#f0714a", "#2fb8c4"],
+    swatch: ["#0b1020", "#111a2e", "#6b93f2", "#3fd1a2"],
   },
   {
     value: "light",
     label: "Light",
-    description: "Warm off-white background — better for bright rooms and daytime use.",
+    description: "Icy-white background with ink navy and mint, the default look.",
     icon: Sun,
-    swatch: ["#f8f4ef", "#ffffff", "#c94a24", "#1a6b70"],
+    swatch: ["#f4f7fc", "#ffffff", "#1e3a8a", "#34c79a"],
   },
 ];
 
@@ -193,8 +193,8 @@ const Settings = () => {
                     <button
                       key={opt.value}
                       onClick={() => setTheme(opt.value)}
-                      className={`relative flex flex-col gap-3 rounded-xl border p-4 text-left transition-colors
-                        ${selected ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"}`}
+                      className={`relative flex flex-col gap-3 rounded-xl p-4 text-left transition-colors
+                        ${selected ? "opt-card opt-card-on" : "opt-card"}`}
                     >
                       {selected && (
                         <span className="absolute top-3 right-3 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground">

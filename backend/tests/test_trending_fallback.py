@@ -36,7 +36,7 @@ def run(monkeypatch, tool):
 
 
 def test_working_tool_keeps_live_true(monkeypatch):
-    async def tool(name, args):
+    async def tool(name, args, geo=None):
         return "rising: moon landing"
     out, state, calls = run(monkeypatch, tool)
     assert "moon" in out and state["live"] is True
@@ -44,7 +44,7 @@ def test_working_tool_keeps_live_true(monkeypatch):
 
 
 def test_tool_exception_is_survived_and_flagged(monkeypatch):
-    async def tool(name, args):
+    async def tool(name, args, geo=None):
         raise RuntimeError("MCP server timed out")
     out, state, calls = run(monkeypatch, tool)
     assert "TITLE" in out and state["live"] is False
@@ -52,14 +52,14 @@ def test_tool_exception_is_survived_and_flagged(monkeypatch):
 
 
 def test_empty_tool_result_is_flagged_too(monkeypatch):
-    async def tool(name, args):
+    async def tool(name, args, geo=None):
         return "   "
     _, state, _ = run(monkeypatch, tool)
     assert state["live"] is False
 
 
 def test_state_is_optional(monkeypatch):
-    async def tool(name, args):
+    async def tool(name, args, geo=None):
         raise RuntimeError("x")
     calls = []
     monkeypatch.setattr(script, "_post_groq", fake_post_factory(calls))

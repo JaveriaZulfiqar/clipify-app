@@ -19,6 +19,7 @@ PACING_TARGET_SECONDS = {
     "motivational": 4.0,
 }
 DEFAULT_PACING_SECONDS = 3.5
+MIN_TAIL_SECONDS = 1.0
 
 
 @dataclass
@@ -52,7 +53,11 @@ def plan_scenes(words: list[WordTiming], style: str) -> list[Scene]:
             scene_start = w.end
 
     if current:
-        scenes.append(Scene(start=scene_start, end=current[-1].end, words=current))
+        if scenes and current[-1].end - scene_start < MIN_TAIL_SECONDS:
+            # A last word or two left over would flash a new clip for a split second: it joins the scene before instead.
+            scenes[-1] = Scene(start=scenes[-1].start, end=current[-1].end, words=scenes[-1].words + current)
+        else:
+            scenes.append(Scene(start=scene_start, end=current[-1].end, words=current))
 
     return scenes
 

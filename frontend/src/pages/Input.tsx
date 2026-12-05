@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Link as LinkIcon, Youtube, Upload, X, FileText, Globe, Settings2, Monitor, Mic2, Gauge, ArrowRight, CheckCircle2, Sparkles, TrendingUp, Hash, Loader2 } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
@@ -6,7 +6,8 @@ import { PageHeader } from "@/components/PageHeader";
 import { PreviousVideos } from "@/components/PreviousVideos";
 import { PipelineStepper } from "@/components/PipelineStepper";
 import { apiFetch, apiFetchForm } from "@/lib/apiClient";
-import { updateCurrentProject, ensureProjectId, startNewProject } from "@/lib/projectStore";
+import { updateCurrentProject, ensureProjectId, startNewProject, getCurrentProject } from "@/lib/projectStore";
+import { loadPreferences, resetPreferencesCache } from "@/lib/preferences";
 
 type TrendingTopic = { title: string; hashtags: string[]; live_trends?: boolean };
 type StyleProfile = { summary?: string; hook_patterns?: string[]; structure?: string[]; tone?: string; pacing?: string; call_to_action?: string };
@@ -16,7 +17,8 @@ type RefItem = {
 };
 
 const Input = () => {
-  const [topic, setTopic] = useState("");
+  // Pre-filled when the project was started from Analytics ("Make this next"), otherwise empty.
+  const [topic, setTopic] = useState(() => getCurrentProject()?.topic ?? "");
   const [url, setUrl] = useState("");
   const [platform, setPlatform] = useState("YouTube Shorts");
   const [tone, setTone] = useState("Formal");
@@ -28,6 +30,35 @@ const Input = () => {
   const [trendLoading, setTrendLoading]     = useState(false);
   // Ideas are fetched when a thought is finished (sentence end, leaving the box, or the button), not on every keystroke.
   const lastIdeasQuery = useRef("");
+  // Country whose trends the ideas follow: the saved choice, else a guess from the browser's time zone (nothing is sent anywhere for the guess).
+  const [countries, setCountries] = useState<{ code: string; name: string }[]>([]);
+  const [country, setCountry] = useState("");
+  const [countrySaved, setCountrySaved] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+        const [list, prefs] = await Promise.all([
+          apiFetch<{ countries: { code: string; name: string }[]; default: string; guess: string }>(`/preferences/countries?tz=${encodeURIComponent(tz)}`),
+          loadPreferences(),
+        ]);
+        if (!alive) return;
+        setCountries(list.countries);
+        setCountry(prefs?.country || list.guess || list.default);
+        setCountrySaved(!!prefs?.country);
+      } catch { /* the ideas still work with the server default */ }
+    })();
+    return () => { alive = false; };
+  }, []);
+  const changeCountry = async (code: string) => {
+    setCountry(code); setCountrySaved(true);
+    try {
+      await apiFetch("/preferences", { method: "PUT", body: JSON.stringify({ country: code }) });
+      resetPreferencesCache();
+    } catch { /* the choice still applies to this search */ }
+    if (topic.trim().length >= 3) fetchIdeas(topic, true, code);
+  };
   const ideasRequest = useRef(0);
   const [refs, setRefs] = useState<RefItem[]>([]);
   const [creatorUrl, setCreatorUrl] = useState("");
@@ -60,7 +91,7 @@ const Input = () => {
   };
 
   // One model call (cached on the server) for ideas around what was typed. Stale answers are ignored.
-  const fetchIdeas = async (text: string, force = false) => {
+  const fetchIdeas = async (text: string, force = false, countryCode = country) => {
     const q = text.trim();
     if (q.length < 3) { setTrendingTopics([]); return; }
     if (!force && q === lastIdeasQuery.current) return;
@@ -71,7 +102,7 @@ const Input = () => {
       const platformVal = platform === "YouTube Shorts" ? "youtube" : "facebook";
       const topics = await apiFetch<TrendingTopic[]>("/script/trending", {
         method: "POST",
-        body: JSON.stringify({ query: q, platform: platformVal }),
+        body: JSON.stringify({ query: q, platform: platformVal, country: countryCode || undefined }),
       });
       if (mine === ideasRequest.current) setTrendingTopics(topics);
     } catch { /* silent fail */ }
@@ -170,6 +201,19 @@ const Input = () => {
                   {wordCount} words
                   <button type="button" onClick={() => fetchIdeas(topic, true)} className="ml-3 text-primary hover:underline">Suggest ideas</button>
                 </span>
+                {countries.length > 0 && (
+                  <label className="flex items-center gap-1 text-xs text-muted-foreground" title={countrySaved ? "Trends for this country" : "Guessed from your time zone: pick your country to save it"}>
+                    <Globe size={11} className="text-primary" /> Trends for
+                    <select
+                      value={country}
+                      onChange={(e) => changeCountry(e.target.value)}
+                      className="rounded border border-border bg-background px-1 py-0.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                      aria-label="Country for trending ideas"
+                    >
+                      {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+                    </select>
+                  </label>
+                )}
                 {trendLoading && (
                   <span className="flex items-center gap-1 text-xs text-primary">
                     <Loader2 size={11} className="animate-spin" /> Fetching trends...
@@ -220,7 +264,7 @@ const Input = () => {
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
               />
-              <p className="text-xs text-muted-foreground mt-2 mb-3">We will extract the content automatically</p>
+              <p className="text-xs text-muted-foreground mt-2 mb-3">We read the article and turn it into a short brief</p>
               <button
                 onClick={handleFetch}
                 disabled={loading}
@@ -229,7 +273,7 @@ const Input = () => {
                 <LinkIcon size={15} /> Fetch Content
               </button>
               <div className="mt-3 flex flex-col gap-1">
-                {["Supports blogs & articles", "Auto-cleans ads and scripts", "Extracts up to 3000 characters"].map((t) => (
+                {["News, blogs and articles", "Keeps the story, drops menus and ads", "Headline, main point and key facts"].map((t) => (
                   <span key={t} className="text-xs text-muted-foreground flex items-center gap-1.5"><CheckCircle2 size={11} className="text-primary shrink-0" />{t}</span>
                 ))}
               </div>
@@ -353,8 +397,8 @@ const Input = () => {
                   </div>
                 </div>
               </div>
-              <p className="text-sm text-foreground mb-3">
-                {result.content.length > 300 ? result.content.slice(0, 300) + "..." : result.content}
+              <p className="text-sm text-foreground mb-3 whitespace-pre-line">
+                {result.content.length > 700 ? result.content.slice(0, 700) + "..." : result.content}
               </p>
               {result.safety_notice && (
                 <div className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-500">
@@ -375,7 +419,8 @@ const Input = () => {
                   // collapse into new versions of one old backend Project
                   // instead of actually showing up as separate projects.
                   startNewProject();
-                  try { await ensureProjectId(result.content, result.platform); } catch { /* proceed without a saved project */ }
+                  // The project is named after the first line: for a link, that is the article's headline (not the whole text).
+                  try { await ensureProjectId(result.content.split("\n")[0], result.platform); } catch { /* proceed without a saved project */ }
                   updateCurrentProject({
                     referenceIds: refs.map((r) => r.id),
                     referenceLabels: refs.map((r) => r.label),

@@ -18,8 +18,8 @@ from app.database import get_db
 from app.dependencies import get_current_user
 from app.services import rate_limit
 from app.models import User, Artifact, ArtifactType, PipelineJob, Project
-from app.services import storage, thumbnail_rank, thumbnail_brief, thumbnail_relevance
-from app.services.artifacts import get_owned_project, get_or_create_job, save_artifact, get_latest_video_artifact as _latest_video_artifact
+from app.services import image_prompt, storage, thumbnail_rank, thumbnail_brief, thumbnail_relevance
+from app.services.artifacts import chosen_thumbnail, get_owned_project, get_or_create_job, save_artifact, get_latest_video_artifact as _latest_video_artifact
 from app.services.thumbnail import generate_thumbnail, generate_thumbnail_candidates, generate_thumbnail_title
 from app.services.thumbnail_styles import STYLES as THUMBNAIL_STYLES, generate_styled_thumbnails
 from app.services.visual_effects import (
@@ -204,7 +204,7 @@ async def create_thumbnail(data: ThumbnailRequest, db: Session = Depends(get_db)
         video_bytes = _video_bytes_for_thumbnail(video_artifact)
 
     script_text = data.script_text.strip() or _latest_script_text(db, project, platform)
-    title = data.prompt.strip() or await generate_thumbnail_title(script_text)
+    title = data.prompt.strip() or await generate_thumbnail_title(script_text, project.title)
 
     try:
         image_bytes = await generate_thumbnail(title, video_bytes)
@@ -261,9 +261,17 @@ async def create_thumbnail_candidates(data: ThumbnailRequest, db: Session = Depe
         )
     video_bytes = _video_bytes_for_thumbnail(video_artifact)
     script_text = data.script_text.strip() or _latest_script_text(db, project, platform)
-    brief = await thumbnail_brief.make_brief(script_text)
-    title = data.prompt.strip() or brief["headline"]
-    ai_prompt = (brief["subject"] + (f", {brief['mood']} mood" if brief["mood"] else "") + ", cinematic, no text") if brief["subject"] else None
+    brief = await thumbnail_brief.make_brief(script_text, project.title)
+    typed = data.prompt.strip()
+    title = typed or brief["headline"]
+    # What the person typed is what the AI picture shows, as a real photograph at real size; without it the brief's subject
+    # (from the script). "simple jerrycan" once got a picture planned from the script instead.
+    if typed:
+        ai_prompt = await image_prompt.prompt_for(typed)
+    elif brief["subject"]:
+        ai_prompt = image_prompt.photo_prompt(brief["subject"] + (f", {brief['mood']} mood" if brief["mood"] else ""))
+    else:
+        ai_prompt = None
 
     try:
         clean_pics: dict = {}
@@ -275,7 +283,7 @@ async def create_thumbnail_candidates(data: ThumbnailRequest, db: Session = Depe
     storage.ensure_bucket()
     technical = [thumbnail_rank.score_image(b) for _, b in candidates]
     # measured on the text-free pictures: CLIP reads words burned into an image, which would reward the headline itself
-    relevance = await asyncio.to_thread(thumbnail_relevance.relevance, [clean_pics.get(label, b) for label, b in candidates], brief["subject"] or title)
+    relevance = await asyncio.to_thread(thumbnail_relevance.relevance, [clean_pics.get(label, b) for label, b in candidates], typed or brief["subject"] or title)
     scores = [thumbnail_relevance.combine(t, relevance[i] if relevance else None) for i, t in enumerate(technical)]
     best = thumbnail_rank.recommended_index(scores)
     items: list[ThumbnailCandidateItem] = []
@@ -327,9 +335,9 @@ async def create_styled_thumbnails(data: StyledThumbnailRequest, db: Session = D
 
     platform = project.platform if project.platform != "both" else data.platform
     script_text = data.script_text.strip() or _latest_script_text(db, project, platform)
-    title = data.prompt.strip() or await generate_thumbnail_title(script_text or project.title)
+    title = data.prompt.strip() or await generate_thumbnail_title(script_text or project.title, project.title)
     try:
-        images = await generate_styled_thumbnails(data.style, title, script_text)
+        images = await generate_styled_thumbnails(data.style, title, script_text, request=data.prompt.strip())
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail=str(e))
 
@@ -386,6 +394,22 @@ def select_thumbnail_candidate(data: ThumbnailSelectRequest, db: Session = Depen
         metadata=metadata, platform=candidate.platform,
     )
     return ThumbnailResponse(artifact_id=str(artifact.id), storage_url=artifact.storage_url)
+
+
+@router.get("/thumbnail/current")
+def current_thumbnail(project_id: str, platform: str | None = None, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """The thumbnail that will go out with this project (artifacts.chosen_thumbnail), for the Export page to show on return."""
+    try:
+        project = get_owned_project(db, uuid.UUID(project_id), user)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid project_id")
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    thumb = chosen_thumbnail(db, project.id, project.platform if project.platform != "both" else platform)
+    if thumb is None:
+        return {"artifact_id": None, "chosen": False}
+    return {"artifact_id": str(thumb.id), "chosen": not (thumb.metadata_json or {}).get("candidate"),
+            "source": (thumb.metadata_json or {}).get("source")}
 
 
 @router.get("/thumbnail/pick-stats")

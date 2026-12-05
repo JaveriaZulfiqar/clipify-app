@@ -7,6 +7,7 @@ export interface Prefs {
   default_voice: string | null;       // "casual-female": tone and gender
   default_presenter?: string | null;  // "" faceless, "avatar", "photoreal"
   default_persona?: string | null;    // narrator persona used when a channel has none of its own
+  country?: string | null;            // ISO code the trending ideas are tuned to; null until chosen
 }
 
 // Saved preferences are applied as the starting values of the Script, Voice and Video pages (a template or an earlier choice in the same project

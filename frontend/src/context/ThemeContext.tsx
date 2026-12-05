@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useRef, useState, ReactNode } from "react";
 
 export type Theme = "dark" | "light";
-const STORAGE_KEY = "clipify_theme";
+// A new key: everyone starts on the new light theme once (the old key held "dark" for most people, the old default).
+const STORAGE_KEY = "clipify_theme_v2";
 
 interface ThemeContextType {
   theme: Theme;
@@ -11,7 +12,7 @@ interface ThemeContextType {
 const ThemeContext = createContext<ThemeContextType | null>(null);
 
 // The phone's status bar takes this colour, so it matches the top bar (bg-card) instead of staying orange in both themes.
-const BROWSER_BAR_COLOR: Record<Theme, string> = { dark: "#151a1e", light: "#ffffff" };
+const BROWSER_BAR_COLOR: Record<Theme, string> = { dark: "#0b1020", light: "#f4f7fc" };
 
 function applyTheme(theme: Theme) {
   document.documentElement.classList.toggle("dark", theme === "dark");
@@ -21,10 +22,8 @@ function applyTheme(theme: Theme) {
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(() => {
     const saved = localStorage.getItem(STORAGE_KEY);
-    // Dark has been this app's only look until now — default to it rather
-    // than the system preference, so existing users see no change until
-    // they actively pick Light in Settings.
-    const initial: Theme = saved === "light" ? "light" : "dark";
+    // Light is the default look; Dark is still one click away in Settings and is remembered once picked.
+    const initial: Theme = saved === "dark" ? "dark" : "light";
     // Applied here too (not just the effect below) so the class lands
     // during this render pass, before the browser's first paint — otherwise
     // there's a one-frame flash of the unstyled :root (light) tokens.

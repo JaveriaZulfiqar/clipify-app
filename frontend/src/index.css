@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Sora:wght@600;700;800&display=swap');
 @font-face { font-family: 'Anton'; src: url('/fonts/Anton-Regular.ttf') format('truetype'); font-display: swap; }
 
 @tailwind base;
@@ -15,107 +15,108 @@
 
 @layer base {
   :root {
-    /* Light theme — warm off-white, not pure white. */
-    --background: 30 25% 97%;
-    --foreground: 210 24% 12%;
+    /* Light theme "Navy & Mint" (the default): icy-white ground, white cards, midnight text, ink-navy actions and logo,
+       mint as the second colour (a deeper mint for text, a bright mint for decoration). No orange, violet or pink. */
+    --background: 220 50% 97%;
+    --foreground: 226 44% 14%;
 
     --card: 0 0% 100%;
-    --card-foreground: 210 24% 12%;
+    --card-foreground: 226 44% 14%;
     --popover: 0 0% 100%;
-    --popover-foreground: 210 24% 12%;
+    --popover-foreground: 226 44% 14%;
 
-    /* Primary accent — ember coral */
-    --primary: 16 82% 48%;
+    --primary: 224 64% 33%;
     --primary-foreground: 0 0% 100%;
 
-    /* Secondary accent — teal, for contrast against the warm primary */
-    --accent-2: 186 68% 34%;
+    --accent-2: 161 64% 36%;
     --accent-2-foreground: 0 0% 100%;
 
-    --secondary: 30 20% 93%;
-    --secondary-foreground: 210 24% 12%;
+    --accent-3: 161 58% 52%;
 
-    --muted: 30 16% 92%;
-    --muted-foreground: 210 12% 40%;
+    --secondary: 220 45% 93%;
+    --secondary-foreground: 226 44% 14%;
 
-    --accent: 16 82% 48%;
+    --muted: 220 35% 94%;
+    --muted-foreground: 224 14% 40%;
+
+    --accent: 224 64% 33%;
     --accent-foreground: 0 0% 100%;
 
     --destructive: 0 72% 45%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 30 15% 87%;
-    --input: 30 15% 87%;
-    --ring: 16 82% 48%;
+    --border: 220 32% 88%;
+    --input: 220 30% 85%;
+    --ring: 224 64% 33%;
 
-    --card-hover: 30 20% 95%;
+    --card-hover: 220 50% 99%;
     --card-elevated: 0 0% 100%;
 
-    --radius: 0.75rem;
+    --radius: 0.85rem;
 
-    /* Status is semantic and deliberately separate from the primary accent —
-       a "connected" dot shouldn't share a hue with a call-to-action button. */
-    --status-online: 152 55% 36%;
-    --status-offline: 210 10% 60%;
-    --status-warning: 38 90% 45%;
+    --status-online: 161 64% 34%;
+    --status-offline: 224 8% 60%;
+    --status-warning: 38 90% 42%;
 
-    --sidebar-background: 30 22% 95%;
-    --sidebar-foreground: 210 24% 12%;
-    --sidebar-primary: 16 82% 48%;
+    --sidebar-background: 220 50% 95%;
+    --sidebar-foreground: 226 44% 14%;
+    --sidebar-primary: 224 64% 33%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 30 18% 90%;
-    --sidebar-accent-foreground: 210 24% 12%;
-    --sidebar-border: 30 15% 85%;
-    --sidebar-ring: 16 82% 48%;
+    --sidebar-accent: 220 45% 90%;
+    --sidebar-accent-foreground: 226 44% 14%;
+    --sidebar-border: 220 30% 87%;
+    --sidebar-ring: 224 64% 33%;
   }
 
   .dark {
-    /* Dark theme (default) — cool charcoal, not flat black. */
-    --background: 210 20% 7%;
-    --foreground: 210 20% 96%;
+    /* Dark theme — midnight navy ground; the navy accent is lifted to a bright blue so it reads on dark, mint stays mint. */
+    --background: 226 40% 7%;
+    --foreground: 220 30% 96%;
 
-    --card: 210 16% 10%;
-    --card-foreground: 210 20% 96%;
-    --popover: 210 16% 10%;
-    --popover-foreground: 210 20% 96%;
+    --card: 226 32% 10%;
+    --card-foreground: 220 30% 96%;
+    --popover: 226 32% 10%;
+    --popover-foreground: 220 30% 96%;
 
-    --primary: 16 88% 58%;
-    --primary-foreground: 210 20% 8%;
+    --primary: 221 83% 68%;
+    --primary-foreground: 226 44% 10%;
 
-    --accent-2: 186 72% 48%;
-    --accent-2-foreground: 210 20% 8%;
+    --accent-2: 161 60% 52%;
+    --accent-2-foreground: 226 44% 10%;
 
-    --secondary: 210 14% 14%;
-    --secondary-foreground: 210 20% 96%;
+    --accent-3: 161 60% 58%;
 
-    --muted: 210 14% 14%;
-    --muted-foreground: 210 10% 60%;
+    --secondary: 226 26% 15%;
+    --secondary-foreground: 220 30% 96%;
 
-    --accent: 16 88% 58%;
-    --accent-foreground: 210 20% 8%;
+    --muted: 226 26% 15%;
+    --muted-foreground: 222 14% 64%;
 
-    --destructive: 0 72% 51%;
+    --accent: 221 83% 68%;
+    --accent-foreground: 226 44% 10%;
+
+    --destructive: 0 72% 55%;
     --destructive-foreground: 0 0% 98%;
 
-    --border: 210 14% 18%;
-    --input: 210 14% 18%;
-    --ring: 16 88% 58%;
+    --border: 226 24% 19%;
+    --input: 226 24% 19%;
+    --ring: 221 83% 68%;
 
-    --card-hover: 210 16% 13%;
-    --card-elevated: 210 16% 16%;
+    --card-hover: 226 30% 13%;
+    --card-elevated: 226 30% 15%;
 
-    --status-online: 152 55% 45%;
-    --status-offline: 210 10% 40%;
+    --status-online: 161 55% 48%;
+    --status-offline: 224 10% 42%;
     --status-warning: 38 92% 55%;
 
-    --sidebar-background: 210 20% 6%;
-    --sidebar-foreground: 210 20% 96%;
-    --sidebar-primary: 16 88% 58%;
-    --sidebar-primary-foreground: 210 20% 8%;
-    --sidebar-accent: 210 14% 13%;
-    --sidebar-accent-foreground: 210 20% 96%;
-    --sidebar-border: 210 14% 16%;
-    --sidebar-ring: 16 88% 58%;
+    --sidebar-background: 226 40% 6%;
+    --sidebar-foreground: 220 30% 96%;
+    --sidebar-primary: 221 83% 68%;
+    --sidebar-primary-foreground: 226 44% 10%;
+    --sidebar-accent: 226 26% 13%;
+    --sidebar-accent-foreground: 220 30% 96%;
+    --sidebar-border: 226 24% 16%;
+    --sidebar-ring: 221 83% 68%;
   }
 }
 
@@ -126,7 +127,35 @@
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
-    font-family: 'Inter', system-ui, sans-serif;
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  }
+  h1, h2, h3 { font-family: 'Bricolage Grotesque', 'Plus Jakarta Sans', system-ui, sans-serif; letter-spacing: -0.01em; text-wrap: balance; }
+}
+
+/* A soft glow behind every page in the light theme (navy top right, mint lower left, sky blue at the bottom), so the ground is not flat.
+   Fixed, low contrast, behind the content; the dark theme keeps its plain charcoal. */
+@layer components {
+  /* Anything the person picks from: an outlined option, and the picked one solid navy with a ring, so it is obvious these are
+     choices and which one is on. */
+  .opt { @apply border-2 border-primary/30 bg-card text-foreground hover:border-primary hover:bg-primary/5; }
+  .opt-on { @apply border-primary bg-primary text-primary-foreground shadow-md ring-2 ring-primary/30 hover:bg-primary; }
+  .opt-card { @apply border-2 border-primary/25 bg-card hover:border-primary hover:shadow-sm; }
+  .opt-card-on { @apply border-primary bg-primary/15 shadow-md ring-4 ring-primary/30; }
+  .app-ambient {
+    background-color: hsl(var(--background));
+    background-image:
+      radial-gradient(48rem 30rem at 100% -10%, hsl(var(--primary) / 0.10), transparent 60%),
+      radial-gradient(40rem 28rem at -5% 105%, hsl(var(--accent-3) / 0.18), transparent 60%),
+      radial-gradient(36rem 24rem at 45% 120%, hsl(200 85% 70% / 0.12), transparent 60%);
+    background-attachment: fixed;
+  }
+  .dark .app-ambient { background-image: none; }
+
+  /* White cards lift gently off the icy ground in light mode (a border alone looked flat). */
+  :root:not(.dark) .bg-card.border,
+  :root:not(.dark) .bg-card.rounded-xl,
+  :root:not(.dark) .bg-card.rounded-2xl {
+    box-shadow: 0 1px 2px hsl(226 44% 14% / 0.04), 0 6px 20px -8px hsl(224 64% 25% / 0.12);
   }
 }
 
@@ -194,3 +223,16 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
     scroll-behavior: auto !important;
   }
 }
+
+/* Video template previews (components/VideoTemplates.tsx) */
+@keyframes tplzoom { from { transform: scale(1); } to { transform: scale(1.12); } }
+@keyframes tplbar { from { width: 0%; } to { width: 100%; } }
+
+/* Landing page cartoons: a slow bob for the characters and a twinkle for the stars (stopped by the reduced-motion rule above). */
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+@keyframes wave { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-14deg); } }
+@keyframes twinkle { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.8); } }
+.cartoon-bob { animation: bob 4s ease-in-out infinite; transform-box: fill-box; }
+.cartoon-bob-slow { animation: bob 5.5s ease-in-out infinite; transform-box: fill-box; }
+.cartoon-wave { animation: wave 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: 10% 90%; }
+.cartoon-twinkle { animation: twinkle 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }

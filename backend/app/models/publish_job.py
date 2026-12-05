@@ -24,7 +24,8 @@ class PublishJob(Base):
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id"), nullable=False, index=True)
-    account_id = Column(UUID(as_uuid=True), ForeignKey("accounts.id"), nullable=False, index=True)
+    # Empty after the account was disconnected: the published video, its numbers and its analysis stay; reconnecting re-attaches them.
+    account_id = Column(UUID(as_uuid=True), ForeignKey("accounts.id"), nullable=True, index=True)
     artifact_id = Column(UUID(as_uuid=True), ForeignKey("artifacts.id"), nullable=False)
     platform = Column(String, nullable=False)
     status = Column(SAEnum(PublishStatus), nullable=False, default=PublishStatus.pending)

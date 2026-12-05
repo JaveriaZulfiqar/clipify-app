@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { ArrowLeft, FileText, Mic, Video, Image as ImageIcon, Download, Loader2, Eye, EyeOff, Youtube, Facebook } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
+import { ReuseButton } from "@/components/ReuseButton";
 import { apiFetch, apiFetchBlob } from "@/lib/apiClient";
+import { VideoVersionCard, downloadName, saveArtifact } from "@/components/VideoVersionCard";
+import { ThumbnailGallery } from "@/components/ThumbnailGallery";
 
 interface Artifact {
   id: string;
@@ -111,13 +114,7 @@ const ProjectVersions = () => {
   const download = async (artifact: Artifact) => {
     setDownloading(artifact.id);
     try {
-      const blob = await apiFetchBlob(`/projects/${projectId}/versions/${artifact.id}/download`);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${artifact.stage}-v${artifact.version_number}`;
-      a.click();
-      URL.revokeObjectURL(url);
+      await saveArtifact(projectId!, artifact.id, downloadName(project?.title ?? "clipify", `${artifact.type}-v${artifact.version_number}`, artifact.storage_url));
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Download failed");
     } finally {
@@ -125,13 +122,22 @@ const ProjectVersions = () => {
     }
   };
 
-  const grouped = artifacts.reduce<Record<string, Artifact[]>>((acc, a) => {
-    (acc[a.stage] ??= []).push(a);
-    return acc;
-  }, {});
+  // Videos first (what people come here for), then thumbnails, voice and script; newest version first in each.
+  const ORDER = ["video", "thumbnail", "voice", "script"];
+  const LABEL: Record<string, string> = { video: "Videos", thumbnail: "Thumbnails", voice: "Voiceovers", script: "Scripts" };
+  const grouped = [...artifacts]
+    .sort((a, b) => b.version_number - a.version_number)
+    .reduce<Record<string, Artifact[]>>((acc, a) => {
+      (acc[a.type] ??= []).push(a);
+      return acc;
+    }, {});
+  const stages = Object.keys(grouped).sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
+  const newestVideo = Math.max(0, ...(grouped.video ?? []).map((v) => v.version_number));
 
   return (
     <DashboardLayout>
+      {/* The page scrolls inside the layout's frame (like every other page); without this the list was cut off at the bottom. */}
+      <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-4xl px-6 py-8">
         <button
           type="button"
@@ -142,10 +148,13 @@ const ProjectVersions = () => {
         </button>
 
         <div className="mb-8">
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-primary to-emerald-300 bg-clip-text text-transparent">
+          <h1 className="text-3xl font-bold bg-gradient-to-r from-primary to-accent-2 bg-clip-text text-transparent">
             {project?.title ?? "Version History"}
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">Every generated script, voiceover, thumbnail, and video version for this project — open one to preview it right here.</p>
+          <p className="text-sm text-muted-foreground mt-1">Every generated script, voiceover, thumbnail and video for this project. Thumbnails show as a gallery: pick the one that goes out, reopen it in the Studio, or download it.</p>
+          {projectId && artifacts.some((a) => a.type === "video") && (
+            <div className="mt-3"><ReuseButton projectId={projectId} className="text-sm" /></div>
+          )}
         </div>
 
         {error && (
@@ -187,11 +196,18 @@ const ProjectVersions = () => {
           </div>
         ) : (
           <div className="flex flex-col gap-6">
-            {Object.entries(grouped).map(([stage, items]) => (
-              <div key={stage}>
-                <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">{stage}</h2>
-                <div className="flex flex-col gap-2">
-                  {items.map((a) => {
+            {stages.map((stage) => { const items = grouped[stage]; return (
+              <div key={stage} id={stage === "thumbnail" ? "thumbnails" : undefined} className="scroll-mt-4">
+                <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">{LABEL[stage] ?? stage}</h2>
+                {stage === "thumbnail" && projectId ? (
+                  <ThumbnailGallery projectId={projectId} projectTitle={project?.title ?? "clipify"} focus={location.hash === "#thumbnails"} />
+                ) : (
+                <div className="flex flex-col gap-3">
+                  {stage === "video" && projectId ? items.map((a) => (
+                    <VideoVersionCard key={a.id} projectId={projectId} projectTitle={project?.title ?? "clipify"} artifactId={a.id}
+                      versionNumber={a.version_number} storageUrl={a.storage_url} createdAt={a.created_at}
+                      latest={a.version_number === newestVideo} platform={a.platform} note={a.note} />
+                  )) : items.map((a) => {
                     const Icon = typeIcon[a.type];
                     const PlatformIcon = a.platform ? platformIcon[a.platform] : null;
                     const isOpen = open.has(a.id);
@@ -254,10 +270,12 @@ const ProjectVersions = () => {
                     );
                   })}
                 </div>
+                )}
               </div>
-            ))}
+            ); })}
           </div>
         )}
+      </div>
       </div>
     </DashboardLayout>
   );

@@ -5,6 +5,7 @@ import {
   Film, Sliders, Loader2, CheckCircle2, Download, AlertTriangle, FolderOpen,
   Mic, Scissors, Captions, Wand2, Clapperboard, Type, RefreshCw, ChevronDown, Search, Upload,
   AlignStartVertical, AlignCenterVertical, AlignEndVertical, Volume2,
+  Repeat2,
 } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { PageHeader } from "@/components/PageHeader";
@@ -12,6 +13,7 @@ import { PipelineStepper } from "@/components/PipelineStepper";
 import { Progress } from "@/components/ui/progress";
 import { apiFetch, apiFetchBlob, apiFetchForm } from "@/lib/apiClient";
 import { getCurrentProject, updateCurrentProject } from "@/lib/projectStore";
+import { describePlaces } from "@/lib/reuse";
 import { PlatformToggle } from "@/components/PlatformToggle";
 import { openPipelineSocket } from "@/lib/pipelineSocket";
 import { LANGUAGES } from "@/lib/languages";
@@ -112,11 +114,13 @@ const Video = () => {
   const [contrast, setContrast] = useState(() => project?.contrast ?? 1);
   const [saturation, setSaturation] = useState(() => project?.saturation ?? 1);
   const [zoom, setZoom] = useState(() => project?.zoom ?? true);
-  const [captionStyle, setCaptionStyle] = useState<"bold" | "classic">("bold");
-  const [captionPosition, setCaptionPosition] = useState<"top" | "middle" | "bottom">("bottom");
-  const [transition, setTransition] = useState<"none" | "crossfade">("none");
+  // A ready-made video template's look is the starting point (projectStore.templateExtras); otherwise the usual defaults.
+  const look = getCurrentProject()?.videoLook;
+  const [captionStyle, setCaptionStyle] = useState<"bold" | "classic">(look?.captionStyle ?? "bold");
+  const [captionPosition, setCaptionPosition] = useState<"top" | "middle" | "bottom">(look?.captionPosition ?? "bottom");
+  const [transition, setTransition] = useState<"none" | "crossfade">(look?.transition ?? "none");
   // A short synthesised sound on every scene cut ("" = none). The list comes from the server so only files that exist are offered.
-  const [sfx, setSfx] = useState("");
+  const [sfx, setSfx] = useState(look?.sfx ?? "");
   const [sfxVolume, setSfxVolume] = useState(50);
   const [sfxOptions, setSfxOptions] = useState<{ key: string; label: string; hint: string }[]>([]);
   const [sfxPlaying, setSfxPlaying] = useState(false);
@@ -139,7 +143,7 @@ const Video = () => {
   };
   // "" means "use the style's own default" — server-side (visual_effects.py)
   // fills that in; only sent as an override once the user actually picks one.
-  const [captionFont, setCaptionFont] = useState("");
+  const [captionFont, setCaptionFont] = useState(look?.captionFont ?? "");
   const [captionFontSize, setCaptionFontSize] = useState<number | "">("");
   // Defaults to the voiceover's own language — same-language captions,
   // today's behavior. Changing it to something else translates the
@@ -399,7 +403,8 @@ const Video = () => {
   const restoreForPlatform = async (projectId: string) => {
     try {
       const pipe = await apiFetch<{ job_id: string; current_stage: string; status: JobStatus }>(`/pipeline/by-project/${projectId}`);
-      if (pipe.current_stage !== "assembly") return;
+      // "done" = the render finished and the pipeline closed; an earlier video reopened for reuse is in that state
+      if (pipe.current_stage !== "assembly" && pipe.current_stage !== "done") return;
       setJobId(pipe.job_id);
       setStatus({ job_id: pipe.job_id, status: pipe.status, current_stage: "assembly" });
       if (pipe.status === "complete") {
@@ -539,6 +544,16 @@ const Video = () => {
         />
 
         <div className="flex-1 overflow-y-auto px-6 py-5 animate-in fade-in slide-in-from-bottom-1 duration-300">
+          {project?.reuseOf && (
+            <div className="mb-4 flex items-start gap-3 rounded-lg border border-accent-2/30 bg-accent-2/10 p-3.5 text-sm text-foreground">
+              <Repeat2 size={16} className="mt-0.5 shrink-0 text-accent-2" />
+              <span>
+                You are reusing <b>{project.reuseOf.title}</b>
+                {project.reuseOf.published.length > 0 ? <>, already published to {describePlaces(project.reuseOf.published)}</> : <> (not published yet)</>}.
+                {" "}Change any scene below and press Assemble Video to make a new version (the published one is kept), or go straight to Publish to post it again to the same or another account.
+              </span>
+            </div>
+          )}
           {!project?.projectId && (
             <div className="mb-4 rounded-lg border border-primary/30 bg-primary/5 p-3.5 text-sm text-foreground flex items-center gap-3">
               <FolderOpen size={16} className="text-primary shrink-0" />
@@ -601,7 +616,7 @@ const Video = () => {
                         type="button"
                         onClick={() => setCaptionStyle(s)}
                         className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium transition-colors
-                          ${captionStyle === s ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-secondary/80"}`}
+                          ${captionStyle === s ? "opt opt-on" : "opt"}`}
                       >
                         {s === "bold" ? "Bold word-by-word" : "Classic"}
                       </button>
@@ -629,7 +644,7 @@ const Video = () => {
                         type="button"
                         onClick={() => setCaptionPosition(key)}
                         className={`flex-1 flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium capitalize transition-colors
-                          ${captionPosition === key ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-secondary/80"}`}
+                          ${captionPosition === key ? "opt opt-on" : "opt"}`}
                       >
                         <Icon size={13} /> {key}
                       </button>
@@ -644,7 +659,7 @@ const Video = () => {
                         key={key}
                         type="button"
                         onClick={() => setTransition(key)}
-                        className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${transition === key ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-secondary/80"}`}
+                        className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${transition === key ? "opt opt-on" : "opt"}`}
                       >
                         {label}
                       </button>
@@ -661,7 +676,7 @@ const Video = () => {
                           key={key || "none"}
                           type="button"
                           onClick={() => setSfx(key)}
-                          className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors ${sfx === key ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-secondary/80"}`}
+                          className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors ${sfx === key ? "opt opt-on" : "opt"}`}
                         >
                           {label}
                         </button>
@@ -753,7 +768,7 @@ const Video = () => {
                         type="button"
                         onClick={() => setPresenterStyle(key)}
                         className={`flex-1 rounded-lg px-3 py-2 text-xs font-medium transition-colors
-                          ${presenterStyle === key ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-secondary/80"}`}
+                          ${presenterStyle === key ? "opt opt-on" : "opt"}`}
                       >
                         {label}
                       </button>
@@ -769,7 +784,7 @@ const Video = () => {
                             type="button"
                             onClick={() => setPresenterCharacter(c.key)}
                             aria-pressed={presenterCharacter === c.key}
-                            className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${presenterCharacter === c.key ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-secondary/80"}`}
+                            className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${presenterCharacter === c.key ? "opt opt-on" : "opt"}`}
                           >
                             {c.key && (
                               <span className="relative inline-block h-5 w-5 overflow-hidden rounded-full border border-black/10" style={{ background: c.shirt }}>

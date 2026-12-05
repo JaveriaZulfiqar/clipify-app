@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { ShieldCheck, Send, Loader2, CheckCircle2, AlertTriangle, FolderOpen, Youtube, Facebook, ExternalLink, Clock, X, Zap, CalendarClock, Lightbulb } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { ShieldCheck, Send, Loader2, CheckCircle2, AlertTriangle, FolderOpen, Youtube, Facebook, ExternalLink, Clock, X, Zap, CalendarClock, Lightbulb, Repeat2 } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { PageHeader } from "@/components/PageHeader";
 import { PipelineStepper } from "@/components/PipelineStepper";
 import { EmptyState } from "@/components/EmptyState";
 import { apiFetch } from "@/lib/apiClient";
-import { Celebration } from "@/components/Celebration";
+import { PublishedPopup, type PublishedPlace } from "@/components/PublishedPopup";
 import { getCurrentProject } from "@/lib/projectStore";
+import { ChosenThumbnail } from "@/components/ChosenThumbnail";
+import { describePlaces } from "@/lib/reuse";
 
 const cardClass = "rounded-xl border border-border bg-card p-5";
 const labelClass = "text-sm font-medium text-foreground mb-2 block";
@@ -65,25 +67,31 @@ const Publish = () => {
   const [watermark, setWatermark] = useState(false);
   const [privacy, setPrivacy] = useState<"public" | "unlisted" | "private">("unlisted");
   type PolicyItem = { id: string; level: "ok" | "info" | "warn" | "block"; title: string; detail: string; fix: string; source: string };
-  type PolicyReport = { status: "pass" | "warn" | "block"; items: PolicyItem[]; disclaimer: string };
-  const [policy, setPolicy] = useState<PolicyReport | null>(null);
+  type PolicyReport = { status: "pass" | "warn" | "block"; platform: string; items: PolicyItem[]; disclaimer: string };
+  // One report per platform being posted to: the same video can be fine for YouTube and too long for a Facebook Reel.
+  type PolicyResult = { status: "pass" | "warn" | "block"; reports: PolicyReport[] };
+  const [policy, setPolicy] = useState<PolicyResult | null>(null);
   const [policyLoading, setPolicyLoading] = useState(false);
   const [policyAck, setPolicyAck] = useState(false);
 
-  const runPolicyCheck = async (): Promise<PolicyReport | null> => {
+  const selectedPlatforms = () => {
+    const chosen = [...new Set(accounts.filter((a) => selectedIds.includes(a.id)).map((a) => a.platform))];
+    return chosen.length ? chosen.sort((a, b) => (a === "youtube" ? -1 : b === "youtube" ? 1 : 0)) : ["youtube"];
+  };
+
+  const runPolicyCheck = async (): Promise<PolicyResult | null> => {
     if (!project?.projectId) return null;
     setPolicyLoading(true);
     try {
-      const platformForCheck = accounts.find((a) => selectedIds.includes(a.id))?.platform ?? "youtube";
-      const report = await apiFetch<PolicyReport>("/publish/compliance-check", {
+      const report = await apiFetch<PolicyResult>("/publish/compliance-check", {
         method: "POST",
-        body: JSON.stringify({ project_id: project.projectId, platform: platformForCheck, title, description }),
+        body: JSON.stringify({ project_id: project.projectId, platforms: selectedPlatforms(), title, description }),
       });
       setPolicy(report);
       setPolicyAck(false);
       return report;
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Could not run the policy check");
+      setError(e instanceof Error ? e.message : "Could not run the ready-to-publish check");
       return null;
     } finally {
       setPolicyLoading(false);
@@ -98,25 +106,38 @@ const Publish = () => {
     platform: string; personalized: boolean; hour: number; day_of_week: number | null; label: string;
   } | null>(null);
   const pollRefs = useRef<Record<string, ReturnType<typeof setInterval>>>({});
-  const [celebrate, setCelebrate] = useState(false);
-  // Jobs this page has watched go from "not published" to "published" —
-  // only those celebrate, not ones that were already live when the page opened.
-  const seenPending = useRef<Set<string>>(new Set());
+  const navigate = useNavigate();
+  // The jobs started by the last press of Publish, with the account each one goes to. When all of them are done, a pop-up in
+  // each platform's colours says where the video went, then the app goes back Home.
+  const [submitted, setSubmitted] = useState<Record<string, string | null>>({});
+  const [popup, setPopup] = useState<{ places: PublishedPlace[]; failed: string[] } | null>(null);
 
   const startPolling = (jobId: string) => {
     if (pollRefs.current[jobId]) return;
-    seenPending.current.add(jobId);
     pollRefs.current[jobId] = setInterval(() => pollStatus(jobId), 4000);
   };
+
+  useEffect(() => {
+    const ids = Object.keys(submitted);
+    if (ids.length === 0) return;
+    const mine = jobs.filter((j) => ids.includes(j.publish_job_id));
+    if (mine.length < ids.length || mine.some((j) => !TERMINAL.includes(j.status) && j.status !== "scheduled")) return;
+    const done = mine.filter((j) => j.status === "published" || j.status === "scheduled");
+    setSubmitted({});
+    if (done.length === 0) return;                       // every one failed: the errors are shown on the page instead
+    setPopup({
+      places: done.map((j) => ({
+        platform: j.platform, status: j.status as "published" | "scheduled", url: j.external_url,
+        accountName: submitted[j.publish_job_id] ?? null, scheduledAt: j.scheduled_at,
+      })),
+      failed: mine.filter((j) => j.status === "failed").map((j) => j.platform),
+    });
+  }, [jobs, submitted]);
 
   const pollStatus = async (jobId: string) => {
     try {
       const s = await apiFetch<PublishStatusResponse>(`/publish/${jobId}/status`);
       setJobs((prev) => prev.map((j) => (j.publish_job_id === jobId ? s : j)));
-      if (s.status === "published" && seenPending.current.has(jobId)) {
-        seenPending.current.delete(jobId);
-        setCelebrate(true);
-      }
       if (TERMINAL.includes(s.status)) {
         clearInterval(pollRefs.current[jobId]);
         delete pollRefs.current[jobId];
@@ -168,8 +189,6 @@ const Publish = () => {
         .then((jobList) => {
           const recent = jobList.slice(0, 6);
           setJobs(recent);
-          // Came back to the page right after a (scheduled) post went out: still worth a cheer.
-          if (recent.some((j) => j.status === "published" && j.published_at && Date.now() - new Date(j.published_at).getTime() < 120_000)) setCelebrate(true);
           recent.forEach((j) => { if (!TERMINAL.includes(j.status)) startPolling(j.publish_job_id); });
         })
         .catch(() => { /* no prior publish history — fine, fresh form */ });
@@ -181,6 +200,7 @@ const Publish = () => {
 
   const toggleAccount = (id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    setPolicy(null);                                     // the check is per platform: a new choice needs a new check
   };
 
   // Only meaningful when every selected account is on the same platform —
@@ -241,8 +261,8 @@ const Publish = () => {
     const report = policy ?? (await runPolicyCheck());
     if (report && report.status !== "pass" && !policyAck) {
       setError(report.status === "block"
-        ? "The policy check found serious issues — read them below, fix them or confirm, then publish again."
-        : "The policy check has warnings — read them below and tick the box to publish anyway.");
+        ? "The ready-to-publish check found serious issues — read them below, fix them or confirm, then publish again."
+        : "The ready-to-publish check has warnings — read them below and tick the box to publish anyway.");
       return;
     }
 
@@ -261,7 +281,8 @@ const Publish = () => {
         external_url: null, error_message: null, scheduled_at,
       }));
       setJobs((prev) => [...newJobs, ...prev]);
-      newJobs.forEach((j) => { if (!TERMINAL.includes(j.status)) startPolling(j.publish_job_id); });
+      setSubmitted(Object.fromEntries(refs.map((r) => [r.publish_job_id, accounts.find((a) => a.id === r.account_id)?.display_name ?? null])));
+      newJobs.forEach((j) => { if (!TERMINAL.includes(j.status) && j.status !== "scheduled") startPolling(j.publish_job_id); });
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Could not start publishing");
     } finally {
@@ -295,7 +316,7 @@ const Publish = () => {
 
   return (
     <DashboardLayout>
-      <Celebration show={celebrate} onDone={() => setCelebrate(false)} />
+      {popup && <PublishedPopup places={popup.places} failed={popup.failed} onStay={() => setPopup(null)} onHome={() => navigate("/")} />}
       <div className="flex h-full flex-col">
         <PageHeader
           icon={Send}
@@ -318,6 +339,17 @@ const Publish = () => {
         />
 
         <div className="flex-1 overflow-y-auto px-6 py-5 animate-in fade-in slide-in-from-bottom-1 duration-300">
+          {project?.reuseOf && (
+            <div className="mb-4 flex items-start gap-3 rounded-lg border border-accent-2/30 bg-accent-2/10 p-3.5 text-sm text-foreground">
+              <Repeat2 size={16} className="mt-0.5 shrink-0 text-accent-2" />
+              <span>
+                You are reusing <b>{project.reuseOf.title}</b>
+                {project.reuseOf.published.length > 0 ? <>, already published to {describePlaces(project.reuseOf.published)}</> : <> (not published yet)</>}.
+                {" "}Pick the same account to post it again, or a different channel or Page to reuse it there.
+              </span>
+            </div>
+          )}
+          {project?.projectId && <ChosenThumbnail projectId={project.projectId} />}
           {thumbReady === false && (
             <div className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3.5 text-sm text-amber-500">
               Your YouTube channel can't take custom thumbnails yet — YouTube requires phone verification for that.{" "}
@@ -354,8 +386,8 @@ const Publish = () => {
                         <button
                           key={acc.id}
                           onClick={() => toggleAccount(acc.id)}
-                          className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors border
-                            ${selected ? "bg-primary text-primary-foreground border-primary" : "bg-secondary text-foreground border-transparent hover:bg-secondary/80"}`}
+                          className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors
+                            ${selected ? "opt opt-on" : "opt"}`}
                         >
                           <Icon size={14} /> {acc.display_name ?? acc.platform}
                           {acc.needs_reauth && <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-300">Reconnect needed</span>}
@@ -381,14 +413,14 @@ const Publish = () => {
                     <button
                       onClick={() => setScheduleMode("now")}
                       className={`flex-1 flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors
-                        ${scheduleMode === "now" ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-secondary/80"}`}
+                        ${scheduleMode === "now" ? "opt opt-on" : "opt"}`}
                     >
                       <Zap size={14} /> Post now
                     </button>
                     <button
                       onClick={() => setScheduleMode("schedule")}
                       className={`flex-1 flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors
-                        ${scheduleMode === "schedule" ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-secondary/80"}`}
+                        ${scheduleMode === "schedule" ? "opt opt-on" : "opt"}`}
                     >
                       <CalendarClock size={14} /> Schedule for later
                     </button>
@@ -454,7 +486,7 @@ const Publish = () => {
                         role="radio"
                         aria-checked={privacy === value}
                         onClick={() => setPrivacy(value)}
-                        className={`flex-1 rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${privacy === value ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-secondary"}`}
+                        className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${privacy === value ? "opt opt-on" : "opt"}`}
                       >
                         {label}
                       </button>
@@ -481,7 +513,7 @@ const Publish = () => {
               <div className="mt-4 rounded-lg border border-border p-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <ShieldCheck size={15} className="text-primary" />
-                  <span className="text-sm font-semibold text-foreground">YouTube policy check</span>
+                  <span className="text-sm font-semibold text-foreground">Ready to publish?</span>
                   <button
                     onClick={runPolicyCheck}
                     disabled={policyLoading || !project?.projectId}
@@ -491,29 +523,45 @@ const Publish = () => {
                   </button>
                 </div>
                 {!policy && !policyLoading && (
-                  <p className="mt-2 text-xs text-muted-foreground">Reads your title, description and script against YouTube's rules before anything is posted. It also runs automatically when you press Publish.</p>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    Checks, separately for {selectedPlatforms().map((p) => (p === "facebook" ? "Facebook" : "YouTube")).join(" and ")}, that the video and thumbnail are ready and that the title, description and script follow that platform's rules. It also runs automatically when you press Publish.
+                  </p>
                 )}
                 {policy && (
-                  <div className="mt-3 flex flex-col gap-2">
-                    <p className={`text-xs font-semibold ${policy.status === "pass" ? "text-emerald-500" : policy.status === "warn" ? "text-amber-500" : "text-red-400"}`}>
-                      {policy.status === "pass" ? "No problems found" : policy.status === "warn" ? "Some things need a look" : "Serious issues found"}
-                    </p>
-                    {policy.items.map((i) => (
-                      <div key={i.id + i.title} className={`rounded-md border px-2.5 py-2 text-xs ${
-                        i.level === "block" ? "border-red-500/40 bg-red-500/5" : i.level === "warn" ? "border-amber-500/40 bg-amber-500/5" : "border-border bg-secondary/30"}`}>
-                        <p className="font-medium text-foreground">{i.title}</p>
-                        <p className="mt-0.5 text-muted-foreground">{i.detail}</p>
-                        {i.fix && <p className="mt-0.5 text-foreground/80">Fix: {i.fix}</p>}
-                        {i.source && <a href={i.source} target="_blank" rel="noreferrer" className="mt-0.5 inline-block text-primary hover:underline">Read the rule</a>}
-                      </div>
-                    ))}
+                  <div className="mt-3 flex flex-col gap-3">
+                    {policy.reports.map((report) => {
+                      const fb = report.platform === "facebook";
+                      const PIcon = fb ? Facebook : Youtube;
+                      return (
+                        <div key={report.platform} className="overflow-hidden rounded-lg border border-border">
+                          <div className="flex items-center gap-2 px-3 py-2 text-white" style={{ background: fb ? "#1877F2" : "#FF0000" }}>
+                            <PIcon size={14} />
+                            <span className="text-xs font-bold">{fb ? "Facebook Reels" : "YouTube Shorts"}</span>
+                            <span className="ml-auto rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-semibold">
+                              {report.status === "pass" ? "No problems found" : report.status === "warn" ? "Some things need a look" : "Serious issues found"}
+                            </span>
+                          </div>
+                          <div className="flex flex-col gap-2 p-2.5">
+                            {report.items.map((i) => (
+                              <div key={i.id + i.title} className={`rounded-md border px-2.5 py-2 text-xs ${
+                                i.level === "block" ? "border-red-500/40 bg-red-500/5" : i.level === "warn" ? "border-amber-500/40 bg-amber-500/5" : "border-border bg-secondary/30"}`}>
+                                <p className="font-medium text-foreground">{i.title}</p>
+                                <p className="mt-0.5 text-muted-foreground">{i.detail}</p>
+                                {i.fix && <p className="mt-0.5 text-foreground/80">Fix: {i.fix}</p>}
+                                {i.source && <a href={i.source} target="_blank" rel="noreferrer" className="mt-0.5 inline-block text-primary hover:underline">Read the rule</a>}
+                              </div>
+                            ))}
+                            <p className="text-[11px] text-muted-foreground">{report.disclaimer}</p>
+                          </div>
+                        </div>
+                      );
+                    })}
                     {policy.status !== "pass" && (
                       <label className="flex cursor-pointer items-start gap-2 text-xs text-muted-foreground">
                         <input type="checkbox" checked={policyAck} onChange={(e) => setPolicyAck(e.target.checked)} className="mt-0.5" />
                         <span>I've read these and want to publish anyway.</span>
                       </label>
                     )}
-                    <p className="text-[11px] text-muted-foreground">{policy.disclaimer}</p>
                   </div>
                 )}
               </div>

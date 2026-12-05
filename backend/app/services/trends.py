@@ -21,6 +21,8 @@ from urllib.parse import quote
 
 import httpx
 
+from app.services import regions
+
 log = logging.getLogger("uvicorn.error")
 
 GEO = os.getenv("TRENDS_GEO", "PK")              # ISO country code: where the audience is
@@ -66,7 +68,8 @@ def _http_get_json(url: str, params: dict):
 
 def _suggest_one(pattern: str, query: str, geo: str) -> list:
     try:
-        data = _http_get_json(SUGGEST_URL, {"client": "firefox", "ds": "yt", "hl": "en", "gl": geo.lower(), "q": pattern.format(q=query.strip())})
+        data = _http_get_json(SUGGEST_URL, {"client": "firefox", "ds": "yt", "hl": regions.language(geo.upper()), "gl": geo.lower(),
+                                            "q": pattern.format(q=query.strip())})
         return data[1] if isinstance(data, list) and len(data) > 1 else []
     except Exception as e:  # noqa: BLE001
         log.warning("YouTube suggestions failed for %r: %s", pattern, e)
@@ -164,3 +167,39 @@ def fetch(query: str, geo: str = GEO) -> str:
     if text:
         _cache_put(f"fetch_{geo}_{q}", text)
     return text
+
+
+YOUTUBE_VIDEOS_URL = "https://www.googleapis.com/youtube/v3/videos"
+CHART_TTL_SECONDS = 3600
+
+
+async def youtube_chart(access_token: str, geo: str, limit: int = 12) -> list[str]:
+    """Titles on YouTube's own "most popular" chart for a country, right now (official Data API, one quota unit). This is the one source
+    that is truly "what is trending in <country> today"; it covers all categories, so the model is told it is a general chart.
+    Best effort: any refusal gives an empty list. The chart is the same for everyone in a country, so it is cached for an hour."""
+    geo = geo.upper()
+    cached = _cache_get(f"chart_{geo}")
+    if cached is not None:
+        return cached
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            r = await client.get(YOUTUBE_VIDEOS_URL, headers={"Authorization": f"Bearer {access_token}"}, params={
+                "part": "snippet", "chart": "mostPopular", "regionCode": geo, "maxResults": min(max(limit, 1), 50)})
+    except httpx.HTTPError as e:
+        log.warning("YouTube chart failed: %s", str(e)[:100])
+        return []
+    if r.status_code != 200:
+        log.warning("YouTube chart refused (%s): %s", r.status_code, r.text[:150])
+        return []
+    titles = [str(i.get("snippet", {}).get("title", "")).strip() for i in r.json().get("items", [])]
+    titles = [t for t in titles if t][:limit]
+    if titles:
+        _cache_put(f"chart_{geo}", titles, CHART_TTL_SECONDS)
+    return titles
+
+
+def chart_text(titles: list[str], geo: str) -> str:
+    """The chart as a data block for the model ('' when there is none)."""
+    if not titles:
+        return ""
+    return f"Most popular on YouTube today in {regions.name(geo.upper())} (a general chart across all categories): " + "; ".join(titles)

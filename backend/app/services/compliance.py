@@ -1,6 +1,8 @@
-"""Pre-publish policy check — a guard against avoidable YouTube strikes,
-demonetisation and takedowns. It turns YouTube's published rules into
-checks we can run before anything is posted:
+"""Pre-publish policy check — a guard against avoidable YouTube and Facebook
+strikes, demonetisation and takedowns. It turns each platform's published
+rules into checks we can run before anything is posted, one report per
+platform (the same video can pass on one and not the other: a 2-minute
+video is a fine YouTube video but Facebook Reels stop at 90 s):
 
   * deterministic checks on the title, description, length and the video's
     own metadata (limits, spammy patterns, disclosure, music, reused clips);
@@ -18,6 +20,13 @@ Sources (checked Oct 2026):
   altered or synthetic media  https://support.google.com/youtube/answer/14328491
   partner-programme policies  https://support.google.com/youtube/answer/1311392
   community guidelines        https://www.youtube.com/howyoutubeworks/policies/community-guidelines/
+Facebook (checked Dec 2026):
+  community standards         https://transparency.meta.com/policies/community-standards/
+  spam                        https://transparency.meta.com/policies/community-standards/spam/
+  AI labels                   https://about.fb.com/news/2024/04/metas-approach-to-labeling-ai-generated-content-and-manipulated-media/
+  engagement bait             https://about.fb.com/news/2017/12/news-feed-fyi-fighting-engagement-bait-on-facebook/
+  content monetisation        https://www.facebook.com/business/help/1348682518563619
+  Reels publishing (3-90 s)   https://developers.facebook.com/docs/video-api/guides/reels-publishing/
 """
 import difflib
 import json
@@ -36,6 +45,27 @@ SRC_SPAM = "https://support.google.com/youtube/answer/2801973"
 SRC_SYNTH = "https://support.google.com/youtube/answer/14328491"
 SRC_YPP = "https://support.google.com/youtube/answer/1311392"
 SRC_GUIDE = "https://www.youtube.com/howyoutubeworks/policies/community-guidelines/"
+SRC_FB_GUIDE = "https://transparency.meta.com/policies/community-standards/"
+SRC_FB_SPAM = "https://transparency.meta.com/policies/community-standards/spam/"
+SRC_FB_AI = "https://about.fb.com/news/2024/04/metas-approach-to-labeling-ai-generated-content-and-manipulated-media/"
+SRC_FB_BAIT = "https://about.fb.com/news/2017/12/news-feed-fyi-fighting-engagement-bait-on-facebook/"
+SRC_FB_MONEY = "https://www.facebook.com/business/help/1348682518563619"
+SRC_FB_REELS = "https://developers.facebook.com/docs/video-api/guides/reels-publishing/"
+
+# Per platform: its name, the rule pages, and the name of its content rules.
+RULES = {
+    "youtube": {"name": "YouTube", "spam": SRC_SPAM, "bait": SRC_SPAM, "synth": SRC_SYNTH, "money": SRC_YPP, "guide": SRC_GUIDE,
+                "guide_name": "Community Guidelines", "match": "Content ID"},
+    "facebook": {"name": "Facebook", "spam": SRC_FB_SPAM, "bait": SRC_FB_BAIT, "synth": SRC_FB_AI, "money": SRC_FB_MONEY,
+                 "guide": SRC_FB_GUIDE, "guide_name": "Community Standards", "match": "Rights Manager"},
+}
+FB_REEL_MIN_SECONDS, FB_REEL_MAX_SECONDS = 3, 90
+FB_CAPTION_FOLD = 125
+FB_HASHTAG_LIMIT = 10
+
+
+def rules(platform: str) -> dict:
+    return RULES.get(platform, RULES["youtube"])
 
 TITLE_MAX = 100
 DESCRIPTION_MAX_BYTES = 5000
@@ -54,54 +84,88 @@ def item(id_: str, level: str, title: str, detail: str, fix: str = "", source: s
     return {"id": id_, "level": level, "title": title, "detail": detail, "fix": fix, "source": source}
 
 
-def check_metadata(title: str, description: str) -> list[dict]:
+def check_metadata(title: str, description: str, platform: str = "youtube") -> list[dict]:
+    r = rules(platform)
+    fb = platform == "facebook"
     out: list[dict] = []
     t = title.strip()
     if not t:
-        out.append(item("title-empty", "block", "Title is empty", "Every video needs a title.", "Write a title that says what the video is about.", SRC_SPAM))
-    if len(t) > TITLE_MAX:
+        out.append(item("title-empty", "block", "Title is empty",
+                        "Every video needs a title." + (" On Facebook it is the first line of the Reel's caption." if fb else ""),
+                        "Write a title that says what the video is about.", r["spam"]))
+    if fb:
+        if len(t) + len(description) > FB_CAPTION_FOLD:
+            out.append(item("caption-fold", "info", "Caption folds after the first line",
+                            f"Facebook shows about the first {FB_CAPTION_FOLD} characters of a Reel's caption, then \"See more\".",
+                            "Put the key words in the title, which comes first.", ""))
+    elif len(t) > TITLE_MAX:
         out.append(item("title-length", "block", f"Title is {len(t)} characters", f"YouTube allows at most {TITLE_MAX}.", f"Shorten it to {TITLE_MAX} characters or fewer.", SRC_SPAM))
     elif len(t) > 70:
         out.append(item("title-long", "info", "Title may be cut off", "Titles over about 70 characters are truncated in search and on mobile.", "Put the key words first.", ""))
     letters = [c for c in t if c.isalpha()]
     if len(letters) > 15 and sum(c.isupper() for c in letters) / len(letters) > 0.6:
-        out.append(item("title-caps", "warn", "Title is mostly capital letters", "All-caps titles look like spam to viewers and to reviewers.", "Use normal sentence case.", SRC_SPAM))
+        out.append(item("title-caps", "warn", "Title is mostly capital letters", "All-caps titles look like spam to viewers and to reviewers.", "Use normal sentence case.", r["spam"]))
     low = (t + " " + description).lower()
     hits = [p for p in CLICKBAIT if p in low]
     if hits:
-        out.append(item("clickbait", "warn", "Clickbait wording", f"Found: {', '.join(hits)}. Titles, thumbnails and descriptions must not mislead viewers.", "Say plainly what the video shows, and only promise what it delivers.", SRC_SPAM))
+        out.append(item("clickbait", "warn", "Clickbait wording", f"Found: {', '.join(hits)}. Titles, thumbnails and captions must not mislead viewers"
+                        + (" (Facebook shows such posts to fewer people)." if fb else "."),
+                        "Say plainly what the video shows, and only promise what it delivers.", r["spam"]))
     bait = [p for p in ENGAGEMENT_BAIT if p in low]
     if bait:
-        out.append(item("engagement-bait", "warn", "Engagement bait", f"Found: {', '.join(bait)}. Asking for subs, likes or comments in exchange for something is treated as fake engagement.", "Remove it.", SRC_SPAM))
-    if len(description.encode("utf-8")) > DESCRIPTION_MAX_BYTES:
+        out.append(item("engagement-bait", "warn", "Engagement bait",
+                        f"Found: {', '.join(bait)}. " + ("Facebook demotes posts that ask for likes, shares or comments in exchange for something."
+                                                         if fb else "Asking for subs, likes or comments in exchange for something is treated as fake engagement."),
+                        "Remove it.", r["bait"]))
+    if not fb and len(description.encode("utf-8")) > DESCRIPTION_MAX_BYTES:
         out.append(item("desc-length", "block", "Description is too long", f"YouTube allows {DESCRIPTION_MAX_BYTES} bytes.", "Shorten the description.", SRC_SPAM))
     tags = re.findall(r"(?<!\w)#\w+", title + " " + description)
-    if len(tags) > HASHTAG_LIMIT:
-        out.append(item("hashtags", "warn", f"{len(tags)} hashtags", f"YouTube ignores all hashtags when a video has more than {HASHTAG_LIMIT}, and heavy tagging reads as spam.", "Keep 3 to 5 relevant hashtags.", SRC_SPAM))
+    limit = FB_HASHTAG_LIMIT if fb else HASHTAG_LIMIT
+    if len(tags) > limit:
+        why = ("Heavy hashtag use on Facebook reads as spam." if fb
+               else f"YouTube ignores all hashtags when a video has more than {HASHTAG_LIMIT}, and heavy tagging reads as spam.")
+        out.append(item("hashtags", "warn", f"{len(tags)} hashtags", why, "Keep 3 to 5 relevant hashtags.", r["spam"]))
     links = re.findall(r"https?://", description)
     if len(links) > 3:
-        out.append(item("links", "warn", f"{len(links)} links in the description", "Many links look like spam.", "Keep only links that matter.", SRC_SPAM))
+        out.append(item("links", "warn", f"{len(links)} links in the {'caption' if fb else 'description'}", "Many links look like spam.", "Keep only links that matter.", r["spam"]))
     return out
 
 
 def check_video(meta: dict, duration: float | None, platform: str) -> list[dict]:
+    r = rules(platform)
+    fb = platform == "facebook"
     out: list[dict] = []
-    if platform == "youtube" and duration and duration > SHORTS_MAX_SECONDS:
+    if fb and duration and duration > FB_REEL_MAX_SECONDS:
+        out.append(item("reel-length", "block", f"Video is {duration:.0f} s",
+                        f"Facebook Reels must be {FB_REEL_MIN_SECONDS} to {FB_REEL_MAX_SECONDS} seconds; Facebook refuses a longer upload.",
+                        "Choose a shorter length (30 or 60 s) on the Script page, or post this one to YouTube only.", SRC_FB_REELS))
+    elif fb and duration and duration < FB_REEL_MIN_SECONDS:
+        out.append(item("reel-length", "block", f"Video is {duration:.1f} s", f"Facebook Reels must be at least {FB_REEL_MIN_SECONDS} seconds.",
+                        "Add a few more lines to the script.", SRC_FB_REELS))
+    elif not fb and duration and duration > SHORTS_MAX_SECONDS:
         out.append(item("shorts-length", "info", f"Video is {duration:.0f} s", f"Over {SHORTS_MAX_SECONDS} s it will be a normal video, not a Short.", "Trim it if you meant a Short.", ""))
     presenter = meta.get("presenter_style")
     ai_scenes = bool(meta.get("ai_video_scenes"))
     if presenter or ai_scenes:
         out.append(item(
             "ai-label", "ok", "Marked as AI-generated automatically",
+            ("This video has an AI presenter or AI scenes, so Clipify adds \"Contains AI-generated visuals.\" to the caption; Meta asks "
+             "for realistic AI video to be labelled and may add its own \"AI info\" label.") if fb else
             "This video has an AI presenter or AI scenes, so Clipify sets YouTube's synthetic-content flag and adds a line to the description.",
-            "", SRC_SYNTH))
+            "", r["synth"]))
     if presenter == "photoreal":
         out.append(item(
             "photoreal-person", "warn", "Realistic AI person",
-            "A realistic face that isn't a real person must be disclosed (done), must not imitate a real person, and an AI persona giving health, legal, financial or political advice cannot earn money.",
-            "Keep the topic away from medical, legal, financial and political advice, or use the cartoon presenter.", SRC_YPP))
+            "A realistic face that isn't a real person must be disclosed (done), must not imitate a real person, and an AI persona giving "
+            "health, legal, financial or political advice cannot earn money.",
+            "Keep the topic away from medical, legal, financial and political advice, or use the cartoon presenter.", r["money"]))
     if meta.get("bg_music") or meta.get("music_style"):
-        out.append(item("music", "ok", "Background music is original", "The tracks are composed by Clipify's own generator, with no samples or recordings, so there is nothing for Content ID to match.", "", ""))
+        out.append(item("music", "ok", "Background music is original",
+                        f"The tracks are composed by Clipify's own generator, with no samples or recordings, so there is nothing for {r['match']} to match.", "", ""))
+    if any(s.get("source") == "photo" for s in (meta.get("scenes") or []) if isinstance(s, dict)):
+        out.append(item("photos", "ok", "Real photos are freely licensed",
+                        "Photos of the people and places named come from Wikimedia Commons under Creative Commons or public-domain "
+                        "licences, with the photographer credited on screen.", "", ""))
     last = (meta.get("last_regenerated_range") or {})
     if last.get("source") == "upload":
         out.append(item("own-clip", "warn", "A clip you uploaded is in this video", "Make sure you own it or have permission to use it, or it can trigger a copyright claim.", "Use footage you filmed or that is licensed for reuse.", ""))
@@ -112,11 +176,14 @@ def _tokens(s: str) -> set[str]:
     return {w for w in re.findall(r"[a-z0-9']+", s.lower()) if len(w) > 3}
 
 
-def check_repetition(title: str, script: str, recent: list[tuple[str, str]], uploads_24h: int) -> list[dict]:
+def check_repetition(title: str, script: str, recent: list[tuple[str, str]], uploads_24h: int, platform: str = "youtube") -> list[dict]:
     """`recent`: (title, script excerpt) of this person's other recent projects."""
+    r = rules(platform)
     out: list[dict] = []
     if uploads_24h >= MAX_UPLOADS_PER_DAY:
-        out.append(item("volume", "warn", f"{uploads_24h} uploads in the last 24 hours", "Posting many similar videos fast is what YouTube calls mass-produced content.", "Space uploads out and make each one clearly different.", SRC_YPP))
+        why = ("Posting many near-identical Reels fast is treated as unoriginal content and earns less on Facebook."
+               if platform == "facebook" else "Posting many similar videos fast is what YouTube calls mass-produced content.")
+        out.append(item("volume", "warn", f"{uploads_24h} uploads in the last 24 hours", why, "Space uploads out and make each one clearly different.", r["money"]))
     mine = _tokens(title)
     similar = []
     for other_title, other_script in recent:
@@ -126,7 +193,7 @@ def check_repetition(title: str, script: str, recent: list[tuple[str, str]], upl
         if ratio > 0.6 or script_ratio > 0.85:
             similar.append(other_title)
     if similar:
-        out.append(item("repetitive", "warn", "Very similar to a recent video", f"Close to: {similar[0][:70]}. Interchangeable, templated videos can be treated as inauthentic content and lose monetisation.", "Change the angle, add your own commentary or examples, or pick a different topic.", SRC_YPP))
+        out.append(item("repetitive", "warn", "Very similar to a recent video", f"Close to: {similar[0][:70]}. Interchangeable, templated videos can be treated as inauthentic content and lose monetisation.", "Change the angle, add your own commentary or examples, or pick a different topic.", r["money"]))
     return out
 
 
@@ -176,12 +243,39 @@ def ai_review(title: str, script: str) -> tuple[list[dict], bool]:
     return out, bool(data.get("topic_sensitive"))
 
 
-def summarise(items: list[dict]) -> dict:
+def check_ready(has_video: bool, has_thumbnail: bool, platform: str) -> list[dict]:
+    """The practical part of "ready to publish": is there a finished video, and a cover picture."""
+    if not has_video:
+        return [item("no-video", "block", "No finished video yet", "There is nothing to upload for this project.",
+                     "Open Video Assembly and press Assemble Video.", "")]
+    if has_thumbnail:
+        return [item("thumbnail", "ok", "Thumbnail chosen", "Your chosen picture will be used as the cover.", "", "")]
+    where = "YouTube picks a frame from the video" if platform == "youtube" else "Facebook picks a frame from the video"
+    return [item("thumbnail", "info", "No thumbnail chosen", f"{where}, which is often a blurry mid-cut frame.",
+                 "Make one in Thumbnail Studio, or pick one on the Export page.", "")]
+
+
+def review_for(platform: str, review: list[dict]) -> list[dict]:
+    """The one AI read of the script, worded and linked for this platform's rules (the categories are the same on both)."""
+    if platform != "facebook":
+        return review
+    out = []
+    for i in review:
+        j = dict(i)
+        j["source"] = SRC_FB_GUIDE if i.get("source") == SRC_GUIDE else i.get("source", "")
+        for k in ("title", "detail", "fix"):
+            j[k] = str(i.get(k, "")).replace("Community Guidelines", "Community Standards").replace("YouTube", "Facebook")
+        out.append(j)
+    return out
+
+
+def summarise(items: list[dict], platform: str = "youtube") -> dict:
     order = {"block": 3, "warn": 2, "info": 1, "ok": 0}
     top = max((order[i["level"]] for i in items), default=0)
     status = {3: "block", 2: "warn"}.get(top, "pass")
     return {
         "status": status, "items": sorted(items, key=lambda i: -order[i["level"]]),
         "checked_at": datetime.now(timezone.utc).isoformat(),
-        "disclaimer": "This lowers the risk of a strike or takedown; it cannot guarantee YouTube will never flag a video. Policies change, so read the linked sources.",
+        "platform": platform,
+        "disclaimer": f"This lowers the risk of a strike or takedown; it cannot guarantee {rules(platform)['name']} will never flag a video. Policies change, so read the linked sources.",
     }

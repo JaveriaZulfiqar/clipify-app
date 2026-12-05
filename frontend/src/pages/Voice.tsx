@@ -235,7 +235,7 @@ const Voice = () => {
     <button
       onClick={() => onChange(value)}
       className={`flex-1 flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors
-        ${current === value ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-secondary/80"}`}
+        ${current === value ? "opt opt-on" : "opt"}`}
     >
       {children}
     </button>

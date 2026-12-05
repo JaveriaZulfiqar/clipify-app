@@ -225,3 +225,30 @@ def download_video(url: str, dest_path: str) -> str:
         if os.path.exists(tmp_path):
             os.remove(tmp_path)
     return dest_path
+
+
+def preview_clip(query: str) -> dict | None:
+    """One small portrait clip for a template card: {"video", "poster", "credit", "page"}, or None.
+
+    The browser streams it straight from Pexels (nothing is stored on our server). The smallest file at least 540 px wide is
+    picked, since a card is only a few hundred pixels across. Pexels asks for the videographer to be credited."""
+    if not PEXELS_API_KEY or not query.strip():
+        return None
+    try:
+        with httpx.Client(timeout=10) as client:
+            resp = client.get(PEXELS_SEARCH_URL, headers={"Authorization": PEXELS_API_KEY},
+                              params={"query": query, "orientation": "portrait", "per_page": 5, "size": "medium"})
+        if resp.status_code != 200:
+            return None
+        for video in resp.json().get("videos", []):
+            files = [f for f in video.get("video_files", []) if f.get("link") and (f.get("width") or 0) >= 540
+                     and (f.get("height") or 0) > (f.get("width") or 0) and f.get("file_type") == "video/mp4"]
+            if not files:
+                continue
+            small = min(files, key=lambda f: f.get("width") or 10_000)
+            user = video.get("user") or {}
+            return {"video": small["link"], "poster": video.get("image"), "credit": user.get("name") or "Pexels",
+                    "page": video.get("url") or "https://www.pexels.com"}
+    except Exception:  # noqa: BLE001  (the card falls back to its colour preview)
+        return None
+    return None

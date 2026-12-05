@@ -25,6 +25,17 @@ def _headline_from_words(text: str) -> str:
     return " ".join(out).upper() if out else "WATCH THIS"
 
 
+def headline_from_title(title: str) -> str:
+    """A short headline cut from a video title: the part before a colon or dash when that is short ("Teacher vs. AI: Can AI
+    Grade..." -> "TEACHER VS AI"), otherwise its first words."""
+    title = " ".join((title or "").split())
+    head = re.split(r"\s*[:|–—]\s*|\s+-\s+", title)[0]
+    words = re.findall(r"[A-Za-z0-9'’%$&\-]+", head)
+    if 1 <= len(words) <= MAX_HEADLINE_WORDS:
+        return " ".join(words).upper()
+    return _headline_from_words(title)
+
+
 def clean_headline(raw: str, script_text: str = "") -> str:
     """The reply as a headline of at most 4 words / 28 characters, or the script's opening words when the reply is unusable."""
     cleaned = re.sub(r"[^\w\s'’%$&\-?!]", " ", str(raw or ""))
@@ -37,8 +48,9 @@ def clean_headline(raw: str, script_text: str = "") -> str:
     return cleaned.upper()
 
 
-def parse_brief(raw: str, script_text: str = "") -> dict:
-    """{"headline", "subject", "mood"} from the model's JSON reply. Always returns usable values."""
+def parse_brief(raw: str, script_text: str = "", title: str = "") -> dict:
+    """{"headline", "subject", "mood"} from the model's JSON reply. Always returns usable values; with no usable headline it is cut
+    from the video's title when there is one (the script's opening words read like half a sentence)."""
     data: dict = {}
     try:
         data = json.loads(re.search(r"\{.*\}", raw or "", re.S).group(0))
@@ -47,7 +59,8 @@ def parse_brief(raw: str, script_text: str = "") -> dict:
     subject = " ".join(str(data.get("subject") or "").split())[:200]
     mood = " ".join(str(data.get("mood") or "").split())[:60]
     return {
-        "headline": clean_headline(data.get("headline"), script_text),
+        "headline": clean_headline(data.get("headline"), script_text) if data.get("headline") or not title.strip()
+        else headline_from_title(title),
         "subject": subject or " ".join((script_text or "").split()[:25]),
         "mood": mood,
     }
@@ -61,10 +74,10 @@ SYSTEM = (
 )
 
 
-async def make_brief(script_text: str) -> dict:
-    """The brief for this script. Falls back to words cut from the script when the model is unavailable or answers badly."""
+async def make_brief(script_text: str, title: str = "") -> dict:
+    """The brief for this script. Falls back to the title (or words cut from the script) when the model is unavailable or answers badly."""
     script_text = (script_text or "").strip()
-    fallback = parse_brief("", script_text)
+    fallback = parse_brief("", script_text, title)
     if not script_text:
         return fallback
     try:
@@ -75,6 +88,6 @@ async def make_brief(script_text: str) -> dict:
                 "temperature": 0.5, "max_tokens": 400, "reasoning_effort": "low",
             })
         resp.raise_for_status()
-        return parse_brief(resp.json()["choices"][0]["message"]["content"] or "", script_text)
+        return parse_brief(resp.json()["choices"][0]["message"].get("content") or "", script_text, title)
     except Exception:  # noqa: BLE001
         return fallback

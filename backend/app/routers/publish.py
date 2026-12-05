@@ -9,7 +9,7 @@ from app.celery_app import celery_app
 from app.database import get_db
 from app.dependencies import get_current_user
 from app.models import User, Artifact, ArtifactType, Account, PublishJob, PublishStatus, PipelineJob
-from app.services.artifacts import get_owned_project
+from app.services.artifacts import chosen_thumbnail, get_owned_project
 import asyncio
 
 from app.services import storage, compliance
@@ -120,11 +120,7 @@ def start_publish(data: PublishRequest, db: Session = Depends(get_db), user: Use
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")
 
-    # Hard limits YouTube itself would reject — fail early with a clear reason.
-    blockers = [i for i in compliance.check_metadata(data.title, data.description) if i["level"] == "block"]
-    if blockers:
-        raise HTTPException(status_code=400, detail="; ".join(f"{b['title']}. {b['fix']}" for b in blockers))
-
+    # Every chosen account must be one of this person's own.
     accounts = db.query(Account).filter(Account.id.in_(account_uuids)).all()
     accounts_by_id = {a.id: a for a in accounts}
     for account_uuid in account_uuids:
@@ -133,6 +129,13 @@ def start_publish(data: PublishRequest, db: Session = Depends(get_db), user: Use
             raise HTTPException(status_code=404, detail="Connected account not found")
         if account.platform not in ("youtube", "facebook"):
             raise HTTPException(status_code=400, detail="Unsupported platform on this account")
+
+    # Hard limits of each platform being posted to (an over-long YouTube title does not stop a Facebook-only post).
+    for platform in sorted({accounts_by_id[a].platform for a in account_uuids}):
+        blockers = [i for i in compliance.check_metadata(data.title, data.description, platform) if i["level"] == "block"]
+        if blockers:
+            name = compliance.rules(platform)["name"]
+            raise HTTPException(status_code=400, detail="; ".join(f"{name}: {b['title']}. {b['fix']}" for b in blockers))
 
     job_ids = [j.id for j in db.query(PipelineJob.id).filter(PipelineJob.project_id == project.id).all()]
 
@@ -217,14 +220,16 @@ def cancel_publish(publish_job_id: uuid.UUID, db: Session = Depends(get_db), use
 class ComplianceRequest(BaseModel):
     project_id: str
     platform: str = "youtube"
+    # Several at once (["youtube", "facebook"]): one report per platform, returned as {"status", "reports": [...]}.
+    platforms: list[str] | None = None
     title: str = ""
     description: str = ""
 
 
 @router.post("/compliance-check")
 def compliance_check(data: ComplianceRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    """Checks the video, title, description and script against YouTube's
-    published rules before anything is posted (services/compliance.py)."""
+    """Checks the video, title, description and script against each platform's published rules before anything is posted
+    (services/compliance.py). With `platforms`, one report per platform: the AI read of the script runs once and is shared."""
     try:
         project_uuid = uuid.UUID(data.project_id)
     except ValueError:
@@ -232,29 +237,20 @@ def compliance_check(data: ComplianceRequest, db: Session = Depends(get_db), use
     project = get_owned_project(db, project_uuid, user)
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")
+    platforms = [p for p in dict.fromkeys(data.platforms or [data.platform]) if p in ("youtube", "facebook")] or ["youtube"]
 
     job_ids = [j.id for j in db.query(PipelineJob.id).filter(PipelineJob.project_id == project.id).all()]
-    video = None
     script_text = ""
+    voice = None
     if job_ids:
-        vq = db.query(Artifact).filter(Artifact.job_id.in_(job_ids), Artifact.type == ArtifactType.video, Artifact.stage == "assembly")
-        if project.platform == "both":
-            vq = vq.filter((Artifact.platform == data.platform) | (Artifact.platform.is_(None)))
-        video = vq.order_by(Artifact.version_number.desc()).first()
         sq = db.query(Artifact).filter(Artifact.job_id.in_(job_ids), Artifact.type == ArtifactType.script).order_by(Artifact.created_at.desc()).first()
         if sq is not None:
             try:
                 script_text = storage.download_bytes(storage.key_from_storage_url(sq.storage_url)).decode("utf-8", errors="ignore")
             except Exception:
                 script_text = ""
-    meta = (video.metadata_json or {}) if video else {}
-    scenes = meta.get("scenes") or []
-    duration = float(scenes[-1]["end"]) if scenes else None
-    voice = None
-    if job_ids:
         voice = db.query(Artifact).filter(Artifact.job_id.in_(job_ids), Artifact.type == ArtifactType.voice).order_by(Artifact.created_at.desc()).first()
     vmeta = (voice.metadata_json or {}) if voice else {}
-    meta = {**meta, "bg_music": vmeta.get("bg_music"), "music_style": vmeta.get("music_style") if vmeta.get("bg_music") else None}
 
     since = datetime.now(timezone.utc) - timedelta(days=30)
     others = (
@@ -264,17 +260,41 @@ def compliance_check(data: ComplianceRequest, db: Session = Depends(get_db), use
     recent = [(p.title or "", "") for p in others]
     owned_ids = [p.id for p in db.query(Project.id).filter(Project.user_id == user.id).all()]
     day_ago = datetime.now(timezone.utc) - timedelta(hours=24)
-    uploads_24h = db.query(PublishJob).filter(
-        PublishJob.project_id.in_(owned_ids), PublishJob.platform == data.platform, PublishJob.created_at >= day_ago,
-        PublishJob.status != PublishStatus.failed, PublishJob.status != PublishStatus.canceled,
-    ).count() if owned_ids else 0
-
-    items = compliance.check_metadata(data.title, data.description)
-    items += compliance.check_video(meta, duration, data.platform)
-    items += compliance.check_repetition(data.title, script_text, recent, uploads_24h)
     review, _sensitive = compliance.ai_review(data.title, script_text)
-    items += review
-    return compliance.summarise(items)
+
+    reports = []
+    for platform in platforms:
+        video = None
+        thumb = None
+        if job_ids:
+            vq = db.query(Artifact).filter(Artifact.job_id.in_(job_ids), Artifact.type == ArtifactType.video, Artifact.stage == "assembly")
+            if project.platform == "both":
+                vq = vq.filter((Artifact.platform == platform) | (Artifact.platform.is_(None)))
+            video = vq.order_by(Artifact.version_number.desc()).first()
+            thumb = db.query(Artifact.id).filter(
+                Artifact.job_id.in_(job_ids), Artifact.type == ArtifactType.thumbnail,
+                (Artifact.platform == platform) | (Artifact.platform.is_(None)),
+            ).first()
+        meta = (video.metadata_json or {}) if video else {}
+        scenes = meta.get("scenes") or []
+        duration = float(scenes[-1]["end"]) if scenes else None
+        meta = {**meta, "bg_music": vmeta.get("bg_music"), "music_style": vmeta.get("music_style") if vmeta.get("bg_music") else None}
+        uploads_24h = db.query(PublishJob).filter(
+            PublishJob.project_id.in_(owned_ids), PublishJob.platform == platform, PublishJob.created_at >= day_ago,
+            PublishJob.status != PublishStatus.failed, PublishJob.status != PublishStatus.canceled,
+        ).count() if owned_ids else 0
+
+        items = compliance.check_ready(video is not None, thumb is not None, platform)
+        items += compliance.check_metadata(data.title, data.description, platform)
+        items += compliance.check_video(meta, duration, platform)
+        items += compliance.check_repetition(data.title, script_text, recent, uploads_24h, platform)
+        items += compliance.review_for(platform, review)
+        reports.append(compliance.summarise(items, platform))
+
+    if data.platforms is None:
+        return reports[0]
+    order = {"block": 2, "warn": 1, "pass": 0}
+    return {"status": max((r["status"] for r in reports), key=lambda st: order[st]), "reports": reports}
 
 
 @router.post("/{publish_job_id}/retry-thumbnail")
@@ -286,14 +306,7 @@ def retry_thumbnail(publish_job_id: uuid.UUID, db: Session = Depends(get_db), us
         raise HTTPException(status_code=400, detail="Only a published YouTube video can have its thumbnail retried")
     artifact = db.query(Artifact).filter(Artifact.id == job.artifact_id).first()
     account = db.query(Account).filter(Account.id == job.account_id).first()
-    thumb = None
-    if artifact is not None:
-        thumb = (
-            db.query(Artifact)
-            .filter(Artifact.job_id == artifact.job_id, Artifact.type == ArtifactType.thumbnail,
-                    (Artifact.platform == job.platform) | (Artifact.platform.is_(None)))
-            .order_by(Artifact.version_number.desc()).first()
-        )
+    thumb = chosen_thumbnail(db, job.project_id, job.platform) if artifact is not None else None
     if account is None or thumb is None:
         raise HTTPException(status_code=400, detail="No thumbnail found for this video — pick one on the Export page first")
     try:

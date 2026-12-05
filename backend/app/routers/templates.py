@@ -43,6 +43,18 @@ class TemplateResponse(BaseModel):
     use_count: int = 0
     popular: bool = False
     created_at: datetime
+    # ready-made video templates (kind "video"); None on plain setting presets
+    kind: str = "preset"
+    category: str | None = None
+    script_format: str | None = None
+    example_topic: str | None = None
+    caption_style: str | None = None
+    caption_position: str | None = None
+    caption_font: str | None = None
+    transition: str | None = None
+    sfx: str | None = None
+    accent: str | None = None
+    preview_url: str | None = None
 
     class Config:
         from_attributes = True
@@ -92,6 +104,9 @@ def _to_response(t: Template, popular: bool = False) -> TemplateResponse:
         is_builtin=t.user_id is None,
         use_count=t.use_count or 0, popular=popular,
         created_at=t.created_at,
+        kind=t.kind or "preset", category=t.category, script_format=t.script_format, example_topic=t.example_topic,
+        caption_style=t.caption_style, caption_position=t.caption_position, caption_font=t.caption_font,
+        transition=t.transition, sfx=t.sfx, accent=t.accent, preview_url=t.preview_url,
     )
 
 
@@ -110,6 +125,42 @@ def list_templates(db: Session = Depends(get_db), user: User = Depends(get_curre
     )
     popular = popular_ids([(t.id, t.use_count or 0) for t in templates])
     return [_to_response(t, t.id in popular) for t in templates]
+
+
+# What each ready-made template's card shows: real footage that fits its example topic (curated, so the preview is on topic).
+PREVIEW_QUERIES = {
+    "5 Facts Countdown": "deep ocean underwater",
+    "Story Time": "student studying at night",
+    "Daily Motivation": "sunrise mountain hiker",
+    "Breaking News": "students exam hall",
+    "How-To in 30 Seconds": "writing notes notebook",
+    "Mystery Files": "foggy sea ship",
+    "Did You Know?": "honey dripping",
+    "Product Spotlight": "honey jar market",
+}
+PREVIEW_TTL = 24 * 3600
+_previews: dict[str, tuple[float, dict | None]] = {}
+
+
+@router.get("/previews")
+def template_previews(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """{template_id: {"video", "poster", "credit", "page"}} for the ready-made video templates: a short real clip on each card,
+    like a gallery of finished videos. Looked up once a day per template; a template without one keeps its colour preview."""
+    import time
+
+    from app.services import stock_footage
+
+    out = {}
+    now = time.time()
+    for t in db.query(Template).filter(Template.user_id.is_(None), Template.kind == "video").all():
+        query = PREVIEW_QUERIES.get(t.name) or stock_footage._query_from_text(t.example_topic or t.name, 3)
+        cached = _previews.get(query)
+        if cached is None or now - cached[0] > PREVIEW_TTL:
+            cached = (now, stock_footage.preview_clip(query))
+            _previews[query] = cached
+        if cached[1]:
+            out[str(t.id)] = cached[1]
+    return out
 
 
 @router.post("/{template_id}/use", dependencies=[Depends(rate_limit.limit("template_use", 30, 3600))])
@@ -133,7 +184,7 @@ def create_template(
 ):
     if not data.name.strip():
         raise HTTPException(status_code=400, detail="Name cannot be empty")
-    template = Template(user_id=user.id, **data.model_dump())
+    template = Template(user_id=user.id, kind="preset", **data.model_dump())
     template.name = data.name.strip()
     db.add(template)
     db.commit()

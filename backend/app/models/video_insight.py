@@ -23,6 +23,7 @@ class VideoInsight(Base):
     likes = Column(Integer, nullable=True)
     engagement_rate = Column(Float, nullable=True)                   # (likes + comments) / views
     sentiment = Column(JSON, nullable=True)                          # {"positive": n, "neutral": n, "negative": n}
+    languages = Column(JSON, nullable=True)                          # {"en": n, "roman_ur": n, "ur": n, ...} of the comments read
     themes = Column(JSON, nullable=True)                             # what commenters talk about
     questions = Column(JSON, nullable=True)                          # what viewers ask or request
     suggestions = Column(JSON, nullable=True)                        # advice for the next video

@@ -122,7 +122,7 @@ const BrandKit = () => {
                       type="button"
                       onClick={() => setPosition(p)}
                       className={`rounded-lg px-3 py-2 text-xs font-medium transition-colors
-                        ${position === p ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-secondary/80"}`}
+                        ${position === p ? "opt opt-on" : "opt"}`}
                     >
                       {p}
                     </button>

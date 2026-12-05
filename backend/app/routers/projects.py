@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models import User, Project, PipelineJob, Artifact, PipelineStage, PipelineStatus, PublishJob, PublishStatus, BrandKit
+from app.models import User, Project, PipelineJob, Artifact, PipelineStage, PipelineStatus, PublishJob, PublishStatus, BrandKit, Account
+from app.services.artifacts import get_latest_video_artifact, thumbnail_history
 from app.services import storage
 
 router = APIRouter()
@@ -44,7 +45,13 @@ class ProjectResponse(BaseModel):
     has_voice: bool = False
     has_video: bool = False
     published_platforms: list[str] = []
+    # Every channel or Page this project's video is live on, newest first, so the Projects page can group projects by where
+    # they went: [{"platform", "account_id", "account_name", "published_at"}].
+    published_to: list[dict] = []
     brand_kit_id: str | None = None
+    # The thumbnail that goes out (for the project card) and how many different thumbnails the project has had.
+    thumbnail_id: str | None = None
+    thumbnail_count: int = 0
 
     class Config:
         from_attributes = True
@@ -82,14 +89,28 @@ def _project_response(db: Session, project: Project, job: PipelineJob | None) ->
         has_voice = "voice" in artifact_types
         has_video = "video" in artifact_types
 
-    published_platforms = [
-        p for (p,) in db.query(PublishJob.platform)
+    rows = (
+        db.query(PublishJob.platform, PublishJob.account_id, Account.display_name, PublishJob.published_at)
+        .outerjoin(Account, Account.id == PublishJob.account_id)
         .filter(PublishJob.project_id == project.id, PublishJob.status == PublishStatus.published)
-        .distinct()
+        .order_by(PublishJob.published_at.desc().nullslast())
         .all()
-    ]
+    )
+    published_platforms = list(dict.fromkeys(r[0] for r in rows))
+    published_to, seen = [], set()
+    for platform, account_id, name, when in rows:
+        key = (platform, account_id)
+        if key in seen:
+            continue
+        seen.add(key)
+        published_to.append({"platform": platform, "account_id": str(account_id) if account_id else None,
+                             "account_name": name, "published_at": when.isoformat() if when else None})
 
+    thumbs = thumbnail_history(db, project)
+    shown = next((t for t in thumbs if t["chosen"]), thumbs[0] if thumbs else None)
     return ProjectResponse(
+        thumbnail_id=shown["artifact_id"] if shown else None,
+        thumbnail_count=len(thumbs),
         id=project.id,
         title=project.title,
         platform=project.platform,
@@ -104,6 +125,7 @@ def _project_response(db: Session, project: Project, job: PipelineJob | None) ->
         has_voice=has_voice,
         has_video=has_video,
         published_platforms=published_platforms,
+        published_to=published_to,
         brand_kit_id=str(project.brand_kit_id) if project.brand_kit_id else None,
     )
 
@@ -207,6 +229,13 @@ def get_project_versions(project_id: uuid.UUID, db: Session = Depends(get_db), u
     ]
 
 
+@router.get("/{project_id}/thumbnails")
+def get_project_thumbnails(project_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """The project's thumbnail history for the gallery: every distinct picture, newest first, the chosen one marked."""
+    project = _get_owned_project(db, project_id, user)
+    return {"project_id": str(project.id), "title": project.title, "platform": project.platform, "thumbnails": thumbnail_history(db, project)}
+
+
 @router.get("/{project_id}/versions/{artifact_id}/download")
 def download_artifact(
     project_id: uuid.UUID,
@@ -228,3 +257,43 @@ def download_artifact(
         media_type=media_type,
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+class PublishedPlace(BaseModel):
+    platform: str
+    account_id: str | None
+    account_name: str | None      # None when that account was disconnected later
+    external_url: str | None
+    published_at: datetime | None
+
+
+class ReuseResponse(BaseModel):
+    project_id: str
+    title: str
+    platform: str                 # the project's own platform setting ("youtube" | "facebook" | "both")
+    video_platforms: list[str]    # which platform's video exists and can be edited
+    published: list[PublishedPlace]
+
+
+@router.get("/{project_id}/reuse", response_model=ReuseResponse)
+def reuse_info(project_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Everything the app needs to reopen an earlier video for editing (Video Assembly's scene editor) and publishing again,
+    to the same account or another one: which platform's video exists, and where it was already published."""
+    project = _get_owned_project(db, project_id, user)
+    wanted = ("youtube", "facebook") if project.platform == "both" else (project.platform,)
+    video_platforms = [p for p in wanted if get_latest_video_artifact(db, project, p if project.platform == "both" else None) is not None]
+    if not video_platforms:
+        raise HTTPException(status_code=400, detail="This project has no finished video yet, so there is nothing to edit. Open it in Video Assembly to build one.")
+    rows = (
+        db.query(PublishJob, Account)
+        .outerjoin(Account, Account.id == PublishJob.account_id)
+        .filter(PublishJob.project_id == project.id, PublishJob.status == PublishStatus.published)
+        .order_by(PublishJob.published_at.desc())
+        .all()
+    )
+    return ReuseResponse(
+        project_id=str(project.id), title=project.title, platform=project.platform, video_platforms=video_platforms,
+        published=[PublishedPlace(platform=j.platform, account_id=str(a.id) if a else None, account_name=a.display_name if a else None,
+                                  external_url=j.external_url, published_at=j.published_at) for j, a in rows],
+    )
+

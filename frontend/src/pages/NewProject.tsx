@@ -12,7 +12,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiFetch } from "@/lib/apiClient";
-import { startNewProject, updateCurrentProject } from "@/lib/projectStore";
+import { startNewProject, updateCurrentProject, templateExtras } from "@/lib/projectStore";
 
 const projectSchema = z.object({
   title: z.string().trim().min(1, "Project name is required").max(120, "Keep it under 120 characters"),
@@ -53,6 +53,13 @@ interface Template {
   saturation: number;
   zoom: boolean;
   is_builtin: boolean;
+  kind?: string;
+  script_format?: string | null;
+  caption_style?: string | null;
+  caption_position?: string | null;
+  caption_font?: string | null;
+  transition?: string | null;
+  sfx?: string | null;
 }
 
 const labelClass = "text-sm font-medium text-foreground mb-2 block";
@@ -129,7 +136,7 @@ const NewProject = () => {
     }
   };
 
-  const useTemplate = (t: Template) => {
+  const applyTemplate = (t: Template) => {
     setApplying(t.id);
     updateCurrentProject({
       platform: t.platform === "youtube" ? "YouTube Shorts" : "Facebook Reels",
@@ -145,6 +152,7 @@ const NewProject = () => {
       contrast: t.contrast,
       saturation: t.saturation,
       zoom: t.zoom,
+        ...templateExtras(t),
     });
     navigate("/input");
   };
@@ -217,7 +225,7 @@ const NewProject = () => {
                         type="button"
                         onClick={() => setValue("platform", p)}
                         className={`flex-1 flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors
-                          ${platform === p ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-secondary/80"}`}
+                          ${platform === p ? "opt opt-on" : "opt"}`}
                       >
                         {p === "youtube" ? "YouTube Shorts" : p === "facebook" ? "Facebook Reels" : "Both"}
                       </button>
@@ -350,7 +358,7 @@ const NewProject = () => {
                       )}
                     </div>
                     <button
-                      onClick={() => useTemplate(t)}
+                      onClick={() => applyTemplate(t)}
                       disabled={applying === t.id}
                       className="mt-auto flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:brightness-110 active:scale-95 transition-all disabled:opacity-50"
                     >

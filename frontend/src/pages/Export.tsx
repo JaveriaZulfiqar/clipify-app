@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Crop, Loader2, Download, Image as ImageIcon, FolderOpen, Sparkles, FileText, Music, Film, Send, ArrowRight, CheckCircle2, Captions, AlignStartVertical, AlignCenterVertical, AlignEndVertical } from "lucide-react";
+import { Crop, Loader2, Download, Image as ImageIcon, FolderOpen, Sparkles, FileText, Music, Film, Send, ArrowRight, CheckCircle2, Captions, AlignStartVertical, AlignCenterVertical, AlignEndVertical, Layers } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { PageHeader } from "@/components/PageHeader";
 import { PipelineStepper } from "@/components/PipelineStepper";
@@ -128,14 +128,14 @@ const Export = () => {
   // all — the moment the page loads, not only right after picking one.
   useEffect(() => {
     if (!project?.projectId) { setThumbUrl(""); return; }
-    apiFetch<ArtifactSummary[]>(`/projects/${project.projectId}/versions`)
-      .then(async (versions) => {
-        const latest = versions
-          .filter((a) => a.type === "thumbnail" && (!isDual || !a.platform || a.platform === platform))
-          .sort((a, b) => b.version_number - a.version_number)[0];
-        if (!latest) { setThumbUrl(""); return; }
-        const blob = await apiFetchBlob(`/projects/${project.projectId}/versions/${latest.id}/download`);
+    // The one the server will publish (the last one picked, from any run), not merely the highest version number.
+    const q = new URLSearchParams({ project_id: project.projectId, ...(isDual && platform ? { platform } : {}) });
+    apiFetch<{ artifact_id: string | null }>(`/export/thumbnail/current?${q}`)
+      .then(async (cur) => {
+        if (!cur.artifact_id) { setThumbUrl(""); return; }
+        const blob = await apiFetchBlob(`/projects/${project.projectId}/versions/${cur.artifact_id}/download`);
         setThumbUrl(URL.createObjectURL(blob));
+        setActiveThumbId(cur.artifact_id);
       })
       .catch(() => setThumbUrl("")); // no thumbnail generated yet — fine, preview just plays without a poster
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -326,14 +326,14 @@ const Export = () => {
   };
 
   const THUMB_STYLES: { key: string; label: string; hint: string }[] = [
-    { key: "scene", label: "Topic scene", hint: "A picture of what your video is about, headline over it — no stock faces" },
-    { key: "reaction", label: "High-energy reaction", hint: "MrBeast-style: giant expressive face over the topic scene" },
-    { key: "duo", label: "Duo + title badge", hint: "Two people either side of a glowing title badge" },
-    { key: "banner", label: "Subject + banner", hint: "Bold headline on top, subject in the middle" },
-    { key: "bignumber", label: "Big number + face", hint: "Huge number or hook beside a person" },
-    { key: "photo", label: "Real photo cutout", hint: "Real stock person cut out over a topic background — no AI, no daily limit" },
+    { key: "story", label: "Realistic scene (best)", hint: "One realistic photo of your topic: a person reacting to it in its real place, with 2-4 big words" },
+    { key: "scene", label: "Topic picture only", hint: "A picture of what the video is about with the headline over it, no person" },
+    { key: "reaction", label: "Face + headline", hint: "A big expressive face on one side, the headline on the other" },
+    { key: "duo", label: "Versus (two sides)", hint: "Two people facing each other with a title badge between: for X vs Y videos" },
+    { key: "bignumber", label: "Big number", hint: "A huge number or short hook beside a person: for lists, money, stats" },
+    { key: "photo", label: "Real photo cutout", hint: "A real stock person who fits the topic, cut out over a topic background (no AI)" },
   ];
-  const [thumbStyle, setThumbStyle] = useState("scene");
+  const [thumbStyle, setThumbStyle] = useState("story");
 
   const handleGenerateStyled = async () => {
     if (!project?.projectId) return;
@@ -367,17 +367,24 @@ const Export = () => {
     const picked = list.find((c) => c.artifactId === artifactId);
     if (picked) { setThumbUrl(picked.url); setActiveThumbId(artifactId); setVideoStarted(false); previewVideoRef.current?.pause(); }
     setSelectingId(artifactId);
+    setThumbSaved(false);
+    // Picks are sent one after another, so the last click always wins (the automatic first pick could otherwise land after it).
+    const send = selectQueue.current.then(() => apiFetch("/export/thumbnail/select", {
+      method: "POST",
+      body: JSON.stringify({ project_id: project.projectId, artifact_id: artifactId, manual }),
+    }));
+    selectQueue.current = send.catch(() => undefined);
     try {
-      await apiFetch("/export/thumbnail/select", {
-        method: "POST",
-        body: JSON.stringify({ project_id: project.projectId, artifact_id: artifactId, manual }),
-      });
+      await send;
+      setThumbSaved(true);
     } catch (e: unknown) {
-      setThumbError(e instanceof Error ? e.message : "Could not select this thumbnail");
+      setThumbError(e instanceof Error ? e.message : "Could not save this thumbnail. Tap it again.");
     } finally {
-      setSelectingId(null);
+      setSelectingId((cur) => (cur === artifactId ? null : cur));
     }
   };
+  const selectQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const [thumbSaved, setThumbSaved] = useState(false);
 
   const [shareUrl, setShareUrl] = useState("");
   const createShare = async () => {
@@ -596,7 +603,7 @@ const Export = () => {
                     key={ratio}
                     onClick={() => setAspectRatio(ratio)}
                     className={`flex-1 rounded-lg px-3 py-2 text-xs font-medium transition-colors
-                      ${aspectRatio === ratio ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-secondary/80"}`}
+                      ${aspectRatio === ratio ? "opt opt-on" : "opt"}`}
                   >
                     {label}
                   </button>
@@ -645,8 +652,11 @@ const Export = () => {
                   setThumbUrl("");
                   setCandidates([]);
                 }}
-                placeholder="Leave blank and we'll write a title from your script — or type your own"
+                placeholder="What should it show? e.g. a red jerrycan — or leave blank to use your script"
               />
+              <p className="mt-1.5 text-[11px] text-muted-foreground">
+                What you type is pictured as a real photo, and its words go on the thumbnail. Write “cartoon” or “3D” if you want that look.
+              </p>
               <button
                 onClick={handleGenerateThumbnail}
                 disabled={thumbLoading}
@@ -662,10 +672,12 @@ const Export = () => {
                       key={s.key}
                       onClick={() => setThumbStyle(s.key)}
                       title={s.hint}
-                      className={`rounded-lg border px-3 py-2 text-left text-xs transition-colors ${thumbStyle === s.key ? "border-primary bg-primary/10 text-foreground" : "border-border bg-card text-muted-foreground hover:border-primary/50"}`}
+                      aria-pressed={thumbStyle === s.key}
+                      className={`relative rounded-lg px-3 py-2 text-left text-xs transition-all ${thumbStyle === s.key ? "opt opt-on" : "opt-card text-muted-foreground"}`}
                     >
-                      <span className="block font-semibold text-foreground">{s.label}</span>
-                      <span className="block leading-snug">{s.hint}</span>
+                      {thumbStyle === s.key && <CheckCircle2 size={15} className="absolute right-2 top-2" />}
+                      <span className={`block pr-5 font-bold ${thumbStyle === s.key ? "" : "text-foreground"}`}>{s.label}</span>
+                      <span className={`block leading-snug ${thumbStyle === s.key ? "opacity-90" : ""}`}>{s.hint}</span>
                     </button>
                   ))}
                 </div>
@@ -676,11 +688,16 @@ const Export = () => {
                 >
                   {thumbLoading ? <><Loader2 size={14} className="animate-spin" /> Generating…</> : <><Sparkles size={14} /> Generate in this style</>}
                 </button>
+                <Link to={`/studio?topic=${encodeURIComponent(prompt || project?.topic || "")}`}
+                  className="mt-2 flex items-center justify-center gap-1.5 rounded-lg border-2 border-primary/40 px-4 py-2 text-xs font-semibold text-primary hover:bg-primary/10">
+                  <Layers size={13} /> Make it with layers in the Thumbnail Studio (move the person, change the words)
+                </Link>
               </div>
               {thumbError && <p className="mt-3 text-xs text-red-400">{thumbError}</p>}
               {candidates.length > 0 && (
                 <div className="mt-4">
-                  <p className="text-xs text-muted-foreground mb-1">Attached to the video above — tap another to swap it:</p>
+                  <p className="mb-1 text-xs font-semibold text-foreground">Tap the one you want. It is saved straight away and goes out with your video.</p>
+                  {thumbSaved && !selectingId && <p className="mb-1 flex items-center gap-1 text-xs font-semibold text-emerald-600"><CheckCircle2 size={13} /> Thumbnail saved for this project</p>}
                   <p className="text-[11px] text-muted-foreground mb-2">“Best quality” means sharpest and easiest to read on a phone. It does not predict clicks, so choose with your own eye.</p>
                   <div className="grid grid-cols-4 gap-2">
                     {candidates.map((c) => (
@@ -688,7 +705,7 @@ const Export = () => {
                         key={c.artifactId}
                         onClick={() => selectCandidate(c.artifactId)}
                         disabled={selectingId !== null}
-                        className={`relative rounded-lg overflow-hidden border-2 hover:border-primary active:scale-95 transition-all disabled:opacity-50 ${activeThumbId === c.artifactId ? "border-primary ring-2 ring-primary/30" : "border-border"} ${c.source.startsWith("style:") ? "col-span-2" : ""}`}
+                        className={`relative rounded-lg overflow-hidden border-[3px] hover:border-primary active:scale-95 transition-all disabled:opacity-50 ${activeThumbId === c.artifactId ? "border-primary ring-4 ring-primary/40 shadow-lg" : "border-primary/25"} ${c.source.startsWith("style:") ? "col-span-2" : ""}`}
                       >
                         <img src={c.url} alt="Thumbnail candidate" className={`w-full object-cover ${c.source.startsWith("style:") ? "aspect-video" : "aspect-square"}`} />
                         {c.recommended && (
@@ -710,7 +727,7 @@ const Export = () => {
                           </span>
                         )}
                         {activeThumbId === c.artifactId && selectingId !== c.artifactId && (
-                          <span className="absolute bottom-1 right-1 rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">On video</span>
+                          <span className="absolute bottom-1 right-1 flex items-center gap-0.5 rounded bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground"><CheckCircle2 size={10} /> Chosen</span>
                         )}
                         {selectingId === c.artifactId && (
                           <span className="absolute inset-0 flex items-center justify-center bg-black/50">
@@ -748,7 +765,7 @@ const Export = () => {
                         key={s}
                         onClick={() => setCaptionStyle(s)}
                         className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors
-                          ${captionStyle === s ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-secondary/80"}`}
+                          ${captionStyle === s ? "opt opt-on" : "opt"}`}
                       >
                         {s === "bold" ? "Bold word-by-word" : "Classic"}
                       </button>
@@ -768,7 +785,7 @@ const Export = () => {
                         onClick={() => { setCaptionPosition(key); setCaptionY(null); }}
                         title={key}
                         className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium capitalize transition-colors
-                          ${captionY === null && captionPosition === key ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-secondary/80"}`}
+                          ${captionY === null && captionPosition === key ? "opt opt-on" : "opt"}`}
                       >
                         <Icon size={12} /> {key}
                       </button>

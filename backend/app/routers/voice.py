@@ -418,12 +418,18 @@ async def generate_voice(
             log.warning("voice check: %s", pace_warning)
 
         # Step 8 — Persist the final artifact to object storage (S3/MinIO).
+        clean_voice_url = None
         # Phase 1 wires this storage_url into an Artifact row for version
         # history; for now we just make sure nothing lives only on local disk.
         try:
             storage.ensure_bucket()
             storage_key = f"voice/{user.id}/{job_id}/{filename}"
             storage_url = storage.upload_file(output_path, storage_key, content_type=media_type)
+            # The same voice WITHOUT the music: captions and scene cuts are timed from it at assembly. Speech recognition hears
+            # word starts and ends later and less exactly under music, which made the captions trail the voice.
+            if final_voice_path != silence_removed_path:
+                clean_voice_url = storage.upload_file(silence_removed_path, f"voice/{user.id}/{job_id}/clean_voice.mp3",
+                                                      content_type="audio/mpeg")
         except Exception:
             # Object storage being unreachable shouldn't block returning audio
             # the user is actively waiting on — log and continue.
@@ -441,6 +447,7 @@ async def generate_voice(
                 "seconds": round(voice_seconds, 2) if voice_seconds else None,
                 "pace_warning": pace_warning,
                 "delivery": delivery_used, "voice": voice, "engine": engine_used, "segments": segments_spoken,
+                "clean_voice_url": clean_voice_url,
             }, platform=data.platform)
 
         # Step 9 — Return file, then clean up the per-job scratch directory

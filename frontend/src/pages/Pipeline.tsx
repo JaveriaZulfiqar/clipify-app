@@ -7,6 +7,7 @@ import { DashboardLayout } from "@/components/DashboardLayout";
 import { PageHeader } from "@/components/PageHeader";
 import { apiFetch, apiFetchBlob } from "@/lib/apiClient";
 import { updateCurrentProject } from "@/lib/projectStore";
+import { VideoVersionCard } from "@/components/VideoVersionCard";
 
 const cardClass = "rounded-xl border border-border bg-card p-5";
 
@@ -133,7 +134,7 @@ const Pipeline = () => {
         <PageHeader
           icon={Workflow}
           title={project ? project.title : "Pipeline"}
-          subtitle="Track through script, voice, and video — regenerate any stage and resume where you left off"
+          subtitle="Watch the video, change it, publish it again, or go back to any step"
         />
 
         <div className="flex-1 overflow-y-auto px-6 py-5 animate-in fade-in slide-in-from-bottom-1 duration-300">
@@ -149,8 +150,24 @@ const Pipeline = () => {
           </div>
         )}
 
+        {/* The finished video comes first: reopening a project used to show only the steps, with no way to see the video. */}
+        {!loading && state && projectId && state.stages.assembly?.latest && (
+          <section className="mb-6">
+            <h2 className="mb-3 text-sm font-semibold">Your video</h2>
+            <VideoVersionCard projectId={projectId} projectTitle={project?.title ?? "clipify"} artifactId={state.stages.assembly.latest.id}
+              versionNumber={state.stages.assembly.latest.version_number} storageUrl={state.stages.assembly.latest.storage_url}
+              createdAt={state.stages.assembly.latest.created_at} latest />
+            {state.stages.assembly.version_count > 1 && (
+              <Link to={`/projects/${projectId}/versions`} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                See all {state.stages.assembly.version_count} video versions <ArrowRight size={12} />
+              </Link>
+            )}
+          </section>
+        )}
+
         {!loading && state && (
           <div className="flex flex-col gap-4">
+            {state.stages.assembly?.latest && <h2 className="-mb-1 text-sm font-semibold">Steps</h2>}
             {STAGES.filter((s) => s.key !== "done").map((s, i) => {
               const stageState = state.stages[s.key];
               const isCurrent = state.current_stage === s.key;

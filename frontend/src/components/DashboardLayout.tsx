@@ -20,7 +20,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
   return (
     <MobileChromeContext.Provider value={chrome}>
-      <div className="flex h-dvh w-full flex-col overflow-hidden bg-background text-foreground md:flex-row">
+      <div className="flex h-dvh w-full flex-col overflow-hidden app-ambient text-foreground md:flex-row">
         <AppSidebar menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} />
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           {/* Each page owns its own header/scroll split (see PageHeader): the page fills this box and scrolls inside it. */}

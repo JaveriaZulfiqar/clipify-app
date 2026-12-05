@@ -98,7 +98,8 @@ def _background(background: Image.Image | None, dark: bool, tint: tuple = (30, 7
         return ts._dark_backdrop(None, tint).convert("RGB")
     if dark:
         return ts._dark_backdrop(background, tint).convert("RGB")
-    return ts._vignette(ts._boost(ts._cover(background, W, H)).filter(ImageFilter.GaussianBlur(3)).point(lambda v: int(v * 0.8)), 0.5)
+    # Sharp, like the real thing: a blurred, darkened background is what made these look unlike real YouTube thumbnails.
+    return ts._vignette(ts._boost(ts._cover(background, W, H)), 0.3)
 
 
 def build(style: str, plan: dict, group: list, background: Image.Image | None) -> Design:
@@ -116,6 +117,11 @@ def build(style: str, plan: dict, group: list, background: Image.Image | None) -
         x = int(W * 0.62 - big.width / 2)
         y = int(H * 0.42 - (face[1] + face[3] / 2 - bbox[1]) * scale) if face else int(H * 0.04)
         y = min(y, H - int(big.height * 0.55))
+        if face:                                   # the whole head stays in the frame ...
+            y = max(y, int(14 - (face[1] - bbox[1] - face[3] * 0.55) * scale))
+        # ... and the body reaches past the bottom edge: a body that stopped mid-frame showed its flat cut (and the photo's floor
+        # under it) as a box below the person.
+        y = max(y, H - big.height)
         framed = _with_outline(big, 14)
         d.image("Person", framed, x - 20, y - 20)
         size, txt, lh, n, _ = _fit_text(text_all, int(W * 0.46), int(H * 0.55), 190, 3, stroke=10)
@@ -181,6 +187,71 @@ def build(style: str, plan: dict, group: list, background: Image.Image | None) -
     return d
 
 
+def _filled(img: Image.Image, mask: Image.Image) -> Image.Image:
+    """The picture with the masked area painted in from around it: the Magic eraser's model when installed, else OpenCV."""
+    from app.services import magic_edit
+
+    try:
+        return magic_edit.inpaint(img, mask, grow=14)
+    except Exception:  # noqa: BLE001 (model missing: the quick fill still gives a usable background)
+        import cv2
+
+        arr = np.array(img.convert("RGB"))[:, :, ::-1]
+        hole = cv2.dilate((np.array(mask.convert("L")) > 127).astype(np.uint8) * 255, np.ones((15, 15), np.uint8))
+        return Image.fromarray(cv2.inpaint(arr, hole, 7, cv2.INPAINT_TELEA)[:, :, ::-1])
+
+
+def _headline_layers(d: Design, plan: dict, x: int, box_w: int) -> None:
+    """The 2-4 big words, white with a black edge, and the optional second line in yellow, centred a little below the middle."""
+    size, txt, lh, n, line_px = _fit_text(plan["headline"], box_w, int(H * 0.5), 170, 3, stroke=10)
+    sub = plan.get("sub") or ""
+    sub_fit = _fit_text(sub, box_w, int(H * 0.2), min(size, 120), 1, stroke=8) if sub else None
+    total = line_px * n + (sub_fit[4] if sub_fit else 0)
+    top = (H - total) / 2 + H * 0.06
+    d.text("Headline", txt, x, top, box_w, size, stroke_width=10, line_height=lh, shadow=True)
+    if sub_fit:
+        d.text("Second line", sub_fit[1], x, top + line_px * n, box_w, sub_fit[0], fill="#ffd84d", stroke_width=8,
+               line_height=sub_fit[2], shadow=True)
+
+
+def story_design(picture: Image.Image, plan: dict) -> Design:
+    """A realistic picture as layers: the background with the person painted out, the person as their own layer exactly where
+    they were (so nothing looks different until something is moved), and the headline on the side away from them."""
+    img = ts._boost(ts._cover(picture.convert("RGB"), W, H))
+    d = Design()
+    found = ts.person_in(img)
+    if found:
+        cut, box = found
+        d.image("Background", _filled(img, cut.getchannel("A").point(lambda v: 255 if v > 40 else 0)), 0, 0, opaque=True)
+        d.image("Person", cut.crop(box), box[0], box[1])
+    else:
+        d.image("Picture", img, 0, 0, opaque=True)
+    x, box_w = ts.text_side(found[1] if found else None)
+    _headline_layers(d, plan, x, box_w)
+    return d
+
+
+def story_designs(plan: dict, variants: int = 2) -> tuple[list[Design], str]:
+    """(designs, source) for the realistic style. source "ai": pictures drawn for this topic. "stock": no AI picture could be
+    made, so real photos are used instead: a person who fits the topic over a topic background, else the topic picture alone."""
+    from app.services import image_prompt, photo_cutout
+
+    pictures = ts.story_pictures(plan, variants)
+    if pictures:
+        return [story_design(p, plan) for p in pictures], "ai"
+    try:
+        return designs_for("photo", plan, variants), "stock"
+    except RuntimeError:
+        pass
+    items = photo_cutout.search_photos(plan["bg_query"], "landscape", per_page=15)
+    items = image_prompt.matching_stock(items, plan["request"]) if plan.get("request") else image_prompt.rank_stock(items, plan["bg_query"])
+    photos = [im for im in ts._download_many(items[: variants + 2]) if im is not None][:variants]
+    if not photos:
+        raise RuntimeError("No picture for this topic could be found or made right now (the free AI image allowance is used up). "
+                           "Try a different wording, or again later.")
+    return [story_design(p, plan) for p in photos], "stock"
+
+
 def split_image(img: Image.Image) -> Design:
     """Magic layers for a flat picture: the subject as its own layer over a
     background with the subject painted out. Text and graphics baked into the
@@ -218,13 +289,13 @@ def split_image(img: Image.Image) -> Design:
 def designs_for(style: str, plan: dict, variants: int = 2) -> list[Design]:
     """Real stock photos (Pexels) cut out on the CPU and laid out as layers.
     Raises RuntimeError when no suitable photos can be found."""
-    from app.services import photo_cutout
+    from app.services import image_prompt, photo_cutout
 
     need = {"reaction": 1, "duo": 2, "banner": 3, "bignumber": 1, "photo": 1}[style]
     pool = ts._real_people(plan, need * variants)
     if len(pool) < need:
         raise RuntimeError("Couldn't find suitable stock photos for this topic — try a different title.")
-    backgrounds = photo_cutout.search_photos(plan["bg_query"], "landscape", per_page=8)
+    backgrounds = image_prompt.rank_stock(photo_cutout.search_photos(plan["bg_query"], "landscape", per_page=15), plan["bg_query"])
     out: list[Design] = []
     for v in range(variants):
         group = [pool[(v * need + i) % len(pool)] for i in range(need)]

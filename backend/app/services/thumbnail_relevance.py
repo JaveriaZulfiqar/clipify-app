@@ -81,3 +81,41 @@ def relevance(images: list[bytes], description: str) -> list[float] | None:
     except Exception as e:  # noqa: BLE001
         log.warning("CLIP scoring failed: %s", str(e)[:160])
         return None
+
+
+# Things an image model draws instead of what was asked (a machine-gun request once came back as a tank). A picture "fits" when
+# CLIP finds the requested thing more likely than every one of these. Ones that share a word with the request are left out.
+CONFUSERS = [
+    "a tank or armoured military vehicle", "a car or truck", "an airplane or helicopter", "a ship or boat", "a person",
+    "a crowd of people", "a building or city street", "an empty landscape with no clear object", "an animal",
+    "a cartoon or illustration", "food on a plate", "a battlefield with smoke and explosions",
+]
+
+
+def shows(image: bytes, main: str) -> dict | None:
+    """Does the picture show `main`? {"fits", "score" (CLIP's share for main, 0-100), "best" (what CLIP thinks it shows)}, or None
+    when CLIP cannot run (the picture is then used unchecked)."""
+    main = " ".join((main or "").split())[:80]
+    if not image or not main:
+        return None
+    model, proc = _load()
+    if model is None:
+        return None
+    try:
+        import torch
+        from PIL import Image
+
+        from app.services.image_prompt import key_terms
+        mine = {t.rstrip("s") for t in key_terms(main)}
+        others = [c for c in CONFUSERS if not ({t.rstrip("s") for t in key_terms(c)} & mine)]
+        texts = [f"a photo of {main}"] + [f"a photo of {c}" for c in others]
+        pic = Image.open(io.BytesIO(image)).convert("RGB")
+        inputs = proc(text=texts, images=[pic], return_tensors="pt", padding=True, truncation=True)
+        with torch.no_grad():
+            out = model(**inputs)
+        probs = out.logits_per_image.softmax(dim=-1)[0].tolist()
+        best = max(range(len(texts)), key=lambda i: probs[i])
+        return {"fits": best == 0, "score": round(100 * probs[0], 1), "best": texts[best][len("a photo of "):]}
+    except Exception as e:  # noqa: BLE001
+        log.warning("CLIP subject check failed: %s", str(e)[:160])
+        return None

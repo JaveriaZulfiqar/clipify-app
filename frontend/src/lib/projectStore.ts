@@ -55,6 +55,47 @@ export interface CurrentProject {
   // user's own reference video/image) — sent to /script/generate.
   referenceIds?: string[];
   referenceLabels?: string[];
+  // Set when an earlier video is reopened with "Edit & reuse" (lib/reuse.ts): where it is already published, so Video Assembly
+  // and Publish can say so and the person can choose the same account again or a different one.
+  reuseOf?: { title: string; published: PublishedPlace[] };
+  // Set by "Make this next" (lib/reuse.ts): what the audience asked for, pre-filled into the Script Engine's instructions box.
+  scriptNotes?: string;
+  // The caption and cut look of a ready-made video template, used as Video Assembly's starting settings.
+  videoLook?: VideoLook;
+}
+
+export interface VideoLook {
+  captionStyle?: "bold" | "classic";
+  captionPosition?: "top" | "middle" | "bottom";
+  captionFont?: string;
+  transition?: "none" | "crossfade";
+  sfx?: string;
+}
+
+/** What a template carries beyond its voice and colour settings: the script shape (into the Script Engine's instructions)
+ * and, for a ready-made video template, the caption and cut look. Same result whichever page the template is picked on. */
+export function templateExtras(t: {
+  script_format?: string | null; caption_style?: string | null; caption_position?: string | null; caption_font?: string | null;
+  transition?: string | null; sfx?: string | null;
+}): Partial<CurrentProject> {
+  const out: Partial<CurrentProject> = {};
+  if (t.script_format) out.scriptNotes = t.script_format;
+  const look: VideoLook = {};
+  if (t.caption_style === "bold" || t.caption_style === "classic") look.captionStyle = t.caption_style;
+  if (t.caption_position === "top" || t.caption_position === "middle" || t.caption_position === "bottom") look.captionPosition = t.caption_position;
+  if (t.caption_font) look.captionFont = t.caption_font;
+  if (t.transition === "none" || t.transition === "crossfade") look.transition = t.transition;
+  if (t.sfx && t.sfx !== "none") look.sfx = t.sfx;
+  if (Object.keys(look).length) out.videoLook = look;
+  return out;
+}
+
+export interface PublishedPlace {
+  platform: string;
+  account_id: string | null;
+  account_name: string | null;
+  external_url: string | null;
+  published_at: string | null;
 }
 
 const STORAGE_KEY = "clipify_current_project";

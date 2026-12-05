@@ -9,11 +9,11 @@ from app.database import get_db
 from app.dependencies import get_current_user
 from app.models import User, Account, PublishJob, VideoMetrics, PublishStatus, Project
 from app.services.artifacts import get_owned_project
-from app.services.analytics import score_hook_strength, fetch_youtube_top_comments, generate_content_suggestions
+from app.services.analytics import score_hook_strength, fetch_facebook_comments, fetch_youtube_top_comments, generate_content_suggestions
 from app.services.token_refresh import get_valid_google_access_token
 from app.services import rate_limit, performance_model, prediction_check
 from app.services.llm_errors import as_http_error
-from app.services.video_history import analyze_video, history_for_user, insight_to_dict, latest_insights, with_comparison
+from app.services.video_history import analyze_video, history_for_user, insight_to_dict, latest_insights, metric_trends, with_comparison
 
 router = APIRouter()
 
@@ -141,12 +141,15 @@ async def get_project_suggestions(project_id: uuid.UUID, db: Session = Depends(g
         trend = "no metrics collected yet"
 
     comments: list[str] = []
-    if job.platform == "youtube" and job.external_video_id:
+    if job.platform in ("youtube", "facebook") and job.external_video_id:
         account = db.query(Account).filter(Account.id == job.account_id).first()
         if account:
             try:
-                access_token = await get_valid_google_access_token(db, account)
-                comments = await fetch_youtube_top_comments(access_token, job.external_video_id)
+                if job.platform == "youtube":
+                    access_token = await get_valid_google_access_token(db, account)
+                    comments = await fetch_youtube_top_comments(access_token, job.external_video_id)
+                else:
+                    comments = await fetch_facebook_comments(account.access_token, job.external_video_id)
             except Exception:
                 comments = []  # best-effort — a revoked token or disabled comments shouldn't block suggestions
 
@@ -245,9 +248,12 @@ def suggested_time(platform: str, db: Session = Depends(get_db), user: User = De
 def list_insights(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Every published video with its numbers, how it compares with the creator's other videos, and the latest audience analysis."""
     items = [i for i in history_for_user(db, user, 30) if i["status"] == "published"]
-    latest = latest_insights(db, [uuid.UUID(i["publish_job_id"]) for i in items])
+    ids = [uuid.UUID(i["publish_job_id"]) for i in items]
+    latest = latest_insights(db, ids)
+    trends = metric_trends(db, ids)
     return [
-        {"video": with_comparison(i, items), "insight": insight_to_dict(latest.get(uuid.UUID(i["publish_job_id"])))}
+        {"video": with_comparison(i, items), "insight": insight_to_dict(latest.get(uuid.UUID(i["publish_job_id"]))),
+         "trend": trends.get(uuid.UUID(i["publish_job_id"]), [])}
         for i in items
     ]
 
@@ -275,7 +281,7 @@ def prediction_check_route(db: Session = Depends(get_db), user: User = Depends(g
     """The model's estimate for each of the person's published videos next to what the video really earned (services/prediction_check.py)."""
     jobs = (
         db.query(PublishJob).join(Project, Project.id == PublishJob.project_id)
-        .filter(Project.user_id == user.id, PublishJob.status == PublishStatus.published)
+        .filter(Project.user_id == user.id, PublishJob.status == PublishStatus.published, PublishJob.platform == "youtube")   # the model learned from YouTube
         .order_by(PublishJob.published_at.desc()).limit(60).all()
     )
     rows = []

@@ -89,6 +89,13 @@ def zoom_filter(duration: float) -> str:
     return (f"zoompan=z='1+{ZOOM_AMOUNT}*on/{frames}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={w}x{h}:fps={FPS}")
 
 
+def frame_count(duration: float) -> int:
+    """Whole frames for `duration` seconds. Every scene file is written with exactly this many frames: "-t" alone rounds UP to
+    the next frame, which made each scene up to one frame (0.04 s) too long; over 30 scenes the picture ended up half a second
+    behind the voice and the captions."""
+    return max(int(round(duration * FPS)), 1)
+
+
 def render_stock_scene(src: str | Path, start: float, duration: float, dst: str | Path, ffmpeg: str = "ffmpeg",
                        zoom: bool = False, grade: str = "") -> None:
     """Cover-crops `duration` seconds of `src` (from `start`, looping when the clip is shorter) into a 1080x1920 scene file,
@@ -97,7 +104,7 @@ def render_stock_scene(src: str | Path, start: float, duration: float, dst: str 
     vf = cover_filter() + ("," + zoom_filter(duration) if zoom else "") + ("," + grade if grade else "")
     subprocess.run(
         [ffmpeg, "-y", "-v", "error", "-stream_loop", "-1", "-ss", f"{max(start, 0):.3f}", "-i", str(src),
-         "-t", f"{duration:.3f}", "-vf", vf, *SCENE_ENCODE, str(dst)],
+         "-vf", vf, "-frames:v", str(frame_count(duration)), *SCENE_ENCODE, str(dst)],
         check=True, capture_output=True,
     )
 
@@ -107,18 +114,38 @@ def render_color_scene(color: tuple[int, int, int], duration: float, dst: str | 
     w, h = FRAME_SIZE
     hex_color = "0x%02x%02x%02x" % tuple(color)
     subprocess.run(
-        [ffmpeg, "-y", "-v", "error", "-f", "lavfi", "-i", f"color=c={hex_color}:s={w}x{h}:r={FPS}:d={duration:.3f}",
-         "-vf", "setsar=1", *SCENE_ENCODE, str(dst)],
+        [ffmpeg, "-y", "-v", "error", "-f", "lavfi", "-i", f"color=c={hex_color}:s={w}x{h}:r={FPS}:d={duration + 1:.3f}",
+         "-vf", "setsar=1", "-frames:v", str(frame_count(duration)), *SCENE_ENCODE, str(dst)],
+        check=True, capture_output=True,
+    )
+
+
+def render_image_scene(card: str | Path, duration: float, dst: str | Path, ffmpeg: str = "ffmpeg", zoom: bool = True,
+                       grade: str = "") -> None:
+    """A still 1080x1920 picture (a real photo of the person or place the scene names, already laid out by named_images.py)
+    shown for `duration` seconds. A slow push-in is always on for a still, or it reads as a frozen video."""
+    # format=yuv420p: a JPEG photo decodes as full-range yuvj420p, which some players show wrongly (the final check flagged it).
+    vf = "setsar=1,fps=%d" % FPS + "," + zoom_filter(duration) + ("," + grade if grade else "") + ",scale=out_range=tv,format=yuv420p"
+    subprocess.run(
+        [ffmpeg, "-y", "-v", "error", "-loop", "1", "-framerate", str(FPS), "-i", str(card),
+         "-vf", vf, "-frames:v", str(frame_count(duration)), *SCENE_ENCODE, str(dst)],
         check=True, capture_output=True,
     )
 
 
 def make_scene(i: int, duration: float, candidates: list, wd: Path, claimed: set, lock: threading.Lock, zoom: bool, grade: str,
-               ffmpeg: str, colors: list) -> tuple[Path, str | None, str]:
-    """Picks, downloads, checks and encodes one scene. Returns (scene file, stock id, "stock" | "color"). A clip is reserved the
-    moment it is chosen, so two scenes encoding at the same time never take the same one while others are still unused."""
+               ffmpeg: str, colors: list, photo: str | Path | None = None) -> tuple[Path, str | None, str]:
+    """Picks, downloads, checks and encodes one scene. Returns (scene file, stock id, "photo" | "stock" | "color"). A clip is
+    reserved the moment it is chosen, so two scenes encoding at the same time never take the same one while others are still unused.
+    `photo`: a real picture of the person or place this scene names; used first, stock footage is the fallback."""
     wd = Path(wd)
     dst = wd / f"scene_{i:03d}.mp4"
+    if photo:
+        try:
+            render_image_scene(photo, duration, dst, ffmpeg, grade=grade)
+            return dst, None, "photo"
+        except Exception:  # noqa: BLE001  (fall back to footage)
+            pass
     tried: set[str] = set()
     while True:
         with lock:

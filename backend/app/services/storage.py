@@ -80,6 +80,15 @@ def download_bytes(key: str) -> bytes:
     return obj["Body"].read()
 
 
+def object_exists(key: str) -> bool:
+    """True when the object is stored (a HEAD request, nothing downloaded)."""
+    try:
+        _client().head_object(Bucket=S3_BUCKET_NAME, Key=key)
+        return True
+    except Exception:  # noqa: BLE001 (missing key, or storage unreachable: either way it cannot be used)
+        return False
+
+
 def download_to_path(key: str, local_path: Union[str, Path]) -> str:
     client = _client()
     Path(local_path).parent.mkdir(parents=True, exist_ok=True)

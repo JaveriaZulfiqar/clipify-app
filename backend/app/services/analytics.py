@@ -71,25 +71,60 @@ async def pull_youtube_stats(access_token: str, video_id: str) -> dict:
     return {**counts, "shares": shares, "watch_time_seconds": watch_seconds}
 
 
+def _facebook_metric_value(item: dict):
+    """One insights row -> its number or dict. Meta returns either values[0].value or total_value.value, depending on the metric."""
+    if item.get("values"):
+        return item["values"][0].get("value")
+    return (item.get("total_value") or {}).get("value")
+
+
+# Reel metrics are asked for ONE AT A TIME because Meta retires metric names without notice: a single rejected name must not
+# blank the others. Each row: (field we fill, metric names to try in order).
+FACEBOOK_METRICS = (
+    ("views", ("blue_reels_play_count", "post_video_views")),
+    ("watch_ms", ("post_video_avg_time_watched",)),
+    ("reactions", ("post_video_likes_by_reaction_type",)),
+    ("social", ("post_video_social_actions",)),
+)
+
+
 async def pull_facebook_stats(video_id: str, page_access_token: str) -> dict:
-    """View/engagement stats for one Reel via Graph API video insights
-    (requires the read_insights permission on the connected Page)."""
-    async with httpx.AsyncClient(timeout=15) as client:
-        resp = await client.get(
-            f"https://graph.facebook.com/{GRAPH_API_VERSION}/{video_id}/video_insights",
-            params={
-                "metric": "post_video_views,post_video_likes_by_reaction_type,post_video_avg_time_watched",
-                "access_token": page_access_token,
-            },
-        )
-    if resp.status_code != 200:
-        raise RuntimeError(f"Facebook video insights request failed: {resp.text}")
-    data = {d["name"]: d["values"][0]["value"] for d in resp.json().get("data", [])}
-    views = data.get("post_video_views", 0)
-    likes_by_type = data.get("post_video_likes_by_reaction_type", {})
-    likes = sum(likes_by_type.values()) if isinstance(likes_by_type, dict) else 0
-    avg_watch_ms = data.get("post_video_avg_time_watched", 0)
-    return {"views": views, "likes": likes, "comments": 0, "shares": 0, "watch_time_seconds": avg_watch_ms / 1000}
+    """Numbers for one Reel. Needs the read_insights permission (views, watch time, shares) and pages_read_engagement /
+    pages_read_user_content (likes and comments). Anything Facebook refuses is left as None, never as 0, because 0 would
+    claim 'nobody watched'. If Facebook refuses everything, the error says which permission is missing."""
+    base = f"https://graph.facebook.com/{GRAPH_API_VERSION}/{video_id}"
+    errors: list[str] = []
+    got: dict = {}
+    async with httpx.AsyncClient(timeout=20) as client:
+        node = await client.get(base, params={
+            "fields": "likes.summary(true).limit(0),comments.summary(true).limit(0)", "access_token": page_access_token})
+        if node.status_code == 200:
+            body = node.json()
+            got["likes"] = (body.get("likes") or {}).get("summary", {}).get("total_count")
+            got["comments"] = (body.get("comments") or {}).get("summary", {}).get("total_count")
+        else:
+            errors.append(f"counts: {node.text[:160]}")
+        for field, names in FACEBOOK_METRICS:
+            for name in names:
+                r = await client.get(f"{base}/video_insights", params={"metric": name, "access_token": page_access_token})
+                if r.status_code == 200 and r.json().get("data"):
+                    got[field] = _facebook_metric_value(r.json()["data"][0])
+                    break
+                errors.append(f"{name}: {r.text[:120]}")
+    if not got:
+        raise RuntimeError("Facebook refused every stats request (reconnect Facebook so it can ask for read_insights and "
+                           "pages_read_user_content): " + " | ".join(errors)[:400])
+    reactions = got.get("reactions")
+    likes = sum(reactions.values()) if isinstance(reactions, dict) and reactions else got.get("likes")
+    social = got.get("social") if isinstance(got.get("social"), dict) else {}
+    watch_ms = got.get("watch_ms")
+    return {
+        "views": got.get("views"), "likes": likes,
+        "comments": got.get("comments") if got.get("comments") is not None else social.get("COMMENT"),
+        "shares": social.get("SHARE"),
+        "watch_time_seconds": (watch_ms / 1000) if isinstance(watch_ms, (int, float)) else None,
+        "missing": errors,
+    }
 
 
 async def score_hook_strength(hook_text: str, topic: str) -> float:
@@ -146,6 +181,21 @@ async def fetch_youtube_top_comments(access_token: str, video_id: str, max_resul
         return []
     items = resp.json().get("items", [])
     return [it["snippet"]["topLevelComment"]["snippet"]["textDisplay"] for it in items]
+
+
+async def fetch_facebook_comments(page_access_token: str, video_id: str, max_results: int = 20) -> list[str]:
+    """Newest comment texts on a Reel. Needs pages_read_user_content; best-effort like the YouTube reader: any refusal gives an empty
+    list so the analysis can still rest on the numbers."""
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            resp = await client.get(f"https://graph.facebook.com/{GRAPH_API_VERSION}/{video_id}/comments", params={
+                "fields": "message", "order": "reverse_chronological", "limit": min(max(max_results, 1), 100),
+                "access_token": page_access_token})
+    except httpx.HTTPError:
+        return []
+    if resp.status_code != 200:
+        return []
+    return [c["message"].strip() for c in resp.json().get("data", []) if (c.get("message") or "").strip()]
 
 
 async def generate_content_suggestions(video_title: str, topic: str, trend_summary: str, comments: list[str]) -> list[str]:

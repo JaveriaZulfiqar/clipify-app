@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import Column, String, Boolean, Float, DateTime, ForeignKey, Integer
+from sqlalchemy import Column, String, Boolean, Float, DateTime, ForeignKey, Integer, Text
 from sqlalchemy.dialects.postgresql import UUID
 from app.database import Base
 
@@ -45,6 +45,20 @@ class Template(Base):
     contrast = Column(Float, nullable=False, default=1.0)
     saturation = Column(Float, nullable=False, default=1.0)
     zoom = Column(Boolean, nullable=False, default=True)
+
+    # Ready-made video templates (kind "video", migration 0022): a whole recipe someone can turn into a finished video with one topic
+    # and one click (Templates page). On top of the settings above they fix the script's shape and the video's look.
+    kind = Column(String, nullable=False, default="preset", server_default="preset")       # "preset" | "video"
+    category = Column(String, nullable=True)
+    script_format = Column(Text, nullable=True)        # how the script is laid out; sent to /script/generate as instructions
+    example_topic = Column(String, nullable=True)
+    caption_style = Column(String, nullable=True)      # "bold" | "classic"
+    caption_position = Column(String, nullable=True)   # "top" | "middle" | "bottom"
+    caption_font = Column(String, nullable=True)
+    transition = Column(String, nullable=True)         # "none" | "crossfade"
+    sfx = Column(String, nullable=True)                # a key of services/sfx.SFX_KEYS, or "none"
+    accent = Column(String, nullable=True)             # colour of the card's preview
+    preview_url = Column(String, nullable=True)        # a real sample render, when one has been made
 
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 

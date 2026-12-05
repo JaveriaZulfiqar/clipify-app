@@ -24,7 +24,7 @@ const Projects = () => {
         <PageHeader
           icon={FolderOpen}
           title="Projects"
-          subtitle="Every project you've created, with full version history"
+          subtitle="Grouped by the channel or Page each video went to, then the ones not published yet"
           actions={
             <Link
               to="/new-project"

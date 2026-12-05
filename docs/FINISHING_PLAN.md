@@ -15,7 +15,7 @@ render on 2 December; `deploy/verify_live.sh` 14 of 14).
 | Video assembly and captions | Video | `tasks.assemble_video`, `scene_render.py`, `encode.py` | video artifact, quality record | **Complete** (66 s video in about 111 s on this server) |
 | Thumbnails | Export | `thumbnail_brief/_frames/_relevance/_rank.py` | thumbnail artifacts with scores | **Complete.** Agreement with a person's choice not measured yet |
 | Publish to YouTube | Publish | `tasks.publish_video`, `youtube_publish.py` | `publish_jobs` (+ inputs snapshot, visibility) | **Complete and tested from a phone.** Visibility is now chosen (default unlisted) |
-| Publish to Facebook | Accounts, Publish | `facebook_publish.py` | `publish_jobs` | **Gap: never run.** Needs a Facebook app; the Connect button now explains this in plain words |
+| Publish to Facebook | Accounts, Publish | `facebook_publish.py` | `publish_jobs` | **Verified 4 Dec 2026:** app created, Page `Clipifydemo` connected, one Reel published (Facebook reports it public/published/ready). Reel was invisible to other people until the Meta app was switched from Development to Live |
 | YouTube analytics | Analytics, Previous videos | `analytics.py` (Data API), `insights.py` | `video_metrics`, `video_insights` | **Complete for YouTube**; shares and watch time lag 1–2 days (Analytics API) |
 | Performance prediction | Publish page line | `performance_model.py` (boosted trees, YouNiverse) | model file + `publish_jobs.features` | **Partly vertical.** Prediction works; the stored inputs are not yet compared with the real results (see 3.1) |
 | Templates, brand kit, share link, repurpose, studio | own pages | own routers | own tables | **Complete** (Wav2Lip presenter is slow and non-commercial licensed) |
@@ -90,7 +90,52 @@ Nothing here claims to predict clicks; each page says what it can and cannot jud
 | 1 | **Thumbnail coach** inside the Image Studio: score, plain-language fixes (text too small for a phone, too many words, dark, soft, face cut, busy length-badge corner, off-topic) and a real-size phone-feed preview | Studio | `services/thumbnail_coach.py` over `thumbnail_checks.py` (OpenCV/NumPy rules) + CLIP topic match; `POST /studio/coach` | `/studio/save` recomputes the score and stores `technical`, `relevance`, `score` on the thumbnail artifact, which the publish snapshot then reads | built, deployed, 9 unit tests + live smoke |
 | 2 | **Picture adjustments and one-click looks** (brightness, contrast, colour, blur; Punchy, Cinematic, Bright and soft, Black and white) | Studio, image layers | Konva filters in the browser, so the saved PNG equals what is seen | the numbers are saved inside the design JSON, so a reopened design keeps them | built, deployed (type-checked; click-through is the owner's check) |
 | 3 | **"Did the prediction come true?"** table | Analytics | `services/prediction_check.py`: recomputes the estimate from the saved publish inputs and compares it with the views against the person's own median video; says "too early" under 48 h, "needs more videos" under 3, shows a rate only from 8 compared videos | `publish_jobs.features` + `video_metrics` | built, deployed, 6 unit tests + live smoke |
-| 4 | Facebook Reels end to end | Accounts, Publish | built earlier | needs the Meta app (owner) | waiting for the app keys |
+| 4 | Facebook Reels end to end | Accounts, Publish | `facebook_publish.py` | `publish_jobs`, `accounts` | built, deployed, **verified with a real Reel** (4 Dec) |
 
 Candidates not built (cost against the days left): comment-reply assistant (needs a new Google permission, so re-verification), queue
 position and time estimate, quota panel, Playwright run of the whole flow.
+
+
+## Standing out: ranked plan for the days left (written 4 December 2026, evening)
+
+State: all required modules work; YouTube and Facebook both published for real. The evaluation is 7–11 December, so there are **two build days (5 and 6 December)**
+and then a freeze. Each item below has to pass the same test as before: screen + logic + stored data, a program can check it, and it can be explained in a minute.
+Effort figures are my estimates, not measurements.
+
+### Tier A: build on 5 December (low risk, each one removes a demo-day worry or shows a real result)
+
+| # | Feature | Why it helps | Screen / logic / data | Effort |
+|---|---|---|---|---|
+| A1 | **Ready-to-publish check** (one verdict before the Publish button) | Joins checks that exist separately today (platform length and size rules, caption safe margins, thumbnail coach score, title length, visibility choice) into one list: fix / warn / good. Stops a failed upload in front of the committee | Publish page; reuses `platform_rules.py`, `thumbnail_coach.py`, `compliance.py`; nothing new stored (reads the project) | 3 h |
+| A2 | **Queue position and time estimate** on the Video page | Removes the "is it stuck?" moment; estimate comes from the person's own past render times, not a guess | Video page; Celery queue length + median of past `assemble_video` durations; reads existing task records | 2–3 h |
+| A3 | **Status panel**: uploads left today, whether the backup language model is on, disk left, last error | Prevents surprises on demo day; also shows the committee the system watches itself | Settings or sidebar; extends `health.py`; no new table | 3 h |
+| A4 | **YouTube against Facebook on Analytics** (same video, both platforms, one table) | Now that both platforms work this is the multi-platform story. Needs Facebook Reel insights (`read_insights` may need an extra permission: check on the Page first; if refused, show views only and say so) | Analytics; `facebook_publish.py` metrics pull; `video_metrics` rows with `platform` | 3–4 h |
+
+### Tier B: the one headline feature (pick one, build on 6 December only if A1–A3 are done and tested)
+
+**Content calendar ("what should I post this week?")**: from the person's trending ideas and their audience insights, the AI proposes 5–7 topics with a
+suggested day and time; the person accepts the ones they like; accepted ideas become draft projects and scheduled slots that the existing scheduler
+already understands. It is the clearest answer to the supervisor's "make it more useful and competitive", because it moves Clipify from "make one video" to "run a channel".
+Honest limits: suggestions are ideas, not predictions; times come from the person's own published history and say "not enough videos yet" below about 8.
+Screen: new Calendar page. Logic: `topic_suggest.py` + `trends.py` + `insights.py` + scheduler. Data: one new table `content_plan` (migration 0019). Effort about 1 day. Risk: medium (new table, new page).
+
+### Tier C: not before 11 December (reason in brackets)
+
+- Comment-reply assistant (needs a new Google permission, which means re-verification).
+- Best-time-to-post model (needs about 20 published videos; we have a handful).
+- Real domain and Google verification (money and weeks).
+- Bigger server (needs the AWS plan upgrade).
+- Voice cloning, more AI video models (more to defend, licence questions).
+
+### Reliability work that matters more than any feature (6 December afternoon)
+
+1. Run `deploy/verify_live.sh` and `backend/scripts/smoke_e2e.py` once after the last deploy.
+2. Copy one database backup to the Mac and practise restoring it (Tier "S3 backups" is optional).
+3. Rehearse the demo path twice on the phone and the laptop: topic → script → voice → video → thumbnail in Studio → publish unlisted to YouTube and a Reel to the Page → Analytics.
+4. Freeze at the end of 6 December: no deploys on 7–11 December unless something is broken.
+
+### What to say about the tools used (for the viva)
+
+Coding assistance: Claude Code (this repository's history shows the commits). Runtime models: Groq `gpt-oss-120b` with Gemini `gemini-3.5-flash-lite` as backup (scripts, hooks, ideas),
+Edge-TTS and Kokoro (voice), CLIP (picture-to-topic match), Flux on a Hugging Face Space and Pexels (pictures), a boosted-tree model trained on YouNiverse (view estimate).
+How output was checked: unit tests per module, a live smoke test, `verify_live.sh`, measured timings on the server, and the prediction-vs-actual table in Analytics.

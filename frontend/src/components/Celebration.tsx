@@ -2,10 +2,11 @@ import { useEffect, useMemo } from "react";
 
 // A short burst of balloons and confetti, shown when a video goes live.
 // Pure CSS/SVG — nothing to load, and it removes itself after a few seconds.
-const BALLOON_COLORS = ["#ef4444", "#f59e0b", "#22c55e", "#3b82f6", "#a855f7", "#ec4899"];
-const CONFETTI_COLORS = ["#f43f5e", "#f59e0b", "#10b981", "#3b82f6", "#a855f7", "#facc15"];
+const BALLOON_COLORS = ["#1e3a8a", "#34c79a", "#3b82f6", "#2dd4bf", "#93c5fd", "#6ee7b7"];
+const CONFETTI_COLORS = ["#1e3a8a", "#34c79a", "#60a5fa", "#2dd4bf", "#bfdbfe", "#a7f3d0"];
 
-export function Celebration({ show, onDone }: { show: boolean; onDone: () => void }) {
+/** `message`: the centred "Your video is live!" card; off when the caller shows its own message (PublishedPopup). */
+export function Celebration({ show, onDone, message = true }: { show: boolean; onDone: () => void; message?: boolean }) {
   useEffect(() => {
     if (!show) return;
     const t = setTimeout(onDone, 6500);
@@ -70,13 +71,13 @@ export function Celebration({ show, onDone }: { show: boolean; onDone: () => voi
         </svg>
       ))}
 
-      <div
+      {message && <div
         className="clipify-fx absolute left-1/2 top-1/2 rounded-2xl bg-card/95 px-8 py-5 text-center shadow-2xl ring-1 ring-border"
         style={{ animation: "clipify-pop 5.2s ease-out both" }}
       >
         <p className="text-2xl font-bold text-foreground">Your video is live!</p>
         <p className="mt-1 text-sm text-muted-foreground">Published successfully. Nice work.</p>
-      </div>
+      </div>}
     </div>
   );
 }

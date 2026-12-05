@@ -19,7 +19,8 @@ _session = None
 
 
 def search_photos(query: str, orientation: str, per_page: int = 12, page: int = 1) -> list[dict]:
-    """Pexels photo search -> [{url, width, height}] (url = a ~940px 'large' rendition)."""
+    """Pexels photo search -> [{url, width, height, alt}] (url = a ~940px 'large' rendition; alt = Pexels' own description of the
+    photo, used by image_prompt to check that a photo shows what was asked for)."""
     if not PEXELS_API_KEY or not query.strip():
         return []
     try:
@@ -29,7 +30,10 @@ def search_photos(query: str, orientation: str, per_page: int = 12, page: int = 
             headers={"Authorization": PEXELS_API_KEY}, timeout=20,
         )
         resp.raise_for_status()
-        return [{"url": p["src"]["large"], "width": p["width"], "height": p["height"]} for p in resp.json().get("photos", [])]
+        # Landscape pictures fill a whole 1280-wide thumbnail: the 940 px rendition looked soft once scaled up, so take the 2x one.
+        size = "large2x" if orientation == "landscape" else "large"
+        return [{"url": p["src"].get(size) or p["src"]["large"], "width": p["width"], "height": p["height"], "alt": p.get("alt") or ""}
+                for p in resp.json().get("photos", [])]
     except Exception:
         return []
 
@@ -58,6 +62,19 @@ def face_width_ratio(image: Image.Image) -> float:
         return float(max((f[2] for f in faces), default=0)) / image.width
     except Exception:
         return 0.0
+
+
+def face_boxes(image: Image.Image) -> list[tuple[int, int, int, int]]:
+    """Every frontal face (x, y, w, h), largest first; [] if none or OpenCV is unavailable."""
+    try:
+        import cv2
+
+        arr = np.array(image.convert("L"))
+        cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+        faces = cascade.detectMultiScale(arr, scaleFactor=1.1, minNeighbors=5, minSize=(60, 60))
+        return sorted(((int(x), int(y), int(w), int(h)) for x, y, w, h in faces), key=lambda f: -f[2])
+    except Exception:
+        return []
 
 
 def face_box(image: Image.Image) -> tuple[int, int, int, int] | None:

@@ -16,19 +16,31 @@ type NavItem = { title: string; url: string; icon: typeof LayoutDashboard; end?:
 // stays outside both groups as the top-level landing point.
 const NAV_SECTIONS: { title: string | null; items: NavItem[] }[] = [
   { title: null, items: [{ title: "Dashboard", url: "/", icon: LayoutDashboard, end: true }] },
+  // Grouped the way the work happens: start a video, take it through the steps in order (same order as the step bar on
+  // each page), then the design tools used along the way.
   {
-    title: "Create",
+    title: "Start",
     items: [
-      { title: "Thumbnail Studio", url: "/studio",   icon: Wand2 },
       { title: "Templates",      url: "/templates", icon: LayoutTemplate },
-      { title: "Brand Kit",      url: "/brand-kit", icon: Palette },
       { title: "Repurpose",      url: "/repurpose", icon: Scissors },
+    ],
+  },
+  {
+    title: "Make a video",
+    items: [
       { title: "Content Studio", url: "/input",      icon: FileText },
       { title: "Script Engine",  url: "/script",     icon: Sparkles },
       { title: "Voice Studio",   url: "/voice",      icon: Mic },
       { title: "Video Assembly", url: "/video",      icon: Film },
       { title: "Export",         url: "/export",     icon: Crop },
       { title: "Publish",        url: "/publish",    icon: Send },
+    ],
+  },
+  {
+    title: "Design",
+    items: [
+      { title: "Thumbnail Studio", url: "/studio",   icon: Wand2 },
+      { title: "Brand Kit",      url: "/brand-kit", icon: Palette },
     ],
   },
   {
@@ -76,8 +88,8 @@ function NavSections({ collapsed, onNavigate }: { collapsed?: boolean; onNavigat
                     "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
                     collapsed && "justify-center px-0",
                     isActive
-                      ? "bg-primary/10 text-primary"
-                      : "text-foreground/70 hover:bg-secondary hover:text-foreground",
+                      ? "bg-card font-semibold text-primary shadow-sm ring-1 ring-sidebar-border"
+                      : "text-foreground/70 hover:bg-sidebar-accent hover:text-foreground",
                   )
                 }
               >
@@ -151,7 +163,7 @@ export function AppSidebar({ menuOpen, onMenuOpenChange }: AppSidebarProps = {})
           content more width to work with instead of stacking taller. */}
       <aside
         className={cn(
-          "hidden h-full shrink-0 flex-col border-r border-border bg-card transition-[width] duration-200 md:flex",
+          "hidden h-full shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-200 md:flex",
           collapsed ? "w-[68px]" : "w-60",
         )}
       >

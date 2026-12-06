@@ -1,10 +1,6 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Download, Share, SquarePlus, Smartphone } from "lucide-react";
-
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-}
+import { clearInstallPrompt, getInstallPrompt, onInstallChange, wasInstalled, type BeforeInstallPromptEvent } from "@/lib/installPrompt";
 
 function isStandalone(): boolean {
   return window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
@@ -15,22 +11,28 @@ function isIos(): boolean {
   return /iPhone|iPad|iPod/.test(ua) || (ua.includes("Mac") && navigator.maxTouchPoints > 1);
 }
 
+function isMacSafari(): boolean {
+  const ua = navigator.userAgent;
+  return ua.includes("Mac") && ua.includes("Safari") && !/Chrome|Chromium|Edg|Firefox/.test(ua) && navigator.maxTouchPoints <= 1;
+}
+
+function isMobile(): boolean {
+  return /Android|iPhone|iPad|iPod|Mobile/.test(navigator.userAgent);
+}
+
 export function InstallApp({ className = "" }: { className?: string }) {
   const [installed, setInstalled] = useState(false);
   const [promptEvent, setPromptEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [ios, setIos] = useState(false);
 
   useEffect(() => {
-    setInstalled(isStandalone());
     setIos(isIos());
-    const onPrompt = (e: Event) => { e.preventDefault(); setPromptEvent(e as BeforeInstallPromptEvent); };
-    const onInstalled = () => { setInstalled(true); setPromptEvent(null); };
-    window.addEventListener("beforeinstallprompt", onPrompt);
-    window.addEventListener("appinstalled", onInstalled);
-    return () => {
-      window.removeEventListener("beforeinstallprompt", onPrompt);
-      window.removeEventListener("appinstalled", onInstalled);
+    const sync = () => {
+      setInstalled(isStandalone() || wasInstalled());
+      setPromptEvent(getInstallPrompt());
     };
+    sync();
+    return onInstallChange(sync);
   }, []);
 
   const install = async () => {
@@ -38,14 +40,14 @@ export function InstallApp({ className = "" }: { className?: string }) {
     await promptEvent.prompt();
     const { outcome } = await promptEvent.userChoice;
     if (outcome === "accepted") setInstalled(true);
-    setPromptEvent(null);
+    clearInstallPrompt();
   };
 
   return (
     <div className={`rounded-xl border border-border bg-card p-5 ${className}`}>
       <div className="flex items-center gap-2 mb-1">
         <Smartphone size={14} className="text-primary" />
-        <h2 className="text-sm font-semibold">Use Clipify on your phone</h2>
+        <h2 className="text-sm font-semibold">Install Clipify as an app</h2>
       </div>
       {installed ? (
         <p className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -70,9 +72,17 @@ export function InstallApp({ className = "" }: { className?: string }) {
             <li className="flex items-center gap-2"><CheckCircle2 size={14} className="shrink-0 text-primary" /> Tap <strong>Add</strong>. Clipify now opens like an app.</li>
           </ol>
         </>
+      ) : isMacSafari() ? (
+        <p className="text-xs text-muted-foreground">
+          In Safari on a Mac, open the <strong>File</strong> menu and choose <strong>Add to Dock</strong>. Clipify then opens in its own window.
+        </p>
+      ) : isMobile() ? (
+        <p className="text-xs text-muted-foreground">
+          On Android, open this site in <strong>Chrome</strong>, tap the <strong>⋮</strong> menu and choose <strong>Install app</strong> (or <strong>Add to Home screen</strong>).
+        </p>
       ) : (
         <p className="text-xs text-muted-foreground">
-          On Android, open this site in Chrome and choose <strong>Install app</strong> from the menu. On iPhone, use Safari's Share button, then Add to Home Screen.
+          In <strong>Chrome</strong> or <strong>Edge</strong>, click the install icon at the right end of the address bar, or open the <strong>⋮</strong> menu and choose <strong>Cast, save and share → Install page as app</strong>. Firefox cannot install sites as apps.
         </p>
       )}
     </div>

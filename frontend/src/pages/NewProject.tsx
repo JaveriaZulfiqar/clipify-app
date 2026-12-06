@@ -100,14 +100,14 @@ const NewProject = () => {
     setTemplatesLoading(true);
     apiFetch<Template[]>("/templates")
       .then(setTemplates)
-      .catch(() => { /* template step still offers "start from scratch" */ })
+      .catch(() => {})
       .finally(() => setTemplatesLoading(false));
   }, [step, templates.length]);
 
   useEffect(() => {
     apiFetch<BrandKitLite[]>("/brand-kits")
       .then(setBrandKits)
-      .catch(() => { /* brand kit is optional — picker just stays empty */ });
+      .catch(() => {});
   }, []);
 
   const onSubmit = async (data: ProjectForm) => {

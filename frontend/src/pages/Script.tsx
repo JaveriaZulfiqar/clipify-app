@@ -108,7 +108,7 @@ const Script = () => {
     setPersona(id ? (ch?.persona || defaultPersona || "") : (defaultPersona ?? ""));
   };
   const savePersona = async () => {
-    try { localStorage.setItem("clipify_persona", persona); } catch { /* optional */ }
+    try { localStorage.setItem("clipify_persona", persona); } catch {}
     try {
       if (personaTarget) {
         await apiFetch(`/accounts/${personaTarget}/persona`, { method: "PUT", body: JSON.stringify({ persona }) });
@@ -120,7 +120,7 @@ const Script = () => {
       } else { return; }
       setPersonaSaved(true);
       setTimeout(() => setPersonaSaved(false), 1800);
-    } catch { /* the line still applies to this script; saving is a convenience */ }
+    } catch {}
   };
   const [hookScores,     setHookScores]     = useState<Record<number, number>>({});
   const [scoringHook,    setScoringHook]    = useState<number | null>(null);
@@ -145,7 +145,7 @@ const Script = () => {
         const wordCount = latest.artifact_metadata?.word_count ?? scriptText.trim().split(/\s+/).filter(Boolean).length;
         setResult({ script: scriptText, hooks, word_count: wordCount, estimated_duration: estimatedDurationLabel(wordCount) });
       })
-      .catch(() => { /* no saved script yet for this platform — fine, fresh form */ })
+      .catch(() => {})
       .finally(() => setRestoring(false));
     // Re-runs when the platform toggle changes (changePlatform clears
     // `result` first) — otherwise only once per mount, same as before.
@@ -185,9 +185,7 @@ const Script = () => {
         body: JSON.stringify({ topic, hook }),
       });
       setHookScores((prev) => ({ ...prev, [i]: res.score }));
-    } catch {
-      // Non-critical — leave unscored rather than surfacing an error banner
-    } finally {
+    } catch {} finally {
       setScoringHook(null);
     }
   };
@@ -200,7 +198,7 @@ const Script = () => {
       if (!getCurrentProject()?.projectId) {
         try {
           await ensureProjectId(topic, platform === "youtube" ? "YouTube Shorts" : "Facebook Reels");
-        } catch { /* non-critical — generation still works without a saved project */ }
+        } catch {}
       }
       const projectId = getCurrentProject()?.projectId;
       const currentScript = userPrompt.trim() ? (result?.script ?? "") : "";
@@ -299,10 +297,8 @@ const Script = () => {
             </div>
           )}
           <PreviousVideos className="mb-4" />
-          {/* Two-column layout */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
 
-            {/* LEFT — Settings */}
             <div className={`${cardClass} border-t-2 border-t-primary/50`}>
               <div className="flex items-center gap-3 mb-4">
                 <div className="rounded-lg bg-primary/10 p-2 text-primary"><FileText size={16} /></div>
@@ -406,7 +402,6 @@ const Script = () => {
               </div>
             </div>
 
-            {/* RIGHT — Live Preview */}
             <div className={`${cardClass} border-t-2 border-t-primary/50 flex flex-col`}>
               <div className="flex items-center gap-3 mb-4">
                 <div className="rounded-lg bg-primary/10 p-2 text-primary"><Sparkles size={16} /></div>
@@ -452,7 +447,6 @@ const Script = () => {
                     </div>
                   )}
 
-                  {/* Hooks — horizontal-scroll row instead of a separate full-width section */}
                   <div className="pt-1">
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <p className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">

@@ -167,7 +167,7 @@ const Publish = () => {
         setAccounts(accs);
         if (accs.length > 0) setSelectedIds(accs.map((a) => a.id));
       })
-      .catch(() => { /* silent — publish button below explains no accounts */ });
+      .catch(() => {});
 
     if (project?.projectId) {
       apiFetch<PublishStatusResponse[]>(`/publish/project/${project.projectId}`)
@@ -176,7 +176,7 @@ const Publish = () => {
           setJobs(recent);
           recent.forEach((j) => { if (!TERMINAL.includes(j.status)) startPolling(j.publish_job_id); });
         })
-        .catch(() => { /* no prior publish history — fine, fresh form */ });
+        .catch(() => {});
     }
 
     return () => { Object.values(pollRefs.current).forEach(clearInterval); };

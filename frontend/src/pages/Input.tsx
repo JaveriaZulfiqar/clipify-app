@@ -44,7 +44,7 @@ const Input = () => {
         setCountries(list.countries);
         setCountry(prefs?.country || list.guess || list.default);
         setCountrySaved(!!prefs?.country);
-      } catch { /* the ideas still work with the server default */ }
+      } catch {}
     })();
     return () => { alive = false; };
   }, []);
@@ -53,7 +53,7 @@ const Input = () => {
     try {
       await apiFetch("/preferences", { method: "PUT", body: JSON.stringify({ country: code }) });
       resetPreferencesCache();
-    } catch { /* the choice still applies to this search */ }
+    } catch {}
     if (topic.trim().length >= 3) fetchIdeas(topic, true, code);
   };
   const ideasRequest = useRef(0);
@@ -101,7 +101,7 @@ const Input = () => {
         body: JSON.stringify({ query: q, platform: platformVal, country: countryCode || undefined }),
       });
       if (mine === ideasRequest.current) setTrendingTopics(topics);
-    } catch { /* silent fail */ }
+    } catch {}
     finally { if (mine === ideasRequest.current) setTrendLoading(false); }
   };
 
@@ -174,7 +174,6 @@ const Input = () => {
         <div className="flex-1 overflow-y-auto px-6 py-5 animate-in fade-in slide-in-from-bottom-1 duration-300">
           <PreviousVideos className="mb-4" />
 
-          {/* Two top cards */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className={`${cardClass} border-t-2 border-t-primary/50`}>
               <div className="flex items-center gap-3 mb-3">
@@ -276,7 +275,6 @@ const Input = () => {
             </div>
           </div>
 
-          {/* Style reference */}
           <div className={`${cardClass} mt-4 border-t-2 border-t-primary/50`}>
             <div className="flex items-center gap-3 mb-1">
               <div className="rounded-lg bg-primary/10 p-2 text-primary"><Youtube size={16} /></div>
@@ -338,7 +336,6 @@ const Input = () => {
             {refs.length > 0 && <p className="mt-2 text-[11px] text-muted-foreground">These will be used when you press "Send to Script Engine".</p>}
           </div>
 
-          {/* Settings Card */}
           <div className={`${cardClass} mt-4 bg-gradient-to-br from-card to-secondary`}>
             <div className="flex items-center gap-3 mb-4">
               <div className="rounded-lg bg-primary/10 p-2 text-primary"><Settings2 size={16} /></div>
@@ -409,7 +406,7 @@ const Input = () => {
               <button
                 onClick={async () => {
                   startNewProject();
-                  try { await ensureProjectId(result.content.split("\n")[0], result.platform); } catch { /* proceed without a saved project */ }
+                  try { await ensureProjectId(result.content.split("\n")[0], result.platform); } catch {}
                   updateCurrentProject({
                     referenceIds: refs.map((r) => r.id),
                     referenceLabels: refs.map((r) => r.label),

@@ -546,7 +546,6 @@ const Studio = () => {
 
   const editor = (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-[220px_1fr_260px]">
-      {/* layers */}
       <div className={`${card} order-2 xl:order-1`}>
         <div className="mb-2 flex items-center gap-2"><Layers size={14} className="text-primary" /><h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Layers</h3></div>
         <div className="flex max-h-[520px] flex-col gap-1 overflow-y-auto">
@@ -587,7 +586,6 @@ const Studio = () => {
         </div>
       </div>
 
-      {/* canvas */}
       <div className="order-1 min-w-0 xl:order-2">
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <button className={btn} onClick={() => { setMode("start"); setNote(""); setTarget(null); }}><ArrowLeft size={13} /> Start over</button>
@@ -671,7 +669,6 @@ const Studio = () => {
         )}
       </div>
 
-      {/* properties */}
       <div className={`${card} order-3`}>
         <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{selected ? selected.name : "Properties"}</h3>
         {!selected ? (

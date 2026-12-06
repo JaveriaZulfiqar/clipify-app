@@ -68,7 +68,7 @@ const Templates = () => {
 
   useEffect(() => { load(); }, []);
   useEffect(() => {
-    apiFetch<Record<string, TemplateFootage>>("/templates/previews").then(setFootage).catch(() => { /* colour previews */ });
+    apiFetch<Record<string, TemplateFootage>>("/templates/previews").then(setFootage).catch(() => {});
   }, []);
 
   const applyTemplate = async (t: Template, topic = "") => {
@@ -76,7 +76,7 @@ const Templates = () => {
     setApplying(t.id);
     try {
       startNewProject(topic ? { topic } : {});
-      apiFetch(`/templates/${t.id}/use`, { method: "POST" }).catch(() => { /* a counter, never a reason to stop */ });
+      apiFetch(`/templates/${t.id}/use`, { method: "POST" }).catch(() => {});
       await ensureProjectId(topic || t.name, t.platform === "youtube" ? "YouTube Shorts" : "Facebook Reels");
       updateCurrentProject({
         platform: t.platform === "youtube" ? "YouTube Shorts" : "Facebook Reels",

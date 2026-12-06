@@ -13,7 +13,7 @@ function joinUrl(path: string): string {
 function signInAgainIfExpired(res: Response): void {
   if (res.status !== 401 || !localStorage.getItem("clipify_token")) return;
   if (typeof window === "undefined" || window.location.pathname.startsWith("/login")) return;
-  try { localStorage.removeItem("clipify_token"); } catch { /* storage blocked: still redirect */ }
+  try { localStorage.removeItem("clipify_token"); } catch {}
   window.location.assign("/login?expired=1");
 }
 

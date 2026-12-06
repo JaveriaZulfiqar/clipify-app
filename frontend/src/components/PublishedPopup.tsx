@@ -74,7 +74,7 @@ export function PublishedPopup({ places, failed = [], onStay, onHome }: {
   return (
     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4 animate-in fade-in duration-200"
       role="dialog" aria-modal="true" aria-label={anyLive ? "Your video is published" : "Your video is scheduled"}>
-      {anyLive && <Celebration show message={false} onDone={() => { /* the confetti ends on its own */ }} />}
+      {anyLive && <Celebration show message={false} onDone={() => {}} />}
       <div className="relative z-[101] flex max-h-full w-full max-w-5xl flex-col items-center gap-4 overflow-y-auto">
         <div className="flex w-full flex-col items-center justify-center gap-4 sm:flex-row sm:flex-wrap sm:items-stretch">
           {places.map((p, i) => <PlaceCard key={`${p.platform}-${i}`} place={p} />)}

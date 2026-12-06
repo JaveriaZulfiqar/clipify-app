@@ -62,7 +62,7 @@ const Voice = () => {
   useEffect(() => {
     apiFetch<{ key: string; label: string; hint: string }[]>("/voice/music-styles")
       .then((list) => { if (list.length) setMusicOptions(list); })
-      .catch(() => { /* keep the built-in list */ });
+      .catch(() => {});
   }, []);
 
   const togglePreview = async () => {
@@ -136,7 +136,7 @@ const Voice = () => {
           try {
             const blob = await apiFetchBlob(`/projects/${projectId}/versions/${scriptLatest.id}/download`);
             setScript(await blob.text());
-          } catch { /* non-critical — versions page still has the raw download */ }
+          } catch {}
         }
         const voiceLatest = pipe.stages.voice?.latest;
         if (voiceLatest && !audioUrl) {
@@ -149,10 +149,10 @@ const Voice = () => {
           try {
             const blob = await apiFetchBlob(`/projects/${projectId}/versions/${voiceLatest.id}/download`);
             setAudioUrl(URL.createObjectURL(blob));
-          } catch { /* non-critical — Generate is still right there */ }
+          } catch {}
         }
       })
-      .catch(() => { /* no saved pipeline state yet for this project — fine, fresh form */ })
+      .catch(() => {})
       .finally(() => setRestoring(false));
     // Re-runs when the platform toggle changes (changePlatform clears
     // script/audioUrl first) — otherwise only once per mount, same as before.
@@ -177,7 +177,7 @@ const Voice = () => {
     setLoading(true);
     try {
       if (!getCurrentProject()?.projectId) {
-        try { await ensureProjectId(script.slice(0, 80)); } catch { /* non-critical */ }
+        try { await ensureProjectId(script.slice(0, 80)); } catch {}
       }
       const projectId = getCurrentProject()?.projectId;
       const blob = await apiFetchBlob("/voice/generate", {
@@ -246,7 +246,6 @@ const Voice = () => {
         <div className="flex-1 overflow-y-auto px-6 py-5 animate-in fade-in slide-in-from-bottom-1 duration-300">
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
 
-            {/* LEFT — Script (spans 2 cols) */}
             <div className={`${cardClass} border-t-2 border-t-primary/50 lg:col-span-2`}>
               <div className="flex items-center gap-3 mb-3">
                 <div className="rounded-lg bg-primary/10 p-2 text-primary"><FileText size={16} /></div>
@@ -268,7 +267,6 @@ const Voice = () => {
                 Tip: shorter scripts (under 150 words) produce the best voiceovers
               </p>
 
-              {/* Background Music — folded into this column so the page doesn't need a third full-width row */}
               <div className="mt-4 pt-4 border-t border-border">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -323,7 +321,6 @@ const Voice = () => {
               </div>
             </div>
 
-            {/* RIGHT — Voice Configuration */}
             <div className={`${cardClass} border-t-2 border-t-primary/50 bg-gradient-to-br from-card to-secondary`}>
               <div className="flex items-center gap-3 mb-3">
                 <div className="rounded-lg bg-primary/10 p-2 text-primary"><Sliders size={16} /></div>

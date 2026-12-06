@@ -91,7 +91,7 @@ const Export = () => {
         const blob = await apiFetchBlob(`/projects/${project.projectId}/versions/${latest.id}/download`);
         setSourceUrl(URL.createObjectURL(blob));
       })
-      .catch(() => { /* no assembled video yet — the "no assembled video" banner below covers this */ })
+      .catch(() => {})
       .finally(() => setSourceLoading(false));
     // Re-runs when the platform toggle changes, same reasoning as Script/Voice.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -206,7 +206,7 @@ const Export = () => {
             a.click();
             a.remove();
             setExportedUrl(url);
-          } catch { /* the "Download again" button below still works as a fallback */ }
+          } catch {}
         }
       }
     } catch (e: unknown) { console.error(e); }
@@ -343,7 +343,7 @@ const Export = () => {
       const r = await apiFetch<{ token: string; expires_in_days: number }>(`/share/project/${project.projectId}`, { method: "POST" });
       const url = `${window.location.origin}/share/${r.token}`;
       setShareUrl(url);
-      try { await navigator.clipboard.writeText(url); } catch { /* the link is shown anyway */ }
+      try { await navigator.clipboard.writeText(url); } catch {}
     } catch (e: unknown) {
       setExportError(e instanceof Error ? e.message : "Could not create a share link");
     }
@@ -448,12 +448,6 @@ const Export = () => {
             </div>
           )}
 
-          {/* Preview — shown once so both the format picker and the thumbnail
-              prompt below are informed by what's actually in the reel. The
-              frame live-crops to the selected aspect ratio via CSS
-              object-fit: cover, matching the backend's center-crop exactly,
-              so switching formats previews the real result with no
-              server round-trip. */}
           {(sourceLoading || sourceUrl) && (
             <div className={`${cardClass} border-t-2 border-t-primary/50 mb-4`}>
               <div className="flex items-center gap-3 mb-4">
@@ -473,10 +467,6 @@ const Export = () => {
                   className="relative mx-auto max-w-xs overflow-hidden rounded-lg border border-border bg-black"
                   style={{ aspectRatio: ASPECT_CSS[aspectRatio] }}
                 >
-                  {/* poster = the selected thumbnail, so this shows exactly
-                      what viewers see before pressing play — the same cover
-                      image that ships with the upload, not just the video's
-                      own first frame. */}
                   <video
                     ref={previewVideoRef}
                     src={sourceUrl}
@@ -485,9 +475,6 @@ const Export = () => {
                     onPlay={() => setVideoStarted(true)}
                     className="h-full w-full object-cover"
                   />
-                  {/* The chosen thumbnail as the cover (until play), shown
-                      whole — a 16:9 thumbnail in a 9:16 frame would
-                      otherwise be cropped to its middle. */}
                   {thumbUrl && !videoStarted && (
                     <button
                       type="button"
@@ -500,10 +487,6 @@ const Export = () => {
                       <span className="absolute bottom-3 right-3 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-medium text-white">Thumbnail — tap to play</span>
                     </button>
                   )}
-                  {/* Drag handle — only on the full 9:16 frame, where preview
-                      pixels map 1:1 onto the burned-in caption canvas. The
-                      other crops hide part of the frame, so a drag there
-                      would not mean what it shows. */}
                   {aspectRatio === "9:16" && cues.length > 0 && (
                     <div
                       role="slider"
@@ -541,7 +524,6 @@ const Export = () => {
           )}
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {/* Aspect ratio export */}
             <div className={`${cardClass} border-t-2 border-t-primary/50`}>
               <div className="flex items-center gap-3 mb-4">
                 <div className="rounded-lg bg-primary/10 p-2 text-primary"><Crop size={16} /></div>
@@ -585,7 +567,6 @@ const Export = () => {
               )}
             </div>
 
-            {/* Thumbnail */}
             <div className={`${cardClass} border-t-2 border-t-primary/50`}>
               <div className="flex items-center gap-3 mb-4">
                 <div className="rounded-lg bg-primary/10 p-2 text-primary"><ImageIcon size={16} /></div>
@@ -692,9 +673,6 @@ const Export = () => {
             </div>
           </div>
 
-          {/* Captions editor — fixes a mis-heard word or moves captions off a
-              face, re-burning onto the already-assembled video (recaption_video)
-              instead of re-running the whole render. */}
           {project?.projectId && !captionsLoading && cues.length > 0 && (
             <div className={`${cardClass} border-t-2 border-t-primary/50 mt-4`}>
               <div className="flex items-center gap-3 mb-4">

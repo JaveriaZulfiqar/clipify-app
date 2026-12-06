@@ -51,7 +51,6 @@ const Login = () => {
       </header>
 
       <div className="flex-1 overflow-y-auto animate-in fade-in slide-in-from-bottom-1 duration-300">
-        {/* Hero: the promise on the left, the cartoon crew on the right */}
         <section className="mx-auto grid max-w-6xl items-center gap-6 px-6 pb-4 pt-8 lg:grid-cols-[1.05fr_1fr] lg:pt-12">
           <div className="text-center lg:text-left">
             <span className="inline-flex -rotate-2 items-center gap-1.5 rounded-full border-2 border-foreground bg-accent-3 px-3 py-1 text-xs font-bold text-foreground shadow-[3px_3px_0_hsl(var(--foreground))]">
@@ -98,7 +97,6 @@ const Login = () => {
           <LandingArt className="mx-auto w-full max-w-[520px]" />
         </section>
 
-        {/* How it works: the real pipeline, one coloured card per step */}
         <Wave className="block h-10 w-full md:h-16" fill="hsl(var(--card))" />
         <section className="bg-card px-6 pb-14 pt-4">
           <div className="mx-auto max-w-6xl">
@@ -120,7 +118,6 @@ const Login = () => {
           </div>
         </section>
 
-        {/* Closing call to action on navy */}
         <Wave className="-mb-px block h-10 w-full bg-card md:h-16" fill="hsl(var(--primary))" />
         <section className="relative overflow-hidden bg-primary px-6 py-14 text-center text-primary-foreground">
           <svg viewBox="0 0 40 40" className="cartoon-twinkle absolute left-[8%] top-8 h-8 w-8" aria-hidden="true"><path d="M20 2 Q24 16 38 20 Q24 24 20 38 Q16 24 2 20 Q16 16 20 2Z" fill="hsl(var(--accent-3))" /></svg>

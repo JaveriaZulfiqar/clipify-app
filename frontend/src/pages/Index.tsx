@@ -122,8 +122,6 @@ const Index = () => {
         />
 
         <div className="flex-1 overflow-y-auto px-6 py-5 animate-in fade-in slide-in-from-bottom-1 duration-300">
-          {/* Quick stat chips — Published pulled from real publish history now,
-              not just pipeline (script/voice/assembly) completion. */}
           <div className="flex flex-wrap gap-2 mb-5">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground">
               <Sparkles size={11} className="text-primary" /> {scriptHistory.length} Scripts Generated
@@ -136,10 +134,6 @@ const Index = () => {
             </span>
           </div>
 
-          {/* Resume card — the sidebar's "Create" section already covers
-              every pipeline stage as nav links, so this doesn't repeat that
-              as a second set of cards; it surfaces the one thing worth
-              acting on right now: picking up the most recent project. */}
           {!projectsLoading && projects.length > 0 && (
             <Link
               to={`/pipeline/${projects[0].id}`}
@@ -161,7 +155,6 @@ const Index = () => {
             </Link>
           )}
 
-          {/* Two-column: Recent Projects + side panel */}
           <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
             <div className="lg:col-span-3 rounded-xl border border-border bg-card overflow-hidden flex flex-col">
               <div className="flex items-center justify-between px-5 py-3.5 border-b border-border shrink-0">

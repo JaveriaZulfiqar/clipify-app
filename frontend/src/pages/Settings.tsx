@@ -151,9 +151,7 @@ const Settings = () => {
       try {
         await navigator.share({ title: "Clipify", text: INVITE_MESSAGE, url: INVITE_URL });
         return;
-      } catch {
-        // user canceled the native share sheet — fall through to copy as a backup, not an error
-      }
+      } catch {}
     }
     copyLink();
   };
@@ -163,9 +161,7 @@ const Settings = () => {
       await navigator.clipboard.writeText(`${INVITE_MESSAGE} ${INVITE_URL}`);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // clipboard permission denied — the link is still visible to select/copy by hand
-    }
+    } catch {}
   };
 
   return (

@@ -18,7 +18,6 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
       <div className="flex h-dvh w-full flex-col overflow-hidden app-ambient text-foreground md:flex-row">
         <AppSidebar menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} />
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          {/* Each page owns its own header/scroll split (see PageHeader): the page fills this box and scrolls inside it. */}
           <div className="relative min-h-0 flex-1 overflow-hidden">{children}</div>
           <div ref={setActionSlot} className="shrink-0 empty:hidden md:hidden" />
           <MobileTabBar />

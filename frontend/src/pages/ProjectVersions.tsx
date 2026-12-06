@@ -72,7 +72,7 @@ const ProjectVersions = () => {
       apiFetch<Artifact[]>(`/projects/${projectId}/versions`),
     ])
       .then(([p, v]) => { setProject(p); setArtifacts(v); })
-      .then(() => apiFetch<PublishItem[]>(`/publish/project/${projectId}`).then(setPublishes).catch(() => { /* none yet */ }))
+      .then(() => apiFetch<PublishItem[]>(`/publish/project/${projectId}`).then(setPublishes).catch(() => {}))
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load version history"))
       .finally(() => setLoading(false));
   }, [projectId]);
@@ -131,7 +131,6 @@ const ProjectVersions = () => {
 
   return (
     <DashboardLayout>
-      {/* The page scrolls inside the layout's frame (like every other page); without this the list was cut off at the bottom. */}
       <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-4xl px-6 py-8">
         <button

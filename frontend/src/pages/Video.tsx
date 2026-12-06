@@ -205,7 +205,7 @@ const Video = () => {
     if (!v) return;
     watchRangeRef.current = r;
     v.currentTime = Math.max(r.start - 0.4, 0);
-    void v.play().catch(() => { /* autoplay blocked — the Replay button still works */ });
+    void v.play().catch(() => {});
     v.scrollIntoView({ behavior: "smooth", block: "center" });
   };
 
@@ -374,7 +374,7 @@ const Video = () => {
         pollRef.current = setInterval(() => pollStatus(pipe.job_id), 5000);
         connectLive(pipe.job_id);
       }
-    } catch { /* no pipeline yet for this project — fine, fresh form */ }
+    } catch {}
   };
 
   useEffect(() => {
@@ -768,7 +768,6 @@ const Video = () => {
               </div>
             </div>
 
-            {/* RIGHT — status / preview, so the render doesn't push settings off-screen */}
             <div className={`${cardClass} border-t-2 border-t-primary/50 flex flex-col`}>
               <div className="flex items-center gap-3 mb-4">
                 <div className="rounded-lg bg-primary/10 p-2 text-primary"><Film size={16} /></div>
@@ -800,10 +799,6 @@ const Video = () => {
 
               {status && !videoUrl && isRendering && (
                 <div className="flex flex-col gap-4 py-2">
-                  {/* Icon row — the beat currently "in progress" pulses and
-                      leads in color, past beats sit dimmed/checked, future
-                      ones stay quiet — so the wait reads as steady progress
-                      through real work instead of one static spinner. */}
                   <div className="flex items-center justify-center gap-3">
                     {RENDER_BEATS.map((beat, i) => {
                       const Icon = beat.icon;

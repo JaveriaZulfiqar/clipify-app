@@ -132,8 +132,6 @@ export function AppSidebar({ menuOpen, onMenuOpenChange }: AppSidebarProps = {})
 
   return (
     <>
-      {/* Mobile top bar — there was previously no navigation at all below the
-          md breakpoint (the desktop aside is `hidden md:flex`). */}
       <div className="flex h-12 shrink-0 items-center justify-between border-b border-border bg-card px-4 pt-[env(safe-area-inset-top)] md:hidden">
         <Logo />
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -153,8 +151,6 @@ export function AppSidebar({ menuOpen, onMenuOpenChange }: AppSidebarProps = {})
         </Sheet>
       </div>
 
-      {/* Desktop rail — collapsible to an icon-only strip to give page
-          content more width to work with instead of stacking taller. */}
       <aside
         className={cn(
           "hidden h-full shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-200 md:flex",

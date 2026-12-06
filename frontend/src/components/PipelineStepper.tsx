@@ -19,7 +19,6 @@ export function PipelineStepper({ current }: { current: PipelineStage }) {
 
   return (
     <>
-    {/* Phone: one line saying where you are, and six tappable segments. The full icon row needs more width than a phone has. */}
     <nav aria-label="Pipeline stage" className="w-full md:hidden">
       <div className="flex items-baseline justify-between text-xs">
         <span className="font-semibold text-primary">Step {currentIndex + 1} of {STEPS.length} · {STEPS[currentIndex].label}</span>

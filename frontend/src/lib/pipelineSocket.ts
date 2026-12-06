@@ -22,9 +22,7 @@ export function openPipelineSocket(jobId: string, onMessage: (event: PipelinePro
     ws.onmessage = (ev) => {
       try {
         onMessage(JSON.parse(ev.data));
-      } catch {
-        // Malformed payload — ignore, next message may be fine.
-      }
+      } catch {}
     };
     // No onerror/onclose handling beyond letting the socket die quietly —
     // the caller's existing polling loop remains the real status source.

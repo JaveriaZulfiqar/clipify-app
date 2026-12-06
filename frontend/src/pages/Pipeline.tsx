@@ -90,7 +90,7 @@ const Pipeline = () => {
           const blob = await apiFetchBlob(`/projects/${proj.id}/versions/${scriptArtifact.id}/download`);
           const text = await blob.text();
           updateCurrentProject({ topic: meta?.topic, script: text });
-        } catch { /* non-critical — versions page still has the raw download */ }
+        } catch {}
       }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Could not load pipeline");
@@ -146,7 +146,6 @@ const Pipeline = () => {
           </div>
         )}
 
-        {/* The finished video comes first: reopening a project used to show only the steps, with no way to see the video. */}
         {!loading && state && projectId && state.stages.assembly?.latest && (
           <section className="mb-6">
             <h2 className="mb-3 text-sm font-semibold">Your video</h2>

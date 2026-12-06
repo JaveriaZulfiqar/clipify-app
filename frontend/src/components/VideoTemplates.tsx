@@ -198,7 +198,7 @@ export function MakeFromTemplate({ t, onClose, onStepByStep, footage }: { t: Vid
       });
       const project = await apiFetch<{ id: string }>("/projects", { method: "POST", body: JSON.stringify({ title: topic.trim().slice(0, 120), platform }) });
       updateCurrentProject({ projectId: project.id });
-      apiFetch(`/templates/${t.id}/use`, { method: "POST" }).catch(() => { /* a counter only */ });
+      apiFetch(`/templates/${t.id}/use`, { method: "POST" }).catch(() => {});
       mark("project", "done");
 
       current = "script"; mark("script", "running");

@@ -16,7 +16,7 @@ export function DeleteAccount({ className = "" }: { className?: string }) {
     setError("");
     try {
       await apiFetch("/auth/me", { method: "DELETE", body: JSON.stringify({ confirm_email: typed.trim() }) });
-      try { localStorage.clear(); } catch { /* storage blocked */ }
+      try { localStorage.clear(); } catch {}
       window.location.assign("/login");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not delete the account");

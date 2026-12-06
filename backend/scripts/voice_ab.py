@@ -76,7 +76,7 @@ def _f0(w, lo, hi):
     if ac[0] <= 0:
         return None
     k = lo + int(np.argmax(ac[lo:hi]))
-    return 16000 / k if ac[k] / ac[0] > 0.45 else None          # None = not clearly voiced
+    return 16000 / k if ac[k] / ac[0] > 0.45 else None
 
 
 def measure(path):
@@ -150,7 +150,6 @@ async def main(out: pathlib.Path, n: int):
     for f in list((out / "audio").glob("*_old.mp3")) + list((out / "audio").glob("*_modern.mp3")) + list((out / "audio").glob("*_classic.mp3")):
         if "_blind" not in f.name:
             f.unlink(missing_ok=True)
-    # blind files are named by variant; rename so the page does not reveal it
     for sid, k in key.items():
         for label, v in k.items():
             (out / "audio" / f"{sid}_{v}_blind.mp3").rename(out / "audio" / f"{sid}_{label}.mp3")

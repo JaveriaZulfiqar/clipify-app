@@ -69,7 +69,7 @@ def update_preferences(
         if field == "default_persona":
             value = persona_service.clean(value)
         if field == "country":
-            value = regions.clean(value)          # unknown codes are dropped, never stored
+            value = regions.clean(value)
         setattr(pref, field, value)
     db.commit()
     db.refresh(pref)

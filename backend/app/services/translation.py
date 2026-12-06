@@ -16,9 +16,6 @@ from app.services import llm_provider
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 
-# Same code -> name list as frontend/src/lib/languages.ts, so a subtitle
-# language code chosen in Video Assembly reads naturally in the translation
-# prompt below rather than asking Groq to "translate into ko".
 LANGUAGE_LABELS = {
     "en": "English", "es": "Spanish", "fr": "French", "de": "German",
     "hi": "Hindi", "pt": "Portuguese", "ar": "Arabic", "ja": "Japanese",

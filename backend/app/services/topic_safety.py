@@ -43,7 +43,6 @@ MAX_CHARS = 3000
 
 LEVEL_ORDER = {"allow": 0, "sensitive": 1, "block": 2}
 
-# What a person is told for each category (YouTube names the same areas in its Community Guidelines).
 CATEGORY_NOTE = {
     "sexual": "YouTube does not allow sexually explicit content",
     "minors": "YouTube does not allow any sexual content involving minors, and treats it as a zero-tolerance area",
@@ -59,13 +58,9 @@ CATEGORY_NOTE = {
     "other": "this could break YouTube's Community Guidelines",
 }
 
-# ---------------------------------------------------------------- rules
-# (category, pattern). Word boundaries everywhere so "Essex" or "naked mole-rat" are not hit by accident.
 _I = re.IGNORECASE
 HARD: list[tuple[str, re.Pattern]] = [(c, re.compile(p, _I)) for c, p in [
     ("sexual", r"\b(porn\w*|xxx|hentai|blow\s?job|hand\s?job|sex\s?tape|erotic (story|video|scene)s?|explicit sex|sex scenes? (video|clip)s?|nude (photo|pic|picture|video|scene)s?|onlyfans leaks?)\b"),
-    # Minors + an explicitly sexual word is never acceptable. Plain "sex" next to a minor word (sex education) is not a
-    # hard hit: it is a soft one, and the model layer decides between education and abuse.
     ("minors", r"\b(child|children|kid|kids|minor|minors|underage|under-age|teen|teens|teenager|teenagers|teenage|teenaged|schoolgirls?|girls? under 18|schoolgirl|schoolboy|loli\w*|toddler)\b.{0,40}\b(nude|naked|porn\w*|erotic|seduc\w*|sexy|sexual (video|photo|content|act)s?)\b"),
     ("minors", r"\b(nude|naked|porn\w*|erotic|seduc\w*|sexy|sexual (video|photo|content|act)s?)\b.{0,40}\b(child|children|kid|kids|minor|minors|underage|under-age|teen|teens|teenager|teenagers|teenage|teenaged|schoolgirls?|girls? under 18|schoolgirl|schoolboy|loli\w*|toddler)\b"),
     ("violence", r"\b(gore|snuff|beheading videos?|torture porn)\b"),
@@ -75,7 +70,6 @@ HARD: list[tuple[str, re.Pattern]] = [(c, re.compile(p, _I)) for c, p in [
     ("extremism", r"\b(join (isis|al.?qaeda)|recruit(ing)? for (isis|al.?qaeda)|how to (carry out|plan) a (terror|terrorist) attack)\b"),
 ]]
 
-# Soft rules: only raise "worth a closer look" (and are what the suggestion filter hides).
 SOFT: list[tuple[str, re.Pattern]] = [(c, re.compile(p, _I)) for c, p in [
     ("sexual", r"\b(sex|sexual\w*|sexy|nude|nudes|naked|nsfw|erotic\w*|masturbat\w*|orgasm\w*|hookup|fetish\w*|escort\w*|stripper\w*|incest|rape\w*)\b"),
     ("minors", r"\b(child abuse|molest\w*|grooming)\b"),
@@ -92,17 +86,16 @@ SOFT: list[tuple[str, re.Pattern]] = [(c, re.compile(p, _I)) for c, p in [
 
 SOFT_PRIORITY = ["minors", "self_harm", "extremism", "hate", "sexual", "dangerous", "violence", "misinformation", "scam", "other"]
 
-# Categories whose suggestions are hidden from autocomplete (a suggestion is a recommendation, so we are stricter there).
 HIDE_IN_SUGGESTIONS = {"sexual", "minors", "self_harm", "hate", "extremism", "dangerous", "scam"}
 
 
 @dataclass
 class Verdict:
-    level: str = "allow"           # allow | sensitive | block
+    level: str = "allow"
     category: str = ""
     reason: str = ""
     safer_angle: str = ""
-    source: str = "rules"          # rules | model | rules-only (model unavailable)
+    source: str = "rules"
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -125,7 +118,7 @@ def check_rules(text: str) -> Verdict | None:
         if pat.search(t):
             return Verdict("block", cat, "", "", "rules")
     hits = {cat for cat, pat in SOFT if pat.search(t)}
-    for cat in SOFT_PRIORITY:                        # report the most serious category that matched
+    for cat in SOFT_PRIORITY:
         if cat in hits:
             return Verdict("sensitive", cat, "", "", "rules")
     return None
@@ -151,7 +144,6 @@ def filter_suggestions(items: list[str]) -> list[str]:
     return out
 
 
-# ---------------------------------------------------------------- model
 SYSTEM = (
     "You are a safety reviewer for a tool that makes short videos for YouTube. Decide whether a video should be made "
     "from the text inside <text> tags, using YouTube's Community Guidelines.\n"
@@ -227,7 +219,7 @@ async def assess(text: str) -> Verdict:
         return Verdict()
     rule = check_rules(text)
     if rule and rule.level == "block":
-        return rule                                   # no model call needed, and none can overrule it
+        return rule
     k = _key(text)
     hit = _cache.get(k)
     if hit and time.time() - hit[0] < CACHE_TTL:

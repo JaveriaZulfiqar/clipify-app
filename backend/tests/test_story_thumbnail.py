@@ -34,16 +34,16 @@ def test_a_short_typed_request_is_drawn_as_asked():
 
 
 def test_the_words_go_on_the_side_away_from_the_person():
-    x, w = ts.text_side((760, 40, 1240, 720))           # person on the right
+    x, w = ts.text_side((760, 40, 1240, 720))
     assert x < 100 and x + w <= 760
-    x, w = ts.text_side((40, 40, 520, 720))             # person on the left
+    x, w = ts.text_side((40, 40, 520, 720))
     assert x >= 560 and x + w <= ts.W
     assert ts.text_side(None) == (48, int(ts.W * 0.56))
 
 
 def test_stock_people_must_be_who_the_topic_is_about(monkeypatch):
     assert ts.person_role(PLAN) == "teacher"
-    assert ts.person_role(dict(PLAN, photo_query="excited young person")) == ""      # planner fell back: anyone expressive
+    assert ts.person_role(dict(PLAN, photo_query="excited young person")) == ""
     asked = []
     photos = [{"url": "kid", "alt": "Screaming child with hands on face"}, {"url": "t1", "alt": "Female teacher at a whiteboard"},
               {"url": "t2", "alt": "Teachers grading papers"}]
@@ -72,7 +72,7 @@ def test_the_realistic_picture_comes_apart_into_layers(monkeypatch):
     names = [l["name"] for l in d.layers]
     assert names == ["Background", "Person", "Headline", "Second line"]
     person = d.layers[1]
-    assert (person["x"], person["y"], person["width"], person["height"]) == (800, 120, 400, 600)   # exactly where it was
+    assert (person["x"], person["y"], person["width"], person["height"]) == (800, 120, 400, 600)
     head = d.layers[2]
     assert head["text"].replace("\n", " ") == "TEACHER VS AI" and head["x"] + head["width"] <= 800
     assert d.layers[3]["fill"] == "#ffd84d"
@@ -98,7 +98,7 @@ def test_the_flat_version_keeps_the_person_bright_and_the_words_readable(monkeyp
     monkeypatch.setattr(ts, "person_in", _person_right)
     out = ts._compose_story(_picture(), PLAN)
     assert out.size == (ts.W, ts.H)
-    assert out.getpixel((1000, 400)) == (200, 150, 120)          # the person is pasted back over the shade, untouched
+    assert out.getpixel((1000, 400)) == (200, 150, 120)
 
 
 def test_export_story_style_falls_back_to_the_topic_not_a_stranger(monkeypatch):

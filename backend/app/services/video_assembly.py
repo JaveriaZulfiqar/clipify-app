@@ -47,16 +47,14 @@ from app.services.video_editing import Scene, scene_text as _scene_text
 
 FFMPEG = shutil.which("ffmpeg") or "ffmpeg"
 
-# Amber/near-black brand palette (matches frontend/src/index.css), cycled per
-# scene as the fallback when no stock clip is available for it.
 BACKGROUND_COLORS = [
-    (10, 10, 10),     # near-black
-    (245, 158, 11),   # amber (primary)
-    (16, 24, 20),      # deep green-black
-    (40, 26, 6),       # warm dark brown
+    (10, 10, 10),
+    (245, 158, 11),
+    (16, 24, 20),
+    (40, 26, 6),
 ]
 
-FRAME_SIZE = (1080, 1920)  # 9:16 — matches visual_effects.py's aspect crop target
+FRAME_SIZE = (1080, 1920)
 
 
 def _fit_vertical(clip):
@@ -92,7 +90,6 @@ def _stock_candidates(text: str, query: str | None) -> list[dict]:
     """Stock clips for a scene, best first: the planned query's results, then (re-ranked) the scene's own words."""
     candidates = stock_footage.find_videos(query) if query else []
     if clip_rerank.enabled():
-        # The same pool the human-rated benchmark used: the planned query's results plus the scene's own words' results.
         seen = {c["id"] for c in candidates}
         candidates += [c for c in stock_footage.find_videos(text) if c["id"] not in seen]
         candidates = clip_rerank.rerank(text, candidates)
@@ -133,8 +130,6 @@ def generate_segment_clip(
                 pass
     skip = skip_ids or set()
     candidates = _stock_candidates(text, query)
-    # `avoid_ids`: clips already used earlier in this video — preferred last, so one clip does not appear twice when a
-    # fresh alternative exists.
     for cand in stock_footage.prefer_unused(candidates, skip, avoid_ids or set()):
         try:
             dest = work_dir / f"stock_{cand['id']}.mp4"
@@ -156,7 +151,7 @@ def generate_segment_clip(
     return clip
 
 
-PRESENTER_CARD = 460  # px, square talking-head card
+PRESENTER_CARD = 460
 
 
 def _presenter_card(scene: Scene, work_dir: Path, portrait_path: str, voiceover_path: str, presenter_style: str, fast: bool = False):
@@ -268,7 +263,6 @@ def photo_slots(subjects: list) -> list[int]:
             break
         if not chosen or i - chosen[-1] >= gap:
             chosen.append(i)
-    # Too few spread-out ones: fill with any non-adjacent named scene.
     for i in named:
         if len(chosen) >= budget:
             break
@@ -390,13 +384,12 @@ def _build_scenes_fast(scenes, wd: Path, visuals, slots, fade: float, scene_path
             fetch_pool.submit(_prefetch_candidates, _scene_text(sc), (visuals[i] if visuals and i < len(visuals) else {}).get("query"), wd)
             for i, sc in enumerate(scenes)
         ]
-        # Scenes about a named, real person or place show real photos of it (named_images.py) instead of stock strangers.
         subjects = [(visuals[i] if visuals and i < len(visuals) else {}).get("subject") for i in range(len(scenes))]
         chosen_photos = photo_slots(subjects)
         photo_jobs = {s: fetch_pool.submit(named_images.pictures_for, s, wd) for s in {subjects[i] for i in chosen_photos}}
 
         def work(i: int):
-            duration = slots[i] + (fade if i < len(scenes) - 1 else 0.0)   # the tail that the next scene fades in over
+            duration = slots[i] + (fade if i < len(scenes) - 1 else 0.0)
             try:
                 candidates = fetches[i].result(timeout=120)
             except Exception:  # noqa: BLE001
@@ -444,17 +437,12 @@ def assemble_scenes(
     fade = transitions.FADE_SECONDS if (transition == "crossfade" and len(scenes) > 1) else 0.0
     cuts = frame_cuts(scenes)
     fps = scene_render.FPS
-    slots = [(cuts[i + 1] - cuts[i]) / fps for i in range(len(scenes))]   # each scene's slot, without the cross-fade tail
-    # Plain footage scenes are built with FFmpeg alone; the MoviePy route below stays for the presenter and AI-video scenes. Only
-    # the fast route applies `grade` per scene: the caller must grade the finished video itself when this returns False first
-    # (see uses_fast_path).
+    slots = [(cuts[i + 1] - cuts[i]) / fps for i in range(len(scenes))]
     use_fast = uses_fast_path(ai_video_enabled, presenter_style, presenter_portrait_path, voiceover_path)
     card_future = None
     if use_fast:
         presenter_pool = ThreadPoolExecutor(max_workers=1)
         if presenter_style and presenter_portrait_path and voiceover_path:
-            # The talking head is made ONCE for the whole voice, while the scenes are being built (it used to be made scene by
-            # scene and composited in MoviePy, about two minutes slower). `presenter_audio`: the voice without music if there is one.
             card_future = presenter_pool.submit(presenter.generate_presenter_clip, presenter_audio or voiceover_path,
                                                 presenter_portrait_path, wd, presenter_style, presenter_fast)
         presenter_pool.shutdown(wait=False)
@@ -466,7 +454,7 @@ def assemble_scenes(
                 presenter_style=presenter_style, presenter_portrait_path=presenter_portrait_path, voiceover_path=voiceover_path,
                 presenter_slot=presenter_slot, presenter_fast=presenter_fast,
                 visual=visuals[i] if visuals and i < len(visuals) else None, avoid_ids=used_stock,
-                extend=fade if i < len(scenes) - 1 else 0.0,            # the tail that the next scene fades in over
+                extend=fade if i < len(scenes) - 1 else 0.0,
             )
             if getattr(clip, "stock_id", None):
                 used_stock.add(clip.stock_id)
@@ -484,10 +472,6 @@ def assemble_scenes(
             if on_progress:
                 on_progress(i + 1, len(scenes))
 
-    # Stream-copy concat — every scene file shares the same codec/fps/frame
-    # size (all normalized by _fit_vertical/ColorClip to FRAME_SIZE and
-    # written with the same encoder settings above), so this is a cheap
-    # container-level join, not a re-decode.
     joined_path = wd / "joined.mp4"
     if fade:
         transitions.crossfade_join(scene_paths, slots, fade, str(joined_path), FFMPEG)
@@ -512,16 +496,10 @@ def assemble_scenes(
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     audio_path = voiceover_path
     if sfx and sfx != "none":
-        # A sound effect on every cut, mixed under the voice. If anything goes wrong the plain voice is used, never a failed render.
         mixed = str(wd / "voice_with_sfx.mp3")
         if sfx_service.mix_into_voice(voiceover_path, [c / fps for c in cuts[:-1]], cuts[-1] / fps, sfx, sfx_volume,
                                       mixed, wd, FFMPEG):
             audio_path = mixed
-    # Mux the voiceover in a final pass. "-shortest" clamps to the shorter of
-    # video/audio — scene boundaries come from this same voiceover's word
-    # timings (video_editing.plan_scenes), so the two are already
-    # near-identical length; this only trims rounding drift, matching what
-    # the previous with_duration(audio.duration) call did.
     subprocess.run(
         [FFMPEG, "-y", "-i", str(joined_path), "-i", audio_path,
          "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-shortest", str(output_path)],

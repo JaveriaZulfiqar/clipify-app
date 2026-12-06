@@ -14,8 +14,6 @@ Object.defineProperty(window, "matchMedia", {
   }),
 });
 
-// Some Node versions ship their own incomplete `localStorage` global that hides jsdom's. Use a small in-memory one in tests so the
-// code under test sees the same Storage API a browser gives it.
 if (typeof localStorage === "undefined" || typeof localStorage.clear !== "function") {
   const data = new Map<string, string>();
   const memory: Storage = {

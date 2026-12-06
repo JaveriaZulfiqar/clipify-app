@@ -3,7 +3,6 @@
 The country is a plain ISO code the person picks (Settings or the Input page). Before they pick, the browser's time zone gives a first
 guess (Asia/Karachi -> PK); nothing is looked up from the person's network address and nothing is sent to a third party for this.
 """
-# code -> (name, YouTube interface language for search suggestions)
 COUNTRIES: dict[str, tuple[str, str]] = {
     "PK": ("Pakistan", "en"),
     "US": ("United States", "en"),

@@ -125,7 +125,7 @@ EFFECTS = {
 
 def to_wav(path: Path, sig: np.ndarray) -> None:
     peak = float(np.max(np.abs(sig))) or 1.0
-    pcm = np.clip(sig / peak * 0.7, -1, 1)          # about -3 dBFS
+    pcm = np.clip(sig / peak * 0.7, -1, 1)
     with wave.open(str(path), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)

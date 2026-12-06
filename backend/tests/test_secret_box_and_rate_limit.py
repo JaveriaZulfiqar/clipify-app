@@ -16,12 +16,12 @@ def test_round_trip_and_ciphertext_hides_the_value():
     enc = sb.encrypt("ya29.super-secret-token")
     assert enc.startswith(sb.PREFIX) and "super-secret" not in enc
     assert sb.decrypt(enc) == "ya29.super-secret-token"
-    assert sb.encrypt("x") != sb.encrypt("x")             # random each time (Fernet)
+    assert sb.encrypt("x") != sb.encrypt("x")
 
 
 def test_none_empty_and_legacy_plaintext_pass_through():
     assert sb.encrypt(None) is None and sb.encrypt("") == "" and sb.decrypt(None) is None
-    assert sb.decrypt("old-plain-token") == "old-plain-token"      # rows written before encryption still work
+    assert sb.decrypt("old-plain-token") == "old-plain-token"
     assert sb.encrypt(sb.encrypt("t")) == sb.encrypt("t") or sb.decrypt(sb.encrypt(sb.encrypt("t"))) == "t"
 
 
@@ -37,7 +37,7 @@ def test_dedicated_key_is_used_when_set(monkeypatch):
     monkeypatch.setenv("TOKEN_ENCRYPTION_KEY", Fernet.generate_key().decode())
     sb.reset()
     enc = sb.encrypt("t")
-    monkeypatch.setenv("SECRET_KEY", "changed")             # rotating the login secret must not break stored tokens
+    monkeypatch.setenv("SECRET_KEY", "changed")
     sb.reset()
     assert sb.decrypt(enc) == "t"
 
@@ -61,8 +61,8 @@ def test_rate_limit_memory_fallback_blocks_after_the_limit_and_recovers(monkeypa
     rl._memory.clear()
     t = 1000.0
     assert [rl.hit("k", 3, 10, now=t + i)[0] for i in range(4)] == [True, True, True, False]
-    assert rl.hit("other", 3, 10, now=t)[0] is True          # a different key is counted separately
-    assert rl.hit("k", 3, 10, now=t + 11)[0] is True         # the window has passed
+    assert rl.hit("other", 3, 10, now=t)[0] is True
+    assert rl.hit("k", 3, 10, now=t + 11)[0] is True
 
 
 def test_rate_limit_with_a_fake_redis_counts_per_window(monkeypatch):
@@ -74,7 +74,7 @@ def test_rate_limit_with_a_fake_redis_counts_per_window(monkeypatch):
     monkeypatch.setattr(rl, "_client", lambda: r)
     res = [rl.hit("u", 2, 60, now=120.0) for _ in range(3)]
     assert [x[0] for x in res] == [True, True, False] and res[2][1] == 60.0
-    assert rl.hit("u", 2, 60, now=181.0)[0] is True            # next window
+    assert rl.hit("u", 2, 60, now=181.0)[0] is True
 
 
 def test_dependency_raises_429_with_retry_after(monkeypatch):

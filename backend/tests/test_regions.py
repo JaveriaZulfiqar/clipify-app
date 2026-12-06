@@ -55,7 +55,7 @@ def test_chart_titles_are_requested_for_the_country_and_cached(monkeypatch, tmp_
     assert asyncio.run(trends.youtube_chart("tok", "pk")) == ["Big match highlights", "New drama ep 5"]
     assert calls[0]["regionCode"] == "PK" and calls[0]["chart"] == "mostPopular"
     assert asyncio.run(trends.youtube_chart("tok", "PK")) == ["Big match highlights", "New drama ep 5"]
-    assert len(calls) == 1                                    # second call came from the cache
+    assert len(calls) == 1
     assert "Pakistan" in trends.chart_text(["x"], "PK") and trends.chart_text([], "PK") == ""
 
 

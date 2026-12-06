@@ -19,16 +19,14 @@ cfg = json.load(open(sys.argv[1]))
 out = pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
 model_id = "Wan-AI/Wan2.1-T2V-1.3B-Diffusers"
 vae = AutoencoderKLWan.from_pretrained(model_id, subfolder="vae", torch_dtype=torch.float32)
-# The text encoder (UMT5) overflows in fp16, so it stays bf16; the video transformer runs in fp16 because a T4 (sm75) has no fused bf16
-# attention: with bf16 the first run tried to allocate a 9 GB attention matrix and ran out of memory.
 pipe = WanPipeline.from_pretrained(model_id, vae=vae, torch_dtype=torch.bfloat16)
 pipe.transformer.to(torch.float16)
 dtype = "transformer fp16 / text encoder bf16"
-if hasattr(pipe.vae, "enable_tiling"):          # diffusers 0.33.1's Wan VAE has no tiling switch (first Kaggle run crashed here)
+if hasattr(pipe.vae, "enable_tiling"):
     pipe.vae.enable_tiling()
-pipe.enable_model_cpu_offload()          # a 15 GB T4 cannot hold the text encoder and the video model together
+pipe.enable_model_cpu_offload()
 NEG = "blurry, distorted, deformed, low quality, watermark, text, subtitles, static"
-SIZES = [(cfg.get("height", 832), cfg.get("width", 480)), (576, 320)]   # second entry is the fallback if the first runs out of GPU memory
+SIZES = [(cfg.get("height", 832), cfg.get("width", 480)), (576, 320)]
 
 
 def render(prompt: str):

@@ -56,19 +56,9 @@ FRONTEND_URL         = os.getenv("FRONTEND_URL", "http://localhost:8080")
 REDIS_URL            = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 
 redis_client = redis_lib.from_url(REDIS_URL, decode_responses=True)
-LINK_TICKET_TTL = 300  # seconds
+LINK_TICKET_TTL = 300
 
 oauth = OAuth()
-# Incremental scopes on the same Google Cloud client used for login — Phase 1
-# added youtube.readonly (list channels); Phase 4 adds youtube.upload
-# (publish) and yt-analytics.readonly (Phase 5's stats pull) at once, so a
-# user who connects now only has to go through Google's consent screen once
-# rather than a second re-consent flow later just for analytics. youtube.force-ssl
-# was added later, specifically for thumbnails.set — youtube.upload alone
-# doesn't cover it — so an account connected before this line existed needs
-# one more reconnect to pick it up (needs_reauth won't flag this on its own
-# since the existing token is otherwise still valid; publish_video's thumbnail
-# attach will just fail with a scope error until then).
 YOUTUBE_SCOPES = (
     "openid email "
     "https://www.googleapis.com/auth/youtube.readonly "
@@ -85,10 +75,6 @@ oauth.register(
 )
 
 FACEBOOK_CONFIGURED = bool(FACEBOOK_APP_ID and FACEBOOK_APP_SECRET)
-# pages_show_list alone only lists Pages — actually publishing a Reel via
-# upload_reel's video_reels endpoint needs pages_manage_posts too, and Meta
-# only issues a Page token with that permission if it was in the scope the
-# user consented to here.
 FACEBOOK_SCOPES = "public_profile,pages_show_list,pages_manage_posts,pages_read_engagement,read_insights,pages_read_user_content"
 if FACEBOOK_CONFIGURED:
     oauth.register(
@@ -110,7 +96,7 @@ class AccountResponse(BaseModel):
     scopes: str | None
     needs_reauth: bool
     persona: str = ""
-    videos: int = 0                         # published through Clipify to this channel/Page
+    videos: int = 0
     last_published_at: datetime | None = None
 
 
@@ -143,11 +129,6 @@ def list_accounts(db: Session = Depends(get_db), user: User = Depends(get_curren
             external_page_id=a.external_page_id,
             display_name=a.display_name,
             scopes=a.scopes,
-            # YouTube: a missing refresh_token means publish will hard-fail next
-            # time regardless of what needs_reauth says, so surface it even if
-            # nothing has actually failed yet. Facebook has no refresh_token
-            # concept (long-lived page tokens instead) — its flag only ever
-            # comes from a real failure caught in publish_video.
             needs_reauth=(a.needs_reauth or (a.platform == "youtube" and not a.refresh_token)),
             persona=a.persona or "",
             videos=counts.get(a.id, (0, None))[0],
@@ -196,9 +177,6 @@ def delete_account(account_id: uuid.UUID, db: Session = Depends(get_db), user: U
         raise HTTPException(status_code=404, detail="Account not found")
     if account.user_id != user.id:
         raise HTTPException(status_code=403, detail="Not your account")
-    # Disconnecting removes the connection and its tokens, NOT what was already published: a published video keeps its record, its
-    # numbers and its audience analysis (account_id becomes empty; reconnecting re-attaches them). Only attempts that never reached
-    # the platform (pending, failed, scheduled) are removed, because they cannot be retried without an account.
     db.query(PublishJob).filter(PublishJob.account_id == account_id, PublishJob.status != PublishStatus.published).delete(synchronize_session=False)
     db.query(PublishJob).filter(PublishJob.account_id == account_id).update({PublishJob.account_id: None}, synchronize_session=False)
     db.delete(account)
@@ -251,11 +229,7 @@ async def youtube_redirect(request: Request, ticket: str):
     user_id = _consume_ticket(ticket)
     request.session["linking_user_id"] = user_id
     redirect_uri = f"{BACKEND_BASE_URL}/accounts/youtube/callback"
-    # access_type/prompt must be passed here: as client_kwargs they never reach Google's authorize URL, so no refresh token
-    # was ever returned (and every re-login showed "reconnect needed").
     return await oauth.google_youtube.authorize_redirect(
-        # select_account: Google always shows the account/channel chooser, so a second channel (another Google account or a Brand
-        # Account channel) can be added instead of silently reconnecting the first one.
         request, redirect_uri, access_type="offline", prompt="consent select_account", include_granted_scopes="true",
     )
 
@@ -299,9 +273,6 @@ async def youtube_callback(request: Request, db: Session = Depends(get_db)):
         if existing:
             existing.display_name = display_name
             existing.access_token = access_token
-            # Google only returns a refresh_token on first consent (or when
-            # forced via prompt=consent) — don't overwrite a previously
-            # stored one with a missing value on a routine re-auth.
             existing.refresh_token = token.get("refresh_token") or existing.refresh_token
             existing.token_expires_at = expires_at
             existing.scopes = YOUTUBE_SCOPES
@@ -353,11 +324,6 @@ async def facebook_callback(request: Request, db: Session = Depends(get_db)):
 
     short_lived_token = token["access_token"]
     async with httpx.AsyncClient(timeout=15) as client:
-        # The token authorize_access_token returns is a short-lived (~1-2hr)
-        # User token. Exchanging it for a long-lived (~60 day) User token
-        # before fetching Page tokens is what makes the resulting Page
-        # tokens themselves long-lived/non-expiring — skipping this step is
-        # why accounts previously needed reconnecting so often.
         exchange_resp = await client.get("https://graph.facebook.com/v18.0/oauth/access_token", params={
             "grant_type": "fb_exchange_token",
             "client_id": FACEBOOK_APP_ID,
@@ -377,7 +343,6 @@ async def facebook_callback(request: Request, db: Session = Depends(get_db)):
 
     pages = resp.json().get("data", [])
     if not pages:
-        # Say WHICH permissions Facebook granted, so "no Pages" can be told apart from "the Page was not ticked" (shown on the Accounts page).
         granted: list[str] = []
         declined: list[str] = []
         try:
@@ -388,7 +353,6 @@ async def facebook_callback(request: Request, db: Session = Depends(get_db)):
         except Exception as e:  # noqa: BLE001
             log.warning("facebook permission lookup failed: %s", str(e)[:120])
         log.warning("facebook connect returned no Pages; granted=%s declined=%s", granted, declined)
-        # Which profile signed in, which Pages it shares per permission, and what Facebook returns for them (no secrets are logged).
         try:
             async with httpx.AsyncClient(timeout=15) as client:
                 me = await client.get("https://graph.facebook.com/v18.0/me", params={"fields": "id,name", "access_token": access_token})
@@ -400,8 +364,6 @@ async def facebook_callback(request: Request, db: Session = Depends(get_db)):
             log.warning("facebook diag: me=%s granular_scopes=%s accounts=%s", me.text[:120], data.get("granular_scopes"), biz.text[:200])
         except Exception as e:  # noqa: BLE001
             log.warning("facebook diag failed: %s", str(e)[:120])
-        # Facebook remembers the choice made last time (no Page ticked) and would reuse it on every retry. Withdraw our own grant so
-        # the next "Connect Facebook" shows the full permission screens, including the Page picker.
         try:
             async with httpx.AsyncClient(timeout=15) as client:
                 revoked = await client.delete("https://graph.facebook.com/v18.0/me/permissions", params={"access_token": access_token})

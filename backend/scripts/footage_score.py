@@ -112,7 +112,6 @@ def main() -> None:
                 emb[v] = e
         tx = clip.text([sc["text"] for sc in scenes])
         sims = {sc["id"]: {v: round(float(tx[j] @ emb[v]), 4) for tag in ("baseline", "planned") for v in map(str, sc[tag])} for j, sc in enumerate(scenes)}
-        # floor: each sentence against a picture picked for a different scene
         rnd = random.Random(1)
         floor = [float(tx[j] @ emb[str(rnd.choice([v for o in scenes if o is not sc for v in o["planned"]] or ids))]) for j, sc in enumerate(scenes)]
         results[key] = {

@@ -11,13 +11,8 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 
 type NavItem = { title: string; url: string; icon: typeof LayoutDashboard; end?: boolean };
 
-// Grouped instead of one flat 11-item list — "Create" is the pipeline a
-// project moves through in order, "Manage" is everything else. Dashboard
-// stays outside both groups as the top-level landing point.
 const NAV_SECTIONS: { title: string | null; items: NavItem[] }[] = [
   { title: null, items: [{ title: "Dashboard", url: "/", icon: LayoutDashboard, end: true }] },
-  // Grouped the way the work happens: start a video, take it through the steps in order (same order as the step bar on
-  // each page), then the design tools used along the way.
   {
     title: "Start",
     items: [
@@ -125,7 +120,6 @@ function UserFooter({ collapsed }: { collapsed?: boolean }) {
 }
 
 interface AppSidebarProps {
-  /** Phone navigation sheet: controlled by DashboardLayout so the bottom "More" tab opens the same menu. */
   menuOpen?: boolean;
   onMenuOpenChange?: (open: boolean) => void;
 }
@@ -170,11 +164,6 @@ export function AppSidebar({ menuOpen, onMenuOpenChange }: AppSidebarProps = {})
         <div
           className={cn(
             "flex shrink-0 items-center border-b border-border",
-            // Collapsed rail is only 68px wide — the logo icon (32px) plus
-            // the toggle button plus px-4/gap-2 overflowed that and the
-            // button visually collided with the logo. Stacking them
-            // vertically instead of forcing them into one row gives each
-            // room without shrinking the logo mark.
             collapsed ? "h-auto flex-col gap-2 px-0 py-3" : "h-16 gap-2 px-4",
           )}
         >

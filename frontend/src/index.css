@@ -5,18 +5,9 @@
 @tailwind components;
 @tailwind utilities;
 
-/* CLIPIFY Design System — "Ember & Teal": a warm coral action color against
-   a cool charcoal ground, with teal as the secondary accent. Replaces the
-   old flat amber-on-near-black look (one hue doing every job — primary,
-   accent, status, sidebar — reads as unconsidered). Both themes are real,
-   independently tuned token sets, not one inverted into the other; which
-   one applies is controlled by the `dark` class on <html>, toggled by
-   ThemeContext and persisted to localStorage (see src/context/ThemeContext.tsx). */
-
 @layer base {
   :root {
-    /* Light theme "Navy & Mint" (the default): icy-white ground, white cards, midnight text, ink-navy actions and logo,
-       mint as the second colour (a deeper mint for text, a bright mint for decoration). No orange, violet or pink. */
+
     --background: 220 50% 97%;
     --foreground: 226 44% 14%;
 
@@ -69,7 +60,7 @@
   }
 
   .dark {
-    /* Dark theme — midnight navy ground; the navy accent is lifted to a bright blue so it reads on dark, mint stays mint. */
+
     --background: 226 40% 7%;
     --foreground: 220 30% 96%;
 
@@ -132,11 +123,8 @@
   h1, h2, h3 { font-family: 'Bricolage Grotesque', 'Plus Jakarta Sans', system-ui, sans-serif; letter-spacing: -0.01em; text-wrap: balance; }
 }
 
-/* A soft glow behind every page in the light theme (navy top right, mint lower left, sky blue at the bottom), so the ground is not flat.
-   Fixed, low contrast, behind the content; the dark theme keeps its plain charcoal. */
 @layer components {
-  /* Anything the person picks from: an outlined option, and the picked one solid navy with a ring, so it is obvious these are
-     choices and which one is on. */
+
   .opt { @apply border-2 border-primary/30 bg-card text-foreground hover:border-primary hover:bg-primary/5; }
   .opt-on { @apply border-primary bg-primary text-primary-foreground shadow-md ring-2 ring-primary/30 hover:bg-primary; }
   .opt-card { @apply border-2 border-primary/25 bg-card hover:border-primary hover:shadow-sm; }
@@ -151,7 +139,6 @@
   }
   .dark .app-ambient { background-image: none; }
 
-  /* White cards lift gently off the icy ground in light mode (a border alone looked flat). */
   :root:not(.dark) .bg-card.border,
   :root:not(.dark) .bg-card.rounded-xl,
   :root:not(.dark) .bg-card.rounded-2xl {
@@ -159,11 +146,6 @@
   }
 }
 
-/* Custom range-input track/thumb — `appearance-none` (used everywhere a
-   slider needs a themed track) strips ALL native rendering, including the
-   part `accent-color` would otherwise draw. Without an explicit track/thumb
-   here the input renders with no visible track at all (volume, brightness,
-   contrast, saturation sliders were all invisible, just an empty hit area). */
 input[type="range"] {
   height: 1.25rem;
   background: transparent;
@@ -199,7 +181,7 @@ input[type="range"]::-moz-range-thumb {
   box-shadow: 0 1px 4px hsl(var(--foreground) / 0.25);
   cursor: pointer;
 }
-/* A finger needs a bigger handle and a taller hit area than a mouse pointer does. */
+
 @media (pointer: coarse) {
   input[type="range"] { height: 2rem; }
   input[type="range"]::-webkit-slider-thumb { height: 26px; width: 26px; margin-top: -10px; }
@@ -212,9 +194,6 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   box-shadow: 0 0 0 3px hsl(var(--primary) / 0.35);
 }
 
-/* Respect the OS-level motion preference for the page-mount fade/slide-in
-   and any other animate-in usage — without this, users who've asked their
-   system to reduce motion still get it on every page navigation. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -224,11 +203,9 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   }
 }
 
-/* Video template previews (components/VideoTemplates.tsx) */
 @keyframes tplzoom { from { transform: scale(1); } to { transform: scale(1.12); } }
 @keyframes tplbar { from { width: 0%; } to { width: 100%; } }
 
-/* Landing page cartoons: a slow bob for the characters and a twinkle for the stars (stopped by the reduced-motion rule above). */
 @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
 @keyframes wave { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-14deg); } }
 @keyframes twinkle { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.8); } }

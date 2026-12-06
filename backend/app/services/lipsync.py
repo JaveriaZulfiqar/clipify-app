@@ -85,10 +85,10 @@ def melspectrogram(wav: np.ndarray) -> np.ndarray:
     wav = np.append(wav[0], wav[1:] - PREEMPH * wav[:-1]).astype(np.float32)
     pad = N_FFT // 2
     padded = np.pad(wav, (pad, pad), mode="reflect")
-    window = (0.5 - 0.5 * np.cos(2 * np.pi * np.arange(WIN) / WIN)).astype(np.float32)  # periodic hann
+    window = (0.5 - 0.5 * np.cos(2 * np.pi * np.arange(WIN) / WIN)).astype(np.float32)
     n_frames = 1 + (len(padded) - N_FFT) // HOP
     idx = np.arange(N_FFT)[None, :] + HOP * np.arange(n_frames)[:, None]
-    spec = np.abs(np.fft.rfft(padded[idx] * window, axis=1)).T  # (1 + n_fft/2, T)
+    spec = np.abs(np.fft.rfft(padded[idx] * window, axis=1)).T
     mel = _mel_basis() @ spec
     db = 20 * np.log10(np.maximum(1e-5, mel)) - REF_DB
     return np.clip((2 * MAX_ABS) * ((db - MIN_DB) / (-MIN_DB)) - MAX_ABS, -MAX_ABS, MAX_ABS).astype(np.float32)
@@ -167,8 +167,6 @@ def generate_talking_clip(audio_path: str, portrait_path: str, work_dir: Path, s
     try:
         import cv2
 
-        # fast: a smaller picture at 15 fps instead of 25 — roughly 3x quicker,
-        # visibly softer and a little less smooth.
         if fast:
             size, fps = min(size, 320), 15
         else:
@@ -194,10 +192,8 @@ def generate_talking_clip(audio_path: str, portrait_path: str, work_dir: Path, s
         face = cv2.resize(bgr[y1:y2, x1:x2], (96, 96)).astype(np.float32)
         masked = face.copy()
         masked[48:] = 0
-        vid6 = np.concatenate([masked, face], axis=2).transpose(2, 0, 1) / 255.0  # (6, 96, 96)
+        vid6 = np.concatenate([masked, face], axis=2).transpose(2, 0, 1) / 255.0
 
-        # fast mode runs the model on every 2nd frame and blends the frames in
-        # between — the model is what takes the time.
         step = 2 if fast else 1
         keys = list(range(0, n_frames, step))
         if keys[-1] != n_frames - 1:
@@ -209,14 +205,14 @@ def generate_talking_clip(audio_path: str, portrait_path: str, work_dir: Path, s
             if chunk.shape[1] < MEL_STEP:
                 chunk = mel[:, -MEL_STEP:]
             mels.append(chunk)
-        mels = np.stack(mels)[:, None, :, :].astype(np.float32)  # (N, 1, 80, 16)
+        mels = np.stack(mels)[:, None, :, :].astype(np.float32)
 
         patches = []
         batch = 32
         for b in range(0, len(keys), batch):
             m = mels[b : b + batch]
             v = np.repeat(vid6[None].astype(np.float32), len(m), axis=0)
-            out = session.run(None, {"mel": m, "vid": v})[0]  # (B, 3, 96, 96) in 0..1
+            out = session.run(None, {"mel": m, "vid": v})[0]
             patches.extend((out.transpose(0, 2, 3, 1) * 255.0).clip(0, 255).astype(np.uint8))
         if step > 1:
             full = []
@@ -228,9 +224,6 @@ def generate_talking_clip(audio_path: str, portrait_path: str, work_dir: Path, s
             patches = full
 
         bw, bh = x2 - x1, y2 - y1
-        # Only the lower face (mouth, jaw) takes the model's output: its 96 px
-        # patch is soft, so pasting the whole box blurred the eyes and made
-        # the face look like a sticker. A wide soft edge hides the seam.
         feather = np.zeros((bh, bw), np.float32)
         cv2.rectangle(feather, (bw // 7, int(bh * 0.52)), (bw - bw // 7, bh - bh // 12), 1.0, -1)
         feather = cv2.GaussianBlur(feather, (0, 0), max(bw // 9, 3))[..., None]
@@ -247,8 +240,6 @@ def generate_talking_clip(audio_path: str, portrait_path: str, work_dir: Path, s
         prev = None
         for n, patch in enumerate(patches):
             p = cv2.resize(patch, (bw, bh), interpolation=cv2.INTER_CUBIC).astype(np.float32)
-            # Temporal smoothing: the model flickers frame to frame, which
-            # reads as a wobbling chin; blend each patch with the last one.
             p = p if prev is None else 0.55 * p + 0.45 * prev
             prev = p
             frame = bgr.copy()

@@ -122,7 +122,7 @@ def test_key_terms_drop_words_about_the_look():
 
 def test_stock_photo_must_show_what_was_typed():
     got = ip.matching_stock([TANK, NO_ALT, TRUCK, CAN], "simple jerrycan")
-    assert [g["url"] for g in got] == ["can", "truck"]          # the tank and the undescribed photo are never used
+    assert [g["url"] for g in got] == ["can", "truck"]
     assert ip.matching_stock([TANK, NO_ALT], "simple jerrycan") == []
 
 

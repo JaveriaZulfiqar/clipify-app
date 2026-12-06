@@ -13,10 +13,8 @@ import threading
 log = logging.getLogger("uvicorn.error")
 
 MODEL_ID = os.getenv("CLIP_MODEL", "openai/clip-vit-base-patch32")
-# Raw cosine similarities are not comparable between sentences (a long description scores lower than a short one even when it fits
-# better), so the description is weighed against generic alternatives and the number is the share CLIP gives to the description.
 ALTERNATIVES = ["a blurry, dark or empty picture", "a generic stock photo unrelated to any topic", "plain text on a flat background"]
-LOGIT_SCALE = 100.0                # CLIP's own temperature
+LOGIT_SCALE = 100.0
 _lock = threading.Lock()
 _state: dict = {}
 
@@ -76,15 +74,13 @@ def relevance(images: list[bytes], description: str) -> list[float] | None:
             return None
         img = img / img.norm(dim=-1, keepdim=True)
         txt = txt / txt.norm(dim=-1, keepdim=True)
-        sims = img @ txt.T                                  # images x texts
+        sims = img @ txt.T
         return [to_percent([float(x) for x in row]) for row in sims]
     except Exception as e:  # noqa: BLE001
         log.warning("CLIP scoring failed: %s", str(e)[:160])
         return None
 
 
-# Things an image model draws instead of what was asked (a machine-gun request once came back as a tank). A picture "fits" when
-# CLIP finds the requested thing more likely than every one of these. Ones that share a word with the request are left out.
 CONFUSERS = [
     "a tank or armoured military vehicle", "a car or truck", "an airplane or helicopter", "a ship or boat", "a person",
     "a crowd of people", "a building or city street", "an empty landscape with no clear object", "an animal",

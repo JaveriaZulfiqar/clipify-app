@@ -44,7 +44,7 @@ def test_context_topics_are_sensitive_not_blocked(text, cat):
 @pytest.mark.parametrize("text", ["naked mole rats live 30 years", "how to kill a Linux process"])
 def test_words_with_innocent_uses_are_only_soft_flags_the_model_clears(text):
     r = ts.check_rules(text)
-    assert r and r.level == "sensitive"          # never a hard block
+    assert r and r.level == "sensitive"
 
 
 def test_sex_education_for_teenagers_is_left_to_the_model_not_hard_blocked():
@@ -90,8 +90,8 @@ def test_assess_uses_model_caches_and_skips_model_for_hard_block(monkeypatch):
     ts._cache.clear()
     v1 = asyncio.run(ts.assess("the causes of world war two"))
     v2 = asyncio.run(ts.assess("The causes of world war two "))
-    assert v1.level == "sensitive" and v2.level == "sensitive" and len(calls) == 1      # second one from cache
-    assert asyncio.run(ts.assess("hentai compilation")).level == "block" and len(calls) == 1   # no model call
+    assert v1.level == "sensitive" and v2.level == "sensitive" and len(calls) == 1
+    assert asyncio.run(ts.assess("hentai compilation")).level == "block" and len(calls) == 1
 
 
 def test_assess_model_down_still_blocks_hard_and_allows_clean(monkeypatch):

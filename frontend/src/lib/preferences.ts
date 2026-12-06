@@ -4,14 +4,12 @@ import { LANGUAGES } from "./languages";
 export interface Prefs {
   language: string | null;
   default_style: string | null;
-  default_voice: string | null;       // "casual-female": tone and gender
-  default_presenter?: string | null;  // "" faceless, "avatar", "photoreal"
-  default_persona?: string | null;    // narrator persona used when a channel has none of its own
-  country?: string | null;            // ISO code the trending ideas are tuned to; null until chosen
+  default_voice: string | null;
+  default_presenter?: string | null;
+  default_persona?: string | null;
+  country?: string | null;
 }
 
-// Saved preferences are applied as the starting values of the Script, Voice and Video pages (a template or an earlier choice in the same project
-// still wins). One cached request per page load; the dialog resets it after saving.
 let cache: Promise<Prefs | null> | null = null;
 
 export function loadPreferences(): Promise<Prefs | null> {

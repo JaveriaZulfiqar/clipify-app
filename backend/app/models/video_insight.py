@@ -17,14 +17,14 @@ class VideoInsight(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     publish_job_id = Column(UUID(as_uuid=True), ForeignKey("publish_jobs.id"), nullable=False, index=True)
     analyzed_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True)
-    comments_analyzed = Column(Integer, nullable=False, default=0)   # how many comments the model read
-    comments_total = Column(Integer, nullable=True)                  # the video's comment count when it was analysed
+    comments_analyzed = Column(Integer, nullable=False, default=0)
+    comments_total = Column(Integer, nullable=True)
     views = Column(Integer, nullable=True)
     likes = Column(Integer, nullable=True)
-    engagement_rate = Column(Float, nullable=True)                   # (likes + comments) / views
-    sentiment = Column(JSON, nullable=True)                          # {"positive": n, "neutral": n, "negative": n}
-    languages = Column(JSON, nullable=True)                          # {"en": n, "roman_ur": n, "ur": n, ...} of the comments read
-    themes = Column(JSON, nullable=True)                             # what commenters talk about
-    questions = Column(JSON, nullable=True)                          # what viewers ask or request
-    suggestions = Column(JSON, nullable=True)                        # advice for the next video
-    comparison = Column(JSON, nullable=True)                         # this video against the creator's earlier ones
+    engagement_rate = Column(Float, nullable=True)
+    sentiment = Column(JSON, nullable=True)
+    languages = Column(JSON, nullable=True)
+    themes = Column(JSON, nullable=True)
+    questions = Column(JSON, nullable=True)
+    suggestions = Column(JSON, nullable=True)
+    comparison = Column(JSON, nullable=True)

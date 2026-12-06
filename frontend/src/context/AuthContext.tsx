@@ -17,8 +17,6 @@ interface AuthContextType {
   logout: () => void;
   isAuthenticated: boolean;
   isLoading: boolean;
-  /** Re-fetches /auth/me — call after changing the avatar so the sidebar
-   * and everywhere else `user` is read picks up the change immediately. */
   refreshUser: () => Promise<void>;
 }
 
@@ -27,10 +25,6 @@ const AuthContext = createContext<AuthContextType | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
-  // Starts true so ProtectedRoute can wait for the initial token check
-  // instead of redirecting to /login before localStorage has even been read
-  // (that redirect used to fire on every first render/page refresh,
-  // regardless of whether a valid token existed).
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -43,12 +37,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // apiFetch (not raw fetch) — it reads the token from localStorage itself
-  // and always sends Accept: application/json, which nginx's routing now
-  // depends on to tell an API call apart from a real page navigation. A raw
-  // fetch() here was the actual cause of the "reconnect logs me out" bug:
-  // it got the SPA's HTML back instead of JSON, which threw inside the
-  // try/catch below and triggered logout().
   const fetchUser = async () => {
     try {
       const data = await apiFetch<User>("/auth/me");

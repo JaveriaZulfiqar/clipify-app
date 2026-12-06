@@ -19,7 +19,7 @@ def resp(payload):
 def fake_post_factory(calls):
     async def fake(client, payload):
         calls.append(payload)
-        if len(calls) == 1:   # round 1: the model asks for the tool
+        if len(calls) == 1:
             return resp({"choices": [{"message": {"role": "assistant", "content": None, "tool_calls": [
                 {"id": "t1", "type": "function", "function": {"name": "get_trends", "arguments": json.dumps({"query": "space"})}}]}}]})
         return resp({"choices": [{"message": {"content": "TITLE: Why the moon drifts\nHASHTAGS: #a #b\n---"}}]})

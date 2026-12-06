@@ -52,7 +52,7 @@ def test_good_reply_is_mapped_by_index_and_look_is_shared(monkeypatch):
     plan = scene_plan.plan_visuals(SCENES, "volcanoes")
     assert [p["query"] for p in plan] == ["underwater lava flow", "ash cloud over mountain", "calm volcanic landscape"]
     assert all(p["image"].endswith("warm documentary light") for p in plan)
-    assert seen["calls"] == 1  # one call for all scenes
+    assert seen["calls"] == 1
 
 
 def test_reply_wrapped_in_prose_is_still_parsed(monkeypatch):
@@ -77,7 +77,7 @@ def test_missing_scene_gets_none_but_plan_is_kept(monkeypatch):
 def test_mostly_empty_plan_is_rejected(monkeypatch):
     empty = json.dumps({"look": "x", "scenes": [{"i": 0, "query": "a b", "image": ""}]})
     reply(monkeypatch, empty)
-    assert scene_plan.plan_visuals(SCENES * 2) is None  # 1 of 6 filled
+    assert scene_plan.plan_visuals(SCENES * 2) is None
 
 
 def test_garbage_is_retried_once_then_gives_up(monkeypatch):

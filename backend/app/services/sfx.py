@@ -29,9 +29,8 @@ SFX_STYLES = [
 ]
 SFX_KEYS = {s["key"] for s in SFX_STYLES}
 
-# Effects must sit under the voice. 100 % on the slider is this much of the effect file's own level.
 MAX_GAIN = 0.55
-MIN_GAP_SECONDS = 0.8   # two cuts closer than this share one effect, so quick cuts do not turn into a rattle
+MIN_GAP_SECONDS = 0.8
 
 
 def available() -> list[dict]:
@@ -65,7 +64,6 @@ def build_track(times: list[float], total_seconds: float, key: str, volume: int)
     track = np.zeros(n, dtype=np.float32)
     effect = load_effect(key) * gain
     for t in times:
-        # the effect leads the cut a little, so the sound arrives with the new picture rather than after it
         start = max(0, int((t - 0.12) * SR))
         if start >= n:
             continue
@@ -92,8 +90,6 @@ def mix_into_voice(voice_path: str, scene_starts: list[float], total_seconds: fl
             return False
         track_path = Path(work_dir) / "sfx_track.wav"
         write_wav(track_path, build_track(times, total_seconds, key, volume))
-        # Two inputs, both running the whole length: amix halves the sum, so the volume(2) puts it back. The limiter keeps the
-        # sum from clipping where an effect lands on a loud syllable.
         subprocess.run(
             [ffmpeg, "-y", "-i", voice_path, "-i", str(track_path),
              "-filter_complex", "[0:a][1:a]amix=inputs=2:duration=first:dropout_transition=0,volume=2,alimiter=limit=0.95[out]",

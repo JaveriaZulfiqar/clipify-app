@@ -13,9 +13,6 @@ Audio is copied from the joined file, never re-encoded.
 import os
 import subprocess
 
-# A slower preset gives a smaller file for the same look but costs CPU time. superfast measured ~1.6x faster than veryfast on the
-# 2-CPU server for a file about a third larger at the same quality setting (CRF 23): the picture looks the same, YouTube
-# re-encodes it anyway. Set RENDER_PRESET=veryfast (or slower) on a bigger machine if file size matters more than speed.
 FINAL_PRESET = os.getenv("RENDER_PRESET", "superfast")
 FINAL_CRF = "23"
 GRADED_PRESET = "ultrafast"

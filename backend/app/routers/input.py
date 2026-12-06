@@ -50,7 +50,6 @@ async def submit_text(request: TextInputRequest, user: User = Depends(get_curren
     if not request.topic.strip():
         raise HTTPException(status_code=400, detail="Topic cannot be empty")
 
-    # Safety gate before the topic goes to the script engine (services/topic_safety.py).
     verdict = await topic_safety.assess(request.topic)
     if verdict.level == "block":
         raise HTTPException(status_code=422, detail=verdict.message())
@@ -73,9 +72,7 @@ async def submit_url(request: URLInputRequest, user: User = Depends(get_current_
         raise HTTPException(status_code=400, detail="URL cannot be empty")
     
     try:
-        # Public addresses only — see services/url_safety.py (SSRF guard).
         html = await url_safety.fetch_public_text(request.url)
-        # The article itself, without the site's menus and footers, turned into a short brief (services/article_extract.py).
         title, body = article_extract.extract(html)
         if len(body) < 80:
             raise ValueError("no readable article text on that page")
@@ -94,13 +91,8 @@ async def submit_url(request: URLInputRequest, user: User = Depends(get_current_
         raise HTTPException(status_code=400, detail=f"Could not fetch URL: {str(e)}")
 
 
-# ---------------------------------------------------------------- style references
-
 class CreatorRequest(BaseModel):
     url: str
-    # Optional: the spoken words of one of their videos, pasted by the user.
-    # YouTube blocks automatic transcript reads from servers like ours, so
-    # this is the reliable way to get word-level style matching.
     transcript_text: str = ""
 
 
@@ -120,8 +112,6 @@ async def reference_creator(data: CreatorRequest, db: Session = Depends(get_db),
     pasted = data.transcript_text.strip()[:8000]
     try:
         if not token and not key and pasted:
-            # No YouTube connection to look the channel up with — the pasted
-            # transcript alone is enough to describe how the creator writes.
             try:
                 _, handle = creator_style._channel_ref(data.url)
             except creator_style.CreatorError:

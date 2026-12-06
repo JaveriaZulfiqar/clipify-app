@@ -78,8 +78,6 @@ def _facebook_metric_value(item: dict):
     return (item.get("total_value") or {}).get("value")
 
 
-# Reel metrics are asked for ONE AT A TIME because Meta retires metric names without notice: a single rejected name must not
-# blank the others. Each row: (field we fill, metric names to try in order).
 FACEBOOK_METRICS = (
     ("views", ("blue_reels_play_count", "post_video_views")),
     ("watch_ms", ("post_video_avg_time_watched",)),
@@ -144,10 +142,6 @@ async def score_hook_strength(hook_text: str, topic: str) -> float:
             "model": "openai/gpt-oss-120b",
             "messages": [{"role": "user", "content": prompt}],
             "temperature": 0.3,
-            # gpt-oss is a reasoning model — it spends tokens on hidden
-            # reasoning before the answer, so a 10-token budget (fine for
-            # the old non-reasoning Llama model) left zero room for the
-            # actual number and returned empty content every time.
             "max_tokens": 100,
             "reasoning_effort": "low",
         })
@@ -157,7 +151,7 @@ async def score_hook_strength(hook_text: str, topic: str) -> float:
     try:
         return max(0.0, min(100.0, float("".join(c for c in text if c.isdigit() or c == "."))))
     except ValueError:
-        return 50.0  # neutral fallback if Groq didn't return a clean number
+        return 50.0
 
 
 async def fetch_youtube_top_comments(access_token: str, video_id: str, max_results: int = 20, order: str = "relevance") -> list[str]:

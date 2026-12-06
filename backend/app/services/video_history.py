@@ -181,7 +181,7 @@ async def refresh_stats(db: Session, job: PublishJob) -> bool:
 async def analyze_video(db: Session, user: User, job: PublishJob) -> VideoInsight:
     """Reads a published video's newest comments, compares its numbers with the creator's earlier videos, asks the model for
     an analysis and stores it. Comment reading is best-effort: with no token or no comments the analysis rests on the numbers."""
-    await refresh_stats(db, job)        # numbers as of now, not as of the last hourly poll
+    await refresh_stats(db, job)
     items = history_for_user(db, user, 50)
     current = next((i for i in items if i["publish_job_id"] == str(job.id)), None)
     if current is None:

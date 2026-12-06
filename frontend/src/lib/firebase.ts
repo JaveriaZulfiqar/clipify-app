@@ -15,7 +15,6 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
 export const auth = getAuth(app);
 
-// USER PROFILE
 export async function saveUserProfile(user: { uid: string; name: string; email: string; picture: string }) {
   await setDoc(doc(db, "users", user.uid), {
     ...user,
@@ -29,7 +28,6 @@ export async function getUserProfile(uid: string) {
   return snap.exists() ? snap.data() : null;
 }
 
-// SAVE SCRIPT TO HISTORY
 export async function saveScriptToHistory(uid: string, data: {
   topic: string;
   script: string;
@@ -45,7 +43,6 @@ export async function saveScriptToHistory(uid: string, data: {
   });
 }
 
-// GET SCRIPT HISTORY
 export async function getScriptHistory(uid: string) {
   const q = query(
     collection(db, "scripts"),
@@ -56,7 +53,6 @@ export async function getScriptHistory(uid: string) {
   return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }
 
-// SAVE VOICE TO HISTORY
 export async function saveVoiceToHistory(uid: string, data: {
   script: string;
   tone: string;
@@ -72,7 +68,6 @@ export async function saveVoiceToHistory(uid: string, data: {
   });
 }
 
-// GET VOICE HISTORY
 export async function getVoiceHistory(uid: string) {
   const q = query(
     collection(db, "voiceovers"),
@@ -83,7 +78,6 @@ export async function getVoiceHistory(uid: string) {
   return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }
 
-// SAVE USER PREFERENCES
 export async function saveUserPreferences(uid: string, prefs: {
   language?: string;
   defaultStyle?: string;
@@ -95,7 +89,6 @@ export async function saveUserPreferences(uid: string, prefs: {
   }, { merge: true });
 }
 
-// GET USER PREFERENCES
 export async function getUserPreferences(uid: string) {
   const snap = await getDoc(doc(db, "preferences", uid));
   return snap.exists() ? snap.data() : null;

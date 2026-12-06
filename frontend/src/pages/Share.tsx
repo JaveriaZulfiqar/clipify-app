@@ -5,8 +5,6 @@ import { API_BASE_URL } from "@/lib/apiClient";
 
 type View = { title: string; platform: string; script: string; hooks: string[]; has_video: boolean };
 
-// Public, read-only page for a share link. No sign-in. The API only answers requests that say they want JSON (nginx routes on it), so the
-// video is fetched as a blob with that header instead of being put in a <video src>.
 const Share = () => {
   const { token } = useParams();
   const [view, setView] = useState<View | null>(null);

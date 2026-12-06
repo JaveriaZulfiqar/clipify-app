@@ -67,7 +67,6 @@ const Templates = () => {
   };
 
   useEffect(() => { load(); }, []);
-  // Real clips for the ready-made template cards; without them the cards keep their colour preview.
   useEffect(() => {
     apiFetch<Record<string, TemplateFootage>>("/templates/previews").then(setFootage).catch(() => { /* colour previews */ });
   }, []);
@@ -76,9 +75,6 @@ const Templates = () => {
     setError("");
     setApplying(t.id);
     try {
-      // Starting from a template is always a fresh project — see Input.tsx
-      // for why this reset matters (otherwise a stale projectId gets reused
-      // and this silently becomes a new version of an old project instead).
       startNewProject(topic ? { topic } : {});
       apiFetch(`/templates/${t.id}/use`, { method: "POST" }).catch(() => { /* a counter, never a reason to stop */ });
       await ensureProjectId(topic || t.name, t.platform === "youtube" ? "YouTube Shorts" : "Facebook Reels");

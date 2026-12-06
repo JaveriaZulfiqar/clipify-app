@@ -18,7 +18,6 @@ out = pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
 import perth  # noqa: E402
 
 if perth.PerthImplicitWatermarker is None:
-    # resemble-perth sets this to None when `pkg_resources` cannot be imported (setuptools 81+ removed it). The fix is `setuptools<81` in the venv.
     sys.exit("perth watermarker missing: install 'setuptools<81' into this venv (see the notebook cell) and run again")
 model = ChatterboxTTS.from_pretrained(device="cuda")
 gap = torch.zeros(int(0.22 * model.sr))

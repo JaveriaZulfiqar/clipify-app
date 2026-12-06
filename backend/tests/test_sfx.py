@@ -74,7 +74,6 @@ def test_real_mix_keeps_the_voice_length_and_adds_sound_at_the_cut(tmp_path):
     ok = sfx.mix_into_voice(str(voice), [0.0, 3.0], 6.0, "hit", 80, str(out), tmp_path)
     assert ok and out.exists()
     assert _duration(out) == pytest.approx(6.0, abs=0.15)
-    # Louder around the cut than the same stretch of the plain tone
     def rms(path, start, dur):
         r = subprocess.run(["ffmpeg", "-ss", str(start), "-t", str(dur), "-i", str(path), "-af", "volumedetect", "-f", "null", "-"],
                            capture_output=True, text=True).stderr
@@ -91,5 +90,5 @@ def test_mix_failure_returns_false_and_leaves_no_output(tmp_path):
 
 
 def test_nothing_to_do_returns_false_without_touching_ffmpeg(tmp_path):
-    assert sfx.mix_into_voice("x.mp3", [0.0], 6.0, "pop", 50, str(tmp_path / "o.mp3"), tmp_path) is False   # a single scene has no cut
-    assert sfx.mix_into_voice("x.mp3", [0.0, 3.0], 6.0, "pop", 0, str(tmp_path / "o.mp3"), tmp_path) is False   # volume zero
+    assert sfx.mix_into_voice("x.mp3", [0.0], 6.0, "pop", 50, str(tmp_path / "o.mp3"), tmp_path) is False
+    assert sfx.mix_into_voice("x.mp3", [0.0, 3.0], 6.0, "pop", 0, str(tmp_path / "o.mp3"), tmp_path) is False

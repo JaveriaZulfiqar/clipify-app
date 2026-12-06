@@ -22,7 +22,7 @@ def test_chunks_are_about_nine_words_and_lose_nothing():
 
 
 def test_short_tail_is_merged_into_previous_chunk():
-    parts = fe.chunks(" ".join(f"w{i}" for i in range(20)))  # 9 + 9 + 2 → tail merged
+    parts = fe.chunks(" ".join(f"w{i}" for i in range(20)))
     assert [len(p.split()) for p in parts] == [9, 11]
 
 

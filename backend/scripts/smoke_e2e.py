@@ -42,7 +42,6 @@ client = httpx.Client(base_url="http://localhost:8000", timeout=900,
                       headers={"Authorization": "Bearer " + create_access_token({"sub": sub, "email": user.email, "name": "Smoke"})})
 
 try:
-    # ---------------------------------------------------------------- 1. SSRF
     print("\n-- 1. SSRF guard on /input/submit-url", flush=True)
     body = {"platform": "youtube", "tone": "casual", "speed": "1"}
     for label, url in [
@@ -55,7 +54,6 @@ try:
     r = client.post("/input/submit-url", json={**body, "url": "https://example.com/"})
     ok("public page still works", r.status_code == 200 and "Example Domain" in r.text, f"{r.status_code} {len(r.text)} chars")
 
-    # ---------------------------------------------------------------- 1b. suggestions + safety gate
     print("\n-- 1b. autocomplete and topic safety gate", flush=True)
     t0 = time.time()
     r = client.get("/script/autocomplete", params={"q": "how to lea"})
@@ -83,7 +81,6 @@ try:
     ok("script/generate: sensitive topic gets a calm script and a notice", r.status_code == 200 and bool(body.get("safety_notice")), f"{r.status_code} notice={str(body.get('safety_notice'))[:100]}")
     ok("script response carries fact_check list", isinstance(body.get("fact_check"), list), f"fact_check={body.get('fact_check')}")
 
-    # ---------------------------------------------------------------- 1c. voice delivery
     print("\n-- 1c. voice: expressive vs standard delivery", flush=True)
     import tempfile
     from app.services import consistency as _c
@@ -100,7 +97,6 @@ try:
         ok(f"voice {mode}", rv.status_code == 200 and len(rv.content) > 20000 and durs[mode] > 5, f"{rv.status_code} {len(rv.content)} bytes {durs[mode]:.1f}s in {time.time() - t0:.1f}s")
     ok("expressive keeps pauses (longer than standard)", durs["expressive"] > durs["standard"], f"standard={durs['standard']:.1f}s expressive={durs['expressive']:.1f}s")
 
-    # ---------------------------------------------------------------- 2. publish claim
     print("\n-- 2. publish_video claim (real database)", flush=True)
     from app.tasks import publish_video
 
@@ -131,7 +127,6 @@ try:
         ok(f"{status.value} job is claimed and processed (fails at the missing file, as intended)",
            row.status == PublishStatus.failed and "skipped" not in str(er.result), f"status={row.status.value} error={str(row.error_message)[:80]}")
 
-    # ---------------------------------------------------------------- 2a. disconnecting a channel that has a published video
     print("\n-- 2a. disconnect an account that has stats and an analysis saved (was a 500: foreign key)", flush=True)
     from app.models import VideoInsight, VideoMetrics
     acct2 = Account(user_id=user.id, platform="youtube", external_page_id="smoke2", display_name="smoke2")
@@ -146,7 +141,6 @@ try:
        rd.status_code == 200 and db.query(Account).filter(Account.id == a2id).first() is None
        and db.query(VideoMetrics).filter(VideoMetrics.publish_job_id == pj2id).count() == 0, f"{rd.status_code} {rd.text[:100]}")
 
-    # ---------------------------------------------------------------- 2b. encryption at rest + rate limit
     print("\n-- 2b. tokens encrypted in the database; rate limit", flush=True)
     from sqlalchemy import text as _sql
     acct.refresh_token = "smoke-refresh-token-123"
@@ -161,7 +155,6 @@ try:
     ok("rate limit answers 429 with Retry-After after the limit", 429 in codes and codes.index(429) >= 20, f"first 429 at call {codes.index(429) + 1 if 429 in codes else None}, {codes.count(429)} limited")
     time.sleep(1)
 
-    # ---------------------------------------------------------------- 3. render
     if RENDER:
         print("\n-- 3. full render", flush=True)
         r = client.post("/projects", json={"title": "Smoke render", "platform": "youtube"})
@@ -192,7 +185,6 @@ try:
         ok("no plain-colour fallback scenes", q.get("fallback_scenes") == 0, f"fallbacks={q.get('fallback_scenes')} stock={q.get('stock_scenes')}")
         ok("video covers the voice (gap < 1 s)", (q.get("length_gap_s") or 0) < 1.0, f"gap={q.get('length_gap_s')}")
 
-        # ------------------------------------------------------------ 3-xf. cross-fade render: same length, extra cost measured
         if "--crossfade" in sys.argv:
             print("\n-- 3-xf. cross-fade transitions", flush=True)
             rx = client.post("/video/assemble", json={"project_id": pid, "caption_style": "bold", "caption_position": "bottom", "transition": "crossfade"})
@@ -208,7 +200,6 @@ try:
             ok("cross-fade render finished and passed the file validation", stx["status"] == "complete" and vx.get("passed") and qx.get("transition") == "crossfade", f"{round(time.time() - t0x)}s vs {q.get('length_gap_s')} hard-cut gap; transition={qx.get('transition')} problems={vx.get('problems')}")
             ok("cross-fade keeps the video in step with the voice (gap < 1 s)", (qx.get("length_gap_s") or 9) < 1.0, f"gap={qx.get('length_gap_s')} av_drift={(vx.get('checks') or {}).get('av_drift_s')}")
 
-        # ------------------------------------------------------------ 3b. thumbnails: candidates are valid and uploadable
         print("\n-- 3b. thumbnail candidates", flush=True)
         from app.services import storage as _st, thumbnail_checks as _tc, youtube_publish as _yp
         t0 = time.time()
@@ -229,7 +220,6 @@ try:
         ok("a 16:9 frame candidate exists", any(c["source"] == "frame" for c in cands), "")
         ok("layout templates survive the validator (at least 2 template candidates)", sum(1 for c in cands if c["source"].startswith("template:")) >= 2, f"sources={[c['source'] for c in cands]}")
 
-        # ------------------------------------------------------------ 3b2. publish saves the video's inputs (scheduled far ahead, then cancelled: nothing is uploaded)
         print("\n-- 3b2. publish snapshot of the video's inputs", flush=True)
         from datetime import datetime as _dt, timedelta as _td, timezone as _tz
         when = (_dt.now(_tz.utc) + _td(days=30)).replace(microsecond=0)
@@ -251,12 +241,11 @@ try:
                 rp = rp2
             ok("the scheduled publish can be cancelled", client.delete(f"/publish/{rp.json()[0]['publish_job_id']}").status_code == 200)
 
-        # ------------------------------------------------------------ 3c. read-only share link
         print("\n-- 3c. share link", flush=True)
         sh = client.post(f"/share/project/{pid}")
         tok = sh.json().get("token") if sh.status_code == 200 else None
         ok("owner can create a share link", sh.status_code == 200 and bool(tok), f"{sh.status_code}")
-        anon = httpx.Client(base_url="http://localhost:8000", timeout=120)          # no Authorization header: a stranger with the link
+        anon = httpx.Client(base_url="http://localhost:8000", timeout=120)
         v = anon.get(f"/share/view/{tok}")
         vj = v.json() if v.status_code == 200 else {}
         ok("a stranger with the link sees title, script and hooks", v.status_code == 200 and vj.get("title") == "Smoke render" and len(vj.get("script", "")) > 50 and vj.get("has_video"), f"{v.status_code} {str(vj)[:100]}")
@@ -269,7 +258,6 @@ try:
         ok("a new link replaces the old one", anon.get(f"/share/view/{tok}").status_code == 404 and anon.get(f"/share/view/{sh2.json()['token']}").status_code == 200)
         client.delete(f"/share/project/{pid}")
         ok("revoking stops the link working", anon.get(f"/share/view/{sh2.json()['token']}").status_code == 404)
-    # ---------------------------------------------------------------- 4. delete my account and data
     print("\n-- 4. delete my account and data", flush=True)
     from app.models import Artifact as _A, PipelineJob as _PJ
     del_sub = "del-" + uuid.uuid4().hex[:8]
@@ -293,7 +281,6 @@ try:
        and db.query(PublishJob).filter(PublishJob.project_id == dpid).count() == 0, f"{good.status_code} {good.text[:140]}")
     ok("the deleted person's old login no longer works", dclient.get("/auth/me").status_code in (401, 403, 404), "")
 
-    # ---------------------------------------------------------------- 5. Studio coach, save with score, prediction check
     print("\n-- 5. Studio: thumbnail coach, saving with its score; Analytics: prediction check", flush=True)
     import io
     import numpy as np
@@ -319,7 +306,6 @@ try:
     ok("prediction check answers and gives no verdict without enough videos", pc.status_code == 200 and pc.json()["summary"]["compared"] == 0 and "at least 3" in pc.json()["summary"]["note"], f"{pc.status_code} {pc.json()['summary'] if pc.status_code == 200 else pc.text[:120]}")
 
 finally:
-    # remove everything this run created
     try:
         db.rollback()
         pids = [p.id for p in db.query(Project).filter(Project.user_id == user.id).all()]

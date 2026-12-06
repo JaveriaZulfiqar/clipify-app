@@ -30,7 +30,6 @@ def search_photos(query: str, orientation: str, per_page: int = 12, page: int = 
             headers={"Authorization": PEXELS_API_KEY}, timeout=20,
         )
         resp.raise_for_status()
-        # Landscape pictures fill a whole 1280-wide thumbnail: the 940 px rendition looked soft once scaled up, so take the 2x one.
         size = "large2x" if orientation == "landscape" else "large"
         return [{"url": p["src"].get(size) or p["src"]["large"], "width": p["width"], "height": p["height"], "alt": p.get("alt") or ""}
                 for p in resp.json().get("photos", [])]
@@ -119,7 +118,7 @@ def cutout_person(image: Image.Image) -> Image.Image:
     out = session.run(None, {session.get_inputs()[0].name: arr.transpose(2, 0, 1)[None].astype(np.float32)})[0][0, 0]
     out = (out - out.min()) / (out.max() - out.min() + 1e-8)
     mask = Image.fromarray((out * 255).astype(np.uint8)).resize(rgb.size, Image.LANCZOS)
-    mask = mask.point(lambda v: 0 if v < 40 else min(255, int((v - 40) * 255 / 175)))  # firm up the edges
+    mask = mask.point(lambda v: 0 if v < 40 else min(255, int((v - 40) * 255 / 175)))
     rgba = rgb.convert("RGBA")
     rgba.putalpha(mask.filter(ImageFilter.GaussianBlur(1.2)))
     return rgba

@@ -29,8 +29,8 @@ def ids(report, status=None):
 def test_text_report_counts_words_and_feed_size():
     r = tc.text_report({"width": 1280, "layers": [text("STUDY LIKE ORCHESTRA", 160), text("FOCUS", 90)]})
     assert r["words"] == 4
-    assert r["smallest_px_in_feed"] == round(90 * 168 / 1280, 1)          # 11.8
-    assert r["needed_font_size"] == 77                                      # 10 px at feed size
+    assert r["smallest_px_in_feed"] == round(90 * 168 / 1280, 1)
+    assert r["needed_font_size"] == 77
 
 
 def test_text_report_ignores_hidden_and_empty_layers():

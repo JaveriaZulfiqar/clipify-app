@@ -27,41 +27,35 @@ class Template(Base):
     name = Column(String, nullable=False)
     description = Column(String, nullable=True)
 
-    # Script
     platform = Column(String, nullable=False, default="youtube")
     style = Column(String, nullable=False, default="storytelling")
     tone = Column(String, nullable=False, default="casual")
     duration = Column(String, nullable=False, default="60")
 
-    # Voice
     voice_gender = Column(String, nullable=False, default="female")
     voice_pitch = Column(String, nullable=False, default="normal")
     voice_speed = Column(String, nullable=False, default="1")
     bg_music = Column(Boolean, nullable=False, default=False)
     music_style = Column(String, nullable=True)
 
-    # Video Assembly
     brightness = Column(Float, nullable=False, default=0.0)
     contrast = Column(Float, nullable=False, default=1.0)
     saturation = Column(Float, nullable=False, default=1.0)
     zoom = Column(Boolean, nullable=False, default=True)
 
-    # Ready-made video templates (kind "video", migration 0022): a whole recipe someone can turn into a finished video with one topic
-    # and one click (Templates page). On top of the settings above they fix the script's shape and the video's look.
-    kind = Column(String, nullable=False, default="preset", server_default="preset")       # "preset" | "video"
+    kind = Column(String, nullable=False, default="preset", server_default="preset")
     category = Column(String, nullable=True)
-    script_format = Column(Text, nullable=True)        # how the script is laid out; sent to /script/generate as instructions
+    script_format = Column(Text, nullable=True)
     example_topic = Column(String, nullable=True)
-    caption_style = Column(String, nullable=True)      # "bold" | "classic"
-    caption_position = Column(String, nullable=True)   # "top" | "middle" | "bottom"
+    caption_style = Column(String, nullable=True)
+    caption_position = Column(String, nullable=True)
     caption_font = Column(String, nullable=True)
-    transition = Column(String, nullable=True)         # "none" | "crossfade"
-    sfx = Column(String, nullable=True)                # a key of services/sfx.SFX_KEYS, or "none"
-    accent = Column(String, nullable=True)             # colour of the card's preview
-    preview_url = Column(String, nullable=True)        # a real sample render, when one has been made
+    transition = Column(String, nullable=True)
+    sfx = Column(String, nullable=True)
+    accent = Column(String, nullable=True)
+    preview_url = Column(String, nullable=True)
 
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
-    # How many times people started a project from it (a plain counter, no per-person record): shown as "most used" on the page.
     use_count = Column(Integer, nullable=False, default=0, server_default="0")
     last_used_at = Column(DateTime(timezone=True), nullable=True)

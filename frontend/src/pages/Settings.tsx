@@ -28,8 +28,6 @@ const THEME_OPTIONS: { value: Theme; label: string; description: string; icon: t
   },
 ];
 
-// Kept in sync with backend/app/routers/auth.py's AVATAR_COLORS — the
-// backend rejects anything outside this list, so the two need to match.
 const AVATAR_COLORS = [
   "#e07a5f", "#3d9a8b", "#5b7fbf", "#c9a227",
   "#9b6bb3", "#5f9e5f", "#d1667f", "#6b8f9e",
@@ -47,10 +45,6 @@ const Settings = () => {
   const [copied, setCopied] = useState(false);
   const hasCustomAvatar = !!(user?.avatar_url || user?.avatar_color);
 
-  // Two-factor auth setup — a QR/secret only appears after "Enable" starts
-  // the flow (setup2fa), and totp_enabled (from useAuth) doesn't flip until
-  // /me/2fa/verify actually confirms a code, matching the backend's own
-  // "half-finished setup changes nothing" contract.
   const [twoFaStep, setTwoFaStep] = useState<"idle" | "setup" | "disable">("idle");
   const [qrUrl, setQrUrl] = useState("");
   const [secret, setSecret] = useState("");

@@ -29,28 +29,11 @@ import subprocess
 from app.services import image_gen, lipsync
 
 HF_TOKEN = os.getenv("HF_TOKEN")
-# vinthony/SadTalker (the original author's Space, and the one most
-# tutorials/docs link to) is currently in a broken BUILD_ERROR state —
-# confirmed via the HF Spaces runtime API, Sep 2026. This community fork
-# exposes the same /test API and was the one actually confirmed reachable
-# (its view_api() schema loads and its /test endpoint accepts real
-# requests) — swap via env var if this one goes down or turns out
-# unreliable on its free cpu-basic hardware tier; that's the tradeoff of
-# "free".
 HF_PRESENTER_SPACE = os.getenv("HF_PRESENTER_SPACE", "John6666/SadTalker")
 
-# "wav2lip" (default): real lip-sync run on this server's own CPU (lipsync.py)
-# when the portrait has a detectable face; otherwise "reactive" below.
-# "reactive": a local, zero-cost, GPU-free animation — the portrait
-# pulses and bobs with the loudness of that scene's real voiceover, with an
-# equalizer under it. It is NOT lip-sync; it's the podcast-avatar look, and it
-# always works. "lipsync": try the SadTalker Space first and only fall back to
-# reactive when it fails. Every free lip-sync Space tested (Oct 2026) was
-# broken, CPU-only (>6 min for 3s), or capped by the ~4 min/day free ZeroGPU
-# quota, so lip-sync is opt-in until a paid GPU is available.
 PRESENTER_MODE = os.getenv("PRESENTER_MODE", "wav2lip")
 
-PRESENTER_AVAILABLE = True  # the reactive renderer needs no credentials
+PRESENTER_AVAILABLE = True
 
 PRESENTER_STYLES = {
     "avatar": "a friendly cartoon-style illustrated avatar character, head and shoulders, facing camera, plain solid-color background",
@@ -58,8 +41,6 @@ PRESENTER_STYLES = {
 }
 DEFAULT_PRESENTER_STYLE = "avatar"
 
-# Character pack for the cartoon presenter: six fixed looks (skin, hair, shirt, background) so a channel can keep the same presenter in
-# every video. Drawn by our own code, so there is nothing to license. Without a choice the look is random for each video, as before.
 CHARACTERS = {
     "maya":  {"label": "Maya",  "skin": (241, 194, 160), "hair": (40, 30, 28),   "shirt": (200, 70, 80),   "bg": ((150, 80, 120), (60, 30, 70))},
     "omar":  {"label": "Omar",  "skin": (198, 150, 110), "hair": (30, 28, 26),   "shirt": (46, 110, 200),  "bg": ((70, 90, 150), (30, 40, 80))},
@@ -110,16 +91,16 @@ def _draw_avatar(seed_text: str, dest_path: Path) -> Path | None:
         for y in range(S):
             t = y / S
             d.line([(0, y), (S, y)], fill=tuple(int(bg_top[i] * (1 - t) + bg_bottom[i] * t) for i in range(3)))
-        d.ellipse((60, 380, 452, 760), fill=shirt)                      # shoulders
-        d.rectangle((216, 330, 296, 420), fill=tuple(int(c * 0.92) for c in skin))  # neck
-        d.ellipse((150, 70, 362, 190), fill=hair)                        # back hair
-        d.ellipse((156, 100, 356, 360), fill=skin)                       # head
-        d.pieslice((150, 80, 362, 260), 180, 360, fill=hair)             # fringe
-        for ex in (213, 299):                                            # eyes + brows
+        d.ellipse((60, 380, 452, 760), fill=shirt)
+        d.rectangle((216, 330, 296, 420), fill=tuple(int(c * 0.92) for c in skin))
+        d.ellipse((150, 70, 362, 190), fill=hair)
+        d.ellipse((156, 100, 356, 360), fill=skin)
+        d.pieslice((150, 80, 362, 260), 180, 360, fill=hair)
+        for ex in (213, 299):
             d.ellipse((ex - 14, 215, ex + 14, 245), fill=(255, 255, 255))
             d.ellipse((ex - 7, 221, ex + 7, 239), fill=(35, 30, 30))
             d.line((ex - 18, 200, ex + 18, 196), fill=hair, width=6)
-        d.arc((216, 262, 296, 322), 15, 165, fill=(150, 60, 60), width=6)  # smile
+        d.arc((216, 262, 296, 322), 15, 165, fill=(150, 60, 60), width=6)
         img.save(dest_path, "JPEG", quality=92)
         return dest_path
     except Exception:
@@ -140,19 +121,19 @@ def _avatar_base(seed_text: str):
         t = y / S
         d.line([(0, y), (S, y)], fill=tuple(int(bg_top[i] * (1 - t) + bg_bottom[i] * t) for i in range(3)))
     shade = tuple(int(c * 0.9) for c in skin)
-    d.ellipse((50, 390, 462, 780), fill=shirt)                                  # shoulders
-    d.polygon([(226, 400), (286, 400), (256, 445)], fill=tuple(int(c * 0.85) for c in shirt))  # collar
-    d.rectangle((216, 320, 296, 420), fill=shade)                              # neck
-    d.ellipse((140, 60, 372, 200), fill=hair)                                  # back hair
+    d.ellipse((50, 390, 462, 780), fill=shirt)
+    d.polygon([(226, 400), (286, 400), (256, 445)], fill=tuple(int(c * 0.85) for c in shirt))
+    d.rectangle((216, 320, 296, 420), fill=shade)
+    d.ellipse((140, 60, 372, 200), fill=hair)
     d.rectangle((140, 120, 160, 330), fill=hair)
     d.rectangle((352, 120, 372, 330), fill=hair)
-    for ex in (146, 366):                                                       # ears
+    for ex in (146, 366):
         d.ellipse((ex - 16, 215, ex + 16, 275), fill=skin)
-    d.ellipse((156, 100, 356, 365), fill=skin)                                  # head
-    d.pieslice((148, 76, 364, 270), 180, 360, fill=hair)                        # fringe
-    d.line((256, 262, 248, 290), fill=shade, width=4)                           # nose
+    d.ellipse((156, 100, 356, 365), fill=skin)
+    d.pieslice((148, 76, 364, 270), 180, 360, fill=hair)
+    d.line((256, 262, 248, 290), fill=shade, width=4)
     d.arc((240, 280, 272, 298), 20, 160, fill=shade, width=4)
-    for cx in (200, 312):                                                       # cheeks
+    for cx in (200, 312):
         d.ellipse((cx - 22, 280, cx + 22, 308), fill=(244, 160, 150))
     return img, hair, skin
 
@@ -181,7 +162,7 @@ def generate_avatar_clip(audio_path: str, seed_text: str, work_dir: Path) -> Pat
         smooth = 0.0
         for f, e in enumerate(env):
             t = f / REACTIVE_FPS
-            smooth = 0.55 * smooth + 0.45 * min(1.0, e * 1.25)   # mouth follows syllables, not flicker
+            smooth = 0.55 * smooth + 0.45 * min(1.0, e * 1.25)
             frame = base.copy()
             d = ImageDraw.Draw(frame)
             blink = (t % 3.4) < 0.14
@@ -236,13 +217,10 @@ def generate_presenter_portrait(style: str, dest_path: Path, character: str | No
     works; "photoreal" tries an image service (image_gen.py), then a clear
     stock portrait, and returns None if neither is available."""
     if style != "photoreal":
-        # Cartoon presenter: drawn and animated locally (generate_avatar_clip).
-        # Lip-syncing a flat illustration smears the mouth and chin, and an
-        # image service would spend the daily quota for a worse result.
         seed = f"{CHARACTER_PREFIX}{character}" if character in CHARACTERS else str(dest_path.parent)
         drawn = _draw_avatar(seed, dest_path)
         if drawn is not None and character in CHARACTERS:
-            dest_path.with_suffix(".character").write_text(seed)     # so every scene's clip is drawn with the same look
+            dest_path.with_suffix(".character").write_text(seed)
         return drawn
     prompt = PRESENTER_STYLES.get(style, PRESENTER_STYLES[DEFAULT_PRESENTER_STYLE])
     if image_gen.fetch_image(prompt, 512, 512, dest_path) is not None:
@@ -271,7 +249,6 @@ def generate_presenter_clip(audio_path: str, portrait_path: str, work_dir: Path,
         return generate_reactive_clip(audio_path, portrait_path, work_dir)
 
     try:
-        # `token`, not `hf_token` — see the matching note in ai_video.py.
         client = Client(HF_PRESENTER_SPACE, token=HF_TOKEN)
         result = client.predict(
             source_image=handle_file(portrait_path),
@@ -300,14 +277,10 @@ def generate_presenter_clip(audio_path: str, portrait_path: str, work_dir: Path,
         shutil.copy(clip_path, dest)
         return dest
     except Exception:
-        # Any failure collapses to "not available right now": Space asleep,
-        # its free CPU tier timing out on this request, its API changed, a
-        # network blip, or a generic AppError with no useful detail attached
-        # (all observed directly against the live Space).
         return generate_reactive_clip(audio_path, portrait_path, work_dir)
 
 
-REACTIVE_SIZE = (512, 512)  # a square card: video_assembly overlays it on the scene footage
+REACTIVE_SIZE = (512, 512)
 REACTIVE_FPS = 24
 
 
@@ -345,8 +318,6 @@ def generate_reactive_clip(audio_path: str, portrait_path: str, work_dir: Path) 
             return None
         W, H = REACTIVE_SIZE
         portrait = Image.open(portrait_path).convert("RGB")
-        # Some image services stamp a watermark in the bottom strip — crop a
-        # centred square from above it.
         pw, ph = portrait.size
         side = min(pw, int(ph * 0.92))
         left = (pw - side) // 2
@@ -363,9 +334,9 @@ def generate_reactive_clip(audio_path: str, portrait_path: str, work_dir: Path) 
         bars = 9
         for f, e in enumerate(env):
             t = f / REACTIVE_FPS
-            zoom = 1.0 + 0.06 * e                       # lean in on loud words
+            zoom = 1.0 + 0.06 * e
             cw, ch = int((W) / zoom), int((H) / zoom)
-            cx = (W + 80) // 2 + int(10 * math.sin(t * 1.3))   # slow sway
+            cx = (W + 80) // 2 + int(10 * math.sin(t * 1.3))
             cy = (H + 80) // 2 + int(8 * math.sin(t * 2.1) - 10 * e)
             frame = portrait.crop((cx - cw // 2, cy - ch // 2, cx - cw // 2 + cw, cy - ch // 2 + ch)).resize((W, H), Image.BILINEAR)
             d = ImageDraw.Draw(frame)

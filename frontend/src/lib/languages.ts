@@ -1,7 +1,3 @@
-// Shared between Script.tsx (sends the label — script.py interpolates it
-// straight into an LLM prompt as free text) and Voice.tsx (sends the code —
-// voice.py's LANGUAGE_VOICE_MAP is keyed by it) so both pickers offer the
-// same list from one source of truth.
 export interface LanguageOption {
   code: string;
   label: string;

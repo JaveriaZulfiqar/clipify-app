@@ -43,11 +43,6 @@ async def _post_groq(client: httpx.AsyncClient, payload: dict) -> httpx.Response
     return await llm_provider.post_chat(client, payload)
 
 
-# Conversational speech runs ~150 words/minute (~2.5 words/sec) — this is what
-# both the word-count target sent to the LLM and the estimated_duration shown
-# back to the user are anchored to. Previously this used a ~20 wpm assumption
-# (duration // 3), which under-sized scripts by roughly 7-8x: a "60 second"
-# request produced a script that actually read aloud in ~8 seconds.
 WORDS_PER_SECOND = 2.5
 
 
@@ -84,10 +79,9 @@ async def _call_mcp_tool(tool_name: str, arguments: dict, geo: str | None = None
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.DEVNULL,
-        env={**os.environ, "TRENDS_GEO": geo} if geo else None,      # the person's country (mcp_server.py reads TRENDS_GEO)
+        env={**os.environ, "TRENDS_GEO": geo} if geo else None,
     )
 
-    # MCP initialize handshake (initialize → initialized notification → tool call)
     init_req   = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
         "protocolVersion": "2024-11-05",
         "capabilities": {},
@@ -103,9 +97,6 @@ async def _call_mcp_tool(tool_name: str, arguments: dict, geo: str | None = None
     try:
         proc.stdin.write(payload)
         await proc.stdin.drain()
-        # Do NOT close stdin — closing it sends EOF which shuts the server down
-        # before the async tool call (Groq HTTP) completes.
-        # Instead, read stdout line-by-line until we get id=2 response, then kill.
 
         async def read_result():
             async for raw_line in proc.stdout:
@@ -118,7 +109,7 @@ async def _call_mcp_tool(tool_name: str, arguments: dict, geo: str | None = None
                         if "result" in msg:
                             content = msg["result"].get("content", [])
                             return content[0]["text"] if content else ""
-                        return ""  # error response
+                        return ""
                 except json.JSONDecodeError:
                     continue
             return ""
@@ -153,11 +144,10 @@ async def call_groq_with_mcp(messages: list, platform_label: str, state: dict | 
     }]
 
     async with httpx.AsyncClient(timeout=60) as client:
-        # Round 1 — Groq decides which tool to call
         r1 = await _post_groq(client, {
             "model": "openai/gpt-oss-120b", "messages": messages,
             "tools": MCP_TOOLS, "tool_choice": "required",
-            "temperature": 0.75, "max_tokens": 2048, "top_p": 0.9, "reasoning_effort": "low",   # only picks the tool: no long thinking
+            "temperature": 0.75, "max_tokens": 2048, "top_p": 0.9, "reasoning_effort": "low",
         })
         if r1.status_code != 200:
             raise RuntimeError(f"Groq error (round 1): {r1.text}")
@@ -167,7 +157,6 @@ async def call_groq_with_mcp(messages: list, platform_label: str, state: dict | 
         if not tool_calls:
             return assistant_msg.get("content", "")
 
-        # Round 2 — execute tool calls via real MCP server
         messages = messages + [assistant_msg]
         for tc in tool_calls:
             fn_name = tc["function"]["name"]
@@ -185,7 +174,6 @@ async def call_groq_with_mcp(messages: list, platform_label: str, state: dict | 
                     state["live"] = False
             messages.append({"role": "tool", "tool_call_id": tc["id"], "content": tool_result})
 
-        # Round 3 — Groq formats final response using tool results
         r2 = await _post_groq(client, {
             "model": "openai/gpt-oss-120b", "messages": messages,
             "temperature": 0.75, "max_tokens": 2048, "top_p": 0.9, "reasoning_effort": "low",
@@ -266,8 +254,8 @@ OUTPUT RULES
                     }
                 ],
                 "temperature": temperature,
-                "max_tokens": 2048,   # was 1024 — allows longer quality scripts
-                "top_p": 0.9,         # adds nucleus sampling for better variety
+                "max_tokens": 2048,
+                "top_p": 0.9,
             }
         )
         if response.status_code != 200:
@@ -286,12 +274,8 @@ class ScriptRequest(BaseModel):
     user_prompt: str = ""
     current_script: str = ""
     project_id:  str | None = None
-    # Style references from Content Studio (services/creator_style.py): how to
-    # write, never what to copy.
     reference_ids: list[str] = []
-    # How much a style reference may shape the script: light | balanced | strong.
     style_strength: str = "balanced"
-    # Who is speaking, e.g. "a friendly science teacher" (per page / channel voice). Treated as data, not instructions.
     persona: str = ""
 
 
@@ -302,11 +286,9 @@ class ScriptResponse(BaseModel):
     platform:           str
     word_count:         int
     estimated_duration: str
-    # Sensitive topic: a plain-language note for the person. Numbers and years the model wrote that nobody gave it —
-    # worth checking before publishing (the model can state wrong facts confidently).
     safety_notice:      str = ""
     fact_check:         List[str] = []
-    platform_note:      str = ""   # set when the length was changed to fit the platform
+    platform_note:      str = ""
 
 
 @router.get("/health")
@@ -337,13 +319,13 @@ TRENDING_TTL = 1800
 class TrendingRequest(BaseModel):
     query:    str
     platform: str = "youtube"
-    country:  str | None = None    # ISO code; empty = the person's saved country, then the default (services/regions.py)
+    country:  str | None = None
 
 
 class TrendingTopic(BaseModel):
     title:    str
     hashtags: List[str]
-    live_trends: bool = True   # False when the ideas were written without live trend data (the trends source did not answer)
+    live_trends: bool = True
 
 
 @router.post("/trending", response_model=List[TrendingTopic], dependencies=[Depends(rate_limit.limit("trending", 20, 60))])
@@ -352,7 +334,7 @@ async def get_trending_topics(data: TrendingRequest, user: User = Depends(get_cu
         raise HTTPException(status_code=400, detail="Query cannot be empty")
     rule = topic_safety.check_rules(data.query)
     if rule and rule.level == "block":
-        return []                                    # nothing is suggested around a refused topic
+        return []
     saved = db.query(Preference.country).filter(Preference.user_id == user.id).scalar()
     geo = regions.resolve(data.country, saved)
     cache_key = (data.query.strip().lower(), data.platform, geo)
@@ -369,8 +351,6 @@ async def get_trending_topics(data: TrendingRequest, user: User = Depends(get_cu
             except Exception as e:  # noqa: BLE001 - the chart is an extra; ideas are still written without it
                 log.warning("country chart skipped: %s", str(e)[:100])
 
-        # MCP-style: Llama receives the user query and tool definition,
-        # decides to call get_trends, backend executes it, Llama formats final response
         messages = [
             {
                 "role": "system",
@@ -390,8 +370,6 @@ HASHTAGS: #tag1 #tag2 #tag3 #tag4 #tag5
             }
         ]
 
-        # Groq's tool-calling occasionally errors or returns an unparseable
-        # answer; a second or third try nearly always succeeds.
         topics: List[TrendingTopic] = []
         last_err: Exception | None = None
         trend_state = {"live": True}
@@ -410,14 +388,13 @@ HASHTAGS: #tag1 #tag2 #tag3 #tag4 #tag5
             raise last_err or ValueError("No topics parsed from response")
         kept = set(topic_safety.filter_suggestions([t.title for t in topics]))
         topics = [t for t in topics if t.title in kept]
-        # Drop ad-style titles (services/hooks.py) when enough plain ones remain; they become the topic of the script.
         plain = [t for t in topics if hook_craft.weak_hook(t.title, check_length=False) is None]
         if len(plain) >= 8:
             topics = plain
         if not trend_state["live"]:
             for t in topics:
                 t.live_trends = False
-            return topics[:20]            # not cached: the next request should try the trends source again
+            return topics[:20]
         if len(_trending_cache) >= 200:
             _trending_cache.pop(next(iter(_trending_cache)))
         _trending_cache[cache_key] = (time.time(), topics[:20])
@@ -452,14 +429,12 @@ async def generate_script(
     if not data.topic.strip():
         raise HTTPException(status_code=400, detail="Topic cannot be empty")
 
-    # Safety gate: what the person typed is checked before any script is written (see services/topic_safety.py).
     verdict = await topic_safety.assess(f"{data.topic}\n{data.user_prompt}\n{data.persona[:200]}")
     if verdict.level == "block":
         raise HTTPException(status_code=422, detail=verdict.message())
 
     persona = persona_service.clean(data.persona)
 
-    # A length the platform does not allow is shortened to its limit; the person is told (platform_note in the response).
     try:
         seconds, platform_note = platform_rules.clamp_duration(data.platform, int(data.duration))
     except ValueError:
@@ -470,8 +445,8 @@ async def generate_script(
 
     try:
         is_enhance = bool(data.current_script.strip())
-        top_scripts: list[dict] = []  # only populated on the fresh-generation path below
-        ref_sources: list[str] = []   # likewise: transcripts of the style references
+        top_scripts: list[dict] = []
+        ref_sources: list[str] = []
 
         if is_enhance:
             enhance_instructions = data.user_prompt.strip() or "Improve the script for better engagement and clarity."
@@ -498,11 +473,6 @@ async def generate_script(
                 f"SCRIPT:\n[enhanced script here]\n\nHOOK_1:\n[first hook]\n\nHOOK_2:\n[second hook]\n\nHOOK_3:\n[third hook]"
             )
         else:
-            # Performance feedback loop — plain SQL retrieval (see
-            # feedback.py), not embeddings/RAG. Skips silently below the
-            # minimum published+measured history; no framework, no vector
-            # store, just this user's own best-performing past scripts fed
-            # in as few-shot context.
             feedback_context = ""
             top_scripts = get_top_performing_scripts(db, user.id)
             if top_scripts:
@@ -561,14 +531,11 @@ HOOK_3:
 [third alternative opening hook]
 """
 
-        # Generate, then check with plain code. A failed check (length, hooks,
-        # language, too close to a reference) triggers a rewrite that names the
-        # exact problem — passing runs make exactly one model call.
         handling = topic_safety.safe_handling(verdict)
         if handling:
             prompt += "\n\n" + handling
         target_words = target_word_count(data.duration)
-        best: tuple[str, list[str], list[str], float] | None = None  # script, hooks, problems, overlap
+        best: tuple[str, list[str], list[str], float] | None = None
         fixed_notes: list[str] = []
         attempts = 0
         extra = ""
@@ -579,7 +546,7 @@ HOOK_3:
             script = consistency.speakable(script)
             hooks = [consistency.speakable(h) for h in hooks]
             problems = consistency.check_script(script, hooks, target_words, data.language)
-            if (data.language or "").strip().lower() == "english":          # the cliché list is English
+            if (data.language or "").strip().lower() == "english":
                 problems += hook_craft.problems(hooks, script)
             ratio = creator_style.overlap_ratio(script, ref_sources) if (not is_enhance and ref_sources) else 0.0
             if topic_safety.check_output(script + " " + " ".join(hooks)):
@@ -598,8 +565,6 @@ HOOK_3:
         if topic_safety.check_output(script + " " + " ".join(hooks)):
             raise HTTPException(status_code=422, detail="The generated script contained content YouTube does not allow. Try rewording the topic.")
         fact_check = consistency.unverified_specifics(script + " " + " ".join(hooks), " ".join([data.topic, data.user_prompt, data.current_script, *ref_sources]))
-        # A rewrite that still misses a check is better than an error: the user
-        # can edit it, and the remaining problems are recorded below.
         if len(hooks) < 3:
             hooks = (hooks + [script.split(".")[0].strip()] * 3)[:3]
 
@@ -667,10 +632,7 @@ class HooksRequest(BaseModel):
     platform:   str = "youtube"
     tone:       str = "casual"
     language:   str = "English"
-    # Optional creator whose hook *style* to emulate (e.g. "MrBeast"). Style
-    # only — see the prompt below; the hooks are always original lines.
     style_of:   str = ""
-    # Hooks the user has already seen, so "regenerate" doesn't repeat them.
     exclude:    List[str] = []
     project_id: str | None = None
 
@@ -697,7 +659,6 @@ async def regenerate_hooks(
     if not data.topic.strip() and not data.script.strip():
         raise HTTPException(status_code=400, detail="Topic or script is required")
 
-    # A creator name is data, not instructions: collapse to one short line.
     creator = re.sub(r"\s+", " ", data.style_of).strip()[:80]
     style_block = (
         f"\nSTYLE: write the hooks in the signature hook style of the creator \"{creator}\" — their typical "
@@ -741,7 +702,6 @@ HOOK_3:
 
     try:
         hooks = [consistency.speakable(h) for h in _parse_hooks(await call_groq(prompt))]
-        # One rewrite when a hook is a cliché / too long, naming exactly what is wrong (plain-code check, services/hooks.py).
         weak = hook_craft.problems(hooks) if data.language.strip().lower() == "english" else []
         if weak and len(hooks) == 3:
             retry = await call_groq(prompt + "\n\nIMPORTANT — fix these problems from your previous attempt: " + "; ".join(weak) + ".", temperature=0.6)
@@ -765,8 +725,6 @@ HOOK_3:
                 query = query.filter((Artifact.platform == data.platform) | (Artifact.platform.is_(None)))
             latest = query.order_by(Artifact.version_number.desc()).first()
             if latest is not None:
-                # Reassigned (not mutated) so SQLAlchemy sees the JSON change;
-                # keeps the new hooks across a reload of the Script page.
                 latest.metadata_json = {**(latest.metadata_json or {}), "hooks": hooks, "hooks_style_of": creator or None}
                 db.commit()
 

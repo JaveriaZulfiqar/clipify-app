@@ -27,11 +27,8 @@ log = logging.getLogger("uvicorn.error")
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 MAX_ATTEMPTS = 3
-# A short per-minute limit clears in seconds, so waiting is fine. A daily quota says "try again in 1h..." and waiting for it would hang
-# the request: with a fallback configured we switch at once instead of sleeping.
 MAX_WAIT_SECONDS = 15.0
 
-# What actually happened since the process started: shown on the health page so an operator can see that the fallback was used.
 stats = {"groq_ok": 0, "groq_failed": 0, "fallback_ok": 0, "fallback_failed": 0, "last_fallback_at": None}
 
 
@@ -66,7 +63,7 @@ def wait_seconds_from_429(response: httpx.Response) -> float | None:
         return None
     message = error.get("message", "")
     if re.search(r"try again in \d+[hm]", message):
-        return None  # hours or minutes away: a daily or long limit
+        return None
     m = re.search(r"try again in ([\d.]+)s", message)
     return float(m.group(1)) + 0.5 if m else 2.0
 
@@ -121,7 +118,7 @@ async def post_chat(client: httpx.AsyncClient, payload: dict) -> httpx.Response:
             break
         wait = wait_seconds_from_429(response)
         if wait is None or wait > MAX_WAIT_SECONDS or attempt == MAX_ATTEMPTS - 1:
-            break  # a long limit, another kind of 429, or out of attempts
+            break
         await asyncio.sleep(wait)
 
     if response is not None and not should_fall_back(response):
@@ -142,7 +139,6 @@ async def post_chat(client: httpx.AsyncClient, payload: dict) -> httpx.Response:
             raise
         return response
     _note_fallback(fb.status_code == 200)
-    # If the fallback also failed, the caller sees Groq's error: it names the real problem (quota) and carries the wait time.
     return fb if fb.status_code == 200 or response is None else response
 
 

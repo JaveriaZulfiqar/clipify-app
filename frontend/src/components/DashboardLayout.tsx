@@ -7,11 +7,6 @@ interface DashboardLayoutProps {
   children: ReactNode;
 }
 
-/**
- * Page frame. Desktop: a navigation rail beside the page. Phone: a slim top bar, the page, then (stacked at the bottom, inside the
- * thumb's reach) the page's action bar and a tab bar. The action bar is an empty slot until a page's PageHeader fills it, and it
- * takes no space while empty.
- */
 export function DashboardLayout({ children }: DashboardLayoutProps) {
   useFirebaseSync();
   const [actionSlot, setActionSlot] = useState<HTMLElement | null>(null);

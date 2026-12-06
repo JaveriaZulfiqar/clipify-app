@@ -67,7 +67,7 @@ def test_snap_fixes_split_and_misheard_words():
     words = [W("landmass,", 0, 1), W("low", 1, 1.4), W("ih.", 1.4, 2), W("Second,", 2, 2.6), W("mind", 2.6, 3), W("-blowing", 3, 3.5), W("facts.", 3.5, 4)]
     fixed, _ = c.snap_to_script(words, "landmass, Lo'ihi. Second, mind-blowing facts.", min_ratio=0.4)
     assert fixed == 4 and [w.word for w in words] == ["landmass,", "Lo'ihi.", "Second,", "mind-blowing", "facts."]
-    assert words[1].start == 1 and words[1].end == 2.0  # timings kept
+    assert words[1].start == 1 and words[1].end == 2.0
 
 
 def test_snap_leaves_unrelated_words_alone():
@@ -90,8 +90,8 @@ def test_missing_tail_is_filled():
 
 def test_missing_tail_not_invented_when_implausible():
     words = [W("hello", 0, 1), W("there", 1, 2), W("friend", 2, 3)]
-    assert c.fill_missing_tail(words, "hello there friend hit subscribe now", 3.2) == 0   # no room
-    assert c.fill_missing_tail(words, "hello there friend hit subscribe now", 30.0) == 0  # far too much room
+    assert c.fill_missing_tail(words, "hello there friend hit subscribe now", 3.2) == 0
+    assert c.fill_missing_tail(words, "hello there friend hit subscribe now", 30.0) == 0
     assert len(words) == 3
 
 

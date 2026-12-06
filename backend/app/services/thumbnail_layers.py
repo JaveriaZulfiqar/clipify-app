@@ -98,7 +98,6 @@ def _background(background: Image.Image | None, dark: bool, tint: tuple = (30, 7
         return ts._dark_backdrop(None, tint).convert("RGB")
     if dark:
         return ts._dark_backdrop(background, tint).convert("RGB")
-    # Sharp, like the real thing: a blurred, darkened background is what made these look unlike real YouTube thumbnails.
     return ts._vignette(ts._boost(ts._cover(background, W, H)), 0.3)
 
 
@@ -117,10 +116,8 @@ def build(style: str, plan: dict, group: list, background: Image.Image | None) -
         x = int(W * 0.62 - big.width / 2)
         y = int(H * 0.42 - (face[1] + face[3] / 2 - bbox[1]) * scale) if face else int(H * 0.04)
         y = min(y, H - int(big.height * 0.55))
-        if face:                                   # the whole head stays in the frame ...
+        if face:
             y = max(y, int(14 - (face[1] - bbox[1] - face[3] * 0.55) * scale))
-        # ... and the body reaches past the bottom edge: a body that stopped mid-frame showed its flat cut (and the photo's floor
-        # under it) as a box below the person.
         y = max(y, H - big.height)
         framed = _with_outline(big, 14)
         d.image("Person", framed, x - 20, y - 20)
@@ -166,7 +163,7 @@ def build(style: str, plan: dict, group: list, background: Image.Image | None) -
             framed = _with_outline(c, 9)
             d.image(f"Person {idx + 1}", framed, cx - framed.width // 2, H - framed.height + 9)
 
-    else:  # "bignumber" and "photo": big hook on the left, person on the right
+    else:
         d.image("Background", _background(background, dark=False), 0, 0, opaque=True)
         d.shape("Left shade", "rect", 0, 0, W * 0.62, H, fill="#000000", stroke="#000000", opacity=0.45)
         cut = ts._trim(group[0][0])

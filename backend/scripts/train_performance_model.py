@@ -44,7 +44,7 @@ def load_rows(path: str) -> list[dict]:
                         dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
                         hour, weekday = dt.hour, dt.weekday()
                     except ValueError:
-                        try:                                   # a date without a time (13/11/2017): the weekday is known, the hour is not
+                        try:
                             weekday = datetime.strptime(raw, "%d/%m/%Y").weekday()
                         except ValueError:
                             pass
@@ -157,9 +157,6 @@ def main():
     best = min(results, key=lambda r: r["rmse"])
     for r in results:
         print(r)
-    # "Beats the baseline" = ranks held-out videos better than chance (Spearman above 0.1) AND has a smaller error than always answering
-    # "exactly the channel's usual". Bucket accuracy is printed beside its own baseline but is not the test: with most videos inside
-    # the near band, a ranking model can be clearly useful while the three-way label barely moves.
     beats = (best["spearman"] or 0) > 0.1 and best["rmse"] < best["rmse_baseline_zero"]
     verdict = ("The model beats the 'always near' baseline on held-out channels." if beats else
                "The model does NOT clearly beat the baseline on held-out channels: treat its output as weak.")
@@ -175,7 +172,6 @@ def main():
                        "The model does NOT clearly beat the baseline on held-out channels: treat its output as weak.")
             payload = pm.export_sklearn_gbt(_gbt().fit(X, y))
             payload["mean"] = X.mean(axis=0).tolist()
-            # 101 quantiles of the held-out predictions: lets the app say where a new title's score falls among tested titles
             payload["quantiles"] = [round(float(q), 4) for q in np.quantile(gb["_pred"], np.linspace(0, 1, 101))]
     except ImportError:
         print("scikit-learn is not installed: using ridge only")

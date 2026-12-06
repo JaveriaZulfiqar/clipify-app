@@ -30,7 +30,7 @@ _cache: dict[tuple[str, str], tuple[float, list[str]]] = {}
 async def autocomplete(prefix: str, lang: str = "en") -> list[str]:
     q = " ".join((prefix or "").split())[:80]
     blocked = topic_safety.check_rules(q)
-    if len(q) < MIN_CHARS or (blocked and blocked.level == "block"):   # a hard-blocked prefix gets no suggestions
+    if len(q) < MIN_CHARS or (blocked and blocked.level == "block"):
         return []
     key = (q.lower(), lang)
     hit = _cache.get(key)

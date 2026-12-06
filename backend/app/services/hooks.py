@@ -73,7 +73,7 @@ def problems(hooks: list[str], script: str = "") -> list[str]:
             out.append(f"HOOK_{i} (\"{h[:60]}\") is weak: {why} — rewrite it")
     if script:
         opening = first_sentence(script)
-        why = weak_hook(opening, check_length=False)   # an opening sentence may run long; only the habits are checked
+        why = weak_hook(opening, check_length=False)
         if why:
             out.append(f"the script's opening line (\"{opening[:60]}\") is weak: {why} — rewrite the opening")
     return out

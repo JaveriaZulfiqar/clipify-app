@@ -33,13 +33,11 @@ def upload_video(
             "title": title[:100],
             "description": description[:5000],
             "tags": tags or [],
-            "categoryId": "22",  # People & Blogs — reasonable default for short-form content
+            "categoryId": "22",
         },
         "status": {
             "privacyStatus": privacy_status,
             "selfDeclaredMadeForKids": False,
-            # YouTube's "altered or synthetic content" disclosure — set when
-            # the video has an AI presenter or AI-generated scenes.
             "containsSyntheticMedia": contains_synthetic_media,
         },
     }
@@ -77,7 +75,7 @@ def explain_thumbnail_error(err: Exception) -> str:
     return THUMBNAIL_PREFIX + text[:600]
 
 
-MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024 - 64 * 1024   # YouTube's limit for thumbnails.set is 2 MB; stay a little under it
+MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024 - 64 * 1024
 
 
 def prepare_thumbnail(image_bytes: bytes) -> tuple[bytes, str]:

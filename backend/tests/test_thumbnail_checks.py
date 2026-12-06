@@ -18,7 +18,7 @@ def good(w=1280, h=720):
     for i in range(14):
         x, y = (i * 97) % (w - 260), (i * 61) % (h - 260)
         d.ellipse([x, y, x + 190, y + 190], fill=((i * 40) % 255, (i * 90) % 255, (i * 150) % 255), outline=(0, 0, 0), width=6)
-    d.rectangle([int(w * 0.8), int(h * 0.86), w, h], fill=(40, 40, 60))      # calm corner
+    d.rectangle([int(w * 0.8), int(h * 0.86), w, h], fill=(40, 40, 60))
     return img
 
 
@@ -61,7 +61,7 @@ def test_blur_darkness_and_busy_corner_are_warnings_not_failures():
     blurred = tc.check_thumbnail(png(good().filter(ImageFilter.GaussianBlur(14))))
     assert "soft" in ids(blurred, "warn") and blurred.passed
     night = Image.new("RGB", (1280, 720), (0, 0, 0))
-    ImageDraw.Draw(night).rectangle([500, 250, 700, 450], fill=(255, 255, 255))     # a dark scene with one bright subject
+    ImageDraw.Draw(night).rectangle([500, 250, 700, 450], fill=(255, 255, 255))
     dark = tc.check_thumbnail(png(night))
     assert "dark" in ids(dark, "warn") and dark.passed
     busy = good()
@@ -83,7 +83,7 @@ def test_filter_candidates_drops_critical_but_never_all():
     kept, reports = tc.filter_candidates(items)
     assert [k for k, _ in kept] == ["0.15"] and set(reports) == {"0.15", "bad", "ai"}
     kept, _ = tc.filter_candidates([("a", b"junk"), ("b", b"junk")])
-    assert len(kept) == 1                                  # everything failed: keep one rather than show nothing
+    assert len(kept) == 1
 
 
 def test_category_look_is_added_to_the_image_prompt_and_unknown_categories_are_ignored():

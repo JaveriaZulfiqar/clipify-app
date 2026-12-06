@@ -20,7 +20,6 @@ import time
 sys.path.insert(0, ".")
 from app.services import insights  # noqa: E402
 
-# (text, group, sentiment, acceptable languages)
 SET = [
     ("Great video, learned something new today!", "en", "positive", {"en"}),
     ("This is so boring, I stopped after 5 seconds", "en", "negative", {"en"}),
@@ -68,7 +67,7 @@ async def one_run():
 
 
 async def main(runs: int, out: str | None):
-    insights._cache_get = lambda k: None          # fresh model calls every run
+    insights._cache_get = lambda k: None
     insights._cache_put = lambda k, v, ttl: None
     all_runs, started = [], time.time()
     for r in range(runs):

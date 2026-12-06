@@ -6,7 +6,6 @@ import pytest
 
 pytest.importorskip("PIL")
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-# presenter imports lipsync/image_gen, which need no heavy packages at import time
 presenter = pytest.importorskip("app.services.presenter")
 
 

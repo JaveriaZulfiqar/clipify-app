@@ -11,12 +11,8 @@ from dotenv import load_dotenv
 from fastapi import HTTPException
 from jose import jwt, JWTError
 
-# main.py loads .env too, but this module is imported first.
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", "..", ".env"))
 
-# The old fallback was a public string, so anyone could forge a login token on
-# a server that forgot to set SECRET_KEY. Refuse to start instead; local
-# development can opt in to an insecure key with CLIPIFY_ALLOW_DEV_SECRET=1.
 _INSECURE_DEFAULT = "clipify_secret_key"
 SECRET_KEY = os.getenv("SECRET_KEY")
 if not SECRET_KEY or SECRET_KEY == _INSECURE_DEFAULT:

@@ -18,7 +18,6 @@ export interface ThumbItem {
   project_title?: string;
 }
 
-/** One thumbnail picture, fetched through the API (storage links are not reachable from the browser). */
 export function ThumbPicture({ projectId, artifactId, className = "" }: { projectId: string; artifactId: string; className?: string }) {
   const [url, setUrl] = useState("");
   const [failed, setFailed] = useState(false);
@@ -40,7 +39,6 @@ export function ThumbPicture({ projectId, artifactId, className = "" }: { projec
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
 
-/** A thumbnail card with what can be done with it: use it for the video, edit it in the Studio, download it. */
 export function ThumbCard({ item, projectId, projectTitle, showProject = false, onUse }: {
   item: ThumbItem; projectId: string; projectTitle: string; showProject?: boolean; onUse?: (t: ThumbItem) => Promise<void>;
 }) {
@@ -91,8 +89,6 @@ export function ThumbCard({ item, projectId, projectTitle, showProject = false, 
 
 const PAGE = 12;
 
-/** Every thumbnail one project has had, newest first, the chosen one highlighted. With focus (the project card's "Thumbnails"
- * link), the page jumps here once the list is in, not before, or the jump lands short. */
 export function ThumbnailGallery({ projectId, projectTitle, focus = false }: { projectId: string; projectTitle: string; focus?: boolean }) {
   const [items, setItems] = useState<ThumbItem[] | null>(null);
   const [error, setError] = useState("");

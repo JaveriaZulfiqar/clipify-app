@@ -22,44 +22,22 @@ router = APIRouter()
 
 class VideoAssembleRequest(BaseModel):
     project_id: str
-    style: str | None = None  # falls back to the project's latest script style
+    style: str | None = None
     brightness: float = 0.0
     contrast: float = 1.0
     saturation: float = 1.0
     zoom: bool = True
-    # "bold" (default) = big word-by-word pop-in captions; "classic" = the
-    # smaller sentence-fragment cues the pipeline originally shipped with.
     caption_style: str = "bold"
-    # "bottom" (default), "middle", or "top" — see CAPTION_POSITIONS.
     caption_position: str = "bottom"
-    # None means "use caption_style's own default" for both — see
-    # CAPTION_FONTS / CAPTION_STYLES.
     caption_font: str | None = None
     caption_font_size: int | None = None
-    # Required when the project targets "both" platforms — picks which
-    # platform's voiceover/aspect framing this assembly uses. Ignored (falls
-    # back to project.platform) for a single-platform project.
     platform: str | None = None
-    # Best-effort AI-generated scene backgrounds instead of Pexels stock
-    # (ai_video.py) — free, but community-hosted with no SLA, so this is a
-    # per-scene attempt with automatic fallback to stock/color, never a hard
-    # requirement. Silently has no effect if HF_TOKEN isn't configured.
     ai_video_scenes: bool = False
-    # Independent of the voiceover's own language — e.g. a Korean voice with
-    # English captions. Omit or set equal to the voice's language for
-    # today's default (captions in the same language as the voice, unchanged).
     subtitle_language: str | None = None
-    # None (default) = today's stock/AI-video scenes, unchanged. "avatar" or
-    # "photoreal" replaces every scene's footage with a single shared AI
-    # presenter lip-synced to the real voiceover (presenter.py) — free,
-    # best-effort, silently has no effect without an HF_TOKEN configured.
     presenter_style: str | None = None
-    presenter_fast: bool = False  # faster, lower-quality Photoreal lip-sync
-    # Cartoon presenter only: a key of presenter.CHARACTERS keeps the same look in every video; None = a random look each time.
+    presenter_fast: bool = False
     presenter_character: str | None = None
-    # "none" (default, hard cuts, free) or "crossfade" (0.2 s dissolves between scenes; one extra encode pass, see services/transitions.py)
     transition: str = "none"
-    # A short synthesised sound on every scene cut ("none" or a key from GET /video/sfx), and how loud it is (0-100).
     sfx: str = "none"
     sfx_volume: int = 50
 
@@ -86,26 +64,16 @@ class SceneItem(BaseModel):
 class ScenesResponse(BaseModel):
     artifact_id: str
     scenes: list[SceneItem]
-    # The render's own checks (footage sources, caption fixes, length gap) —
-    # shown as a small summary under the video.
     quality: dict | None = None
 
 
 class RegenerateSceneRequest(BaseModel):
     project_id: str
     platform: str | None = None
-    # Regenerate this persisted scene (from GET /video/scenes) — OR supply
-    # start/end directly for an arbitrary time range that doesn't line up
-    # with any scene boundary. Exactly one of these two modes applies.
     scene_index: int | None = None
     start: float | None = None
     end: float | None = None
-    # Overrides what gets searched/generated for the replacement footage.
-    # Optional (falls back to the scene's own stored text) when scene_index
-    # is given; required for a custom start/end range, since there's no
-    # stored text to fall back to.
     prompt: str | None = None
-    # None = use whatever this video was originally assembled with.
     ai_video_scenes: bool | None = None
 
 
@@ -156,10 +124,6 @@ def assemble(
 
     job = get_or_create_job(db, project)
 
-    # A "both" project has no single project.platform to assemble for — the
-    # caller (the pipeline's platform toggle) must say which one. A
-    # single-platform project ignores whatever's sent here and always uses
-    # its own platform, so old clients that never send this keep working.
     platform = project.platform if project.platform != "both" else data.platform
     if not platform or platform not in ("youtube", "facebook"):
         raise HTTPException(status_code=400, detail="This project targets both platforms — specify which one to assemble")
@@ -310,7 +274,7 @@ class ProblemItem(BaseModel):
     end: float
     reason: str
     scene_index: int | None = None
-    prompt: str = ""  # the scene's own text, as a ready-made description for the fix
+    prompt: str = ""
 
 
 class ProblemsResponse(BaseModel):
@@ -346,7 +310,7 @@ def find_problem_sections(
     with tempfile.TemporaryDirectory(prefix="clipify_scan_") as tmp:
         local = os.path.join(tmp, "scan.mp4")
         try:
-            storage.download_to_path(graded_key, local)  # pre-caption sibling, so burned-in text can't skew the scan
+            storage.download_to_path(graded_key, local)
         except Exception:
             storage.download_to_path(key, local)
         found = clip_checks.find_bad_sections(local, scenes)

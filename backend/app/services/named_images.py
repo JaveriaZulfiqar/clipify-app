@@ -24,7 +24,6 @@ log = logging.getLogger(__name__)
 
 API = "https://en.wikipedia.org/w/api.php"
 REST = "https://en.wikipedia.org/api/rest_v1/page"
-# Wikimedia asks automated clients to say who they are, or it rate-limits them hard (HTTP 429).
 HEADERS = {"User-Agent": "Clipify/1.0 (https://65.2.157.71.nip.io; student final-year project) httpx"}
 FRAME = (1080, 1920)
 MAX_PICTURES = 3
@@ -45,7 +44,6 @@ def _page_title(client: httpx.Client, subject: str) -> str | None:
     if not hits:
         return None
     title = hits[0]["title"]
-    # The search returns the closest page even for a vague phrase; only accept it when it is clearly the thing named.
     if not (_tokens(subject) & _tokens(title)):
         return None
     return title
@@ -84,7 +82,7 @@ def _file_infos(client: httpx.Client, file_names: list[str]) -> list[dict]:
     renamed = {n["to"]: n["from"] for n in data.get("normalized", [])}
     by_name: dict[str, dict] = {}
     for page in data.get("pages", {}).values():
-        if page.get("imagerepository") != "shared":       # stored on Wikipedia itself = fair use, not free
+        if page.get("imagerepository") != "shared":
             continue
         info = (page.get("imageinfo") or [None])[0]
         if not info:

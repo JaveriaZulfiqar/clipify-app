@@ -30,9 +30,7 @@ class PublishRequest(BaseModel):
     title: str
     description: str = ""
     watermark: bool = False
-    privacy: str = "unlisted"        # YouTube only: "public", "unlisted" or "private"
-    # ISO 8601 datetime, e.g. "2026-08-20T14:30:00" — omit or leave null to
-    # publish immediately instead of scheduling for later.
+    privacy: str = "unlisted"
     scheduled_at: str | None = None
 
 
@@ -84,7 +82,6 @@ def _snapshot_features(db: Session, job_ids: list, video: Artifact, platform: st
                                       (Artifact.platform == platform) | (Artifact.platform.is_(None)))
             .order_by(Artifact.created_at.desc()).limit(20).all()
         ) if job_ids else []
-        # The one the person chose (candidate=False after /thumbnail/select), not merely the newest candidate offered.
         thumb = next((t for t in thumbs if not (t.metadata_json or {}).get("candidate")), None)
         return build_features(title, duration, (thumb.metadata_json or {}) if thumb else None, script_text, scheduled_dt or datetime.now(timezone.utc))
     except Exception:  # noqa: BLE001
@@ -120,7 +117,6 @@ def start_publish(data: PublishRequest, db: Session = Depends(get_db), user: Use
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")
 
-    # Every chosen account must be one of this person's own.
     accounts = db.query(Account).filter(Account.id.in_(account_uuids)).all()
     accounts_by_id = {a.id: a for a in accounts}
     for account_uuid in account_uuids:
@@ -130,7 +126,6 @@ def start_publish(data: PublishRequest, db: Session = Depends(get_db), user: Use
         if account.platform not in ("youtube", "facebook"):
             raise HTTPException(status_code=400, detail="Unsupported platform on this account")
 
-    # Hard limits of each platform being posted to (an over-long YouTube title does not stop a Facebook-only post).
     for platform in sorted({accounts_by_id[a].platform for a in account_uuids}):
         blockers = [i for i in compliance.check_metadata(data.title, data.description, platform) if i["level"] == "block"]
         if blockers:
@@ -139,9 +134,6 @@ def start_publish(data: PublishRequest, db: Session = Depends(get_db), user: Use
 
     job_ids = [j.id for j in db.query(PipelineJob.id).filter(PipelineJob.project_id == project.id).all()]
 
-    # A "both"-platform project can have two independently-assembled videos
-    # (different voiceover/music per platform) — each selected account needs
-    # the one that matches its own platform, not just whichever is newest.
     video_by_platform: dict[str, Artifact] = {}
     for account_uuid in account_uuids:
         platform = accounts_by_id[account_uuid].platform
@@ -220,7 +212,6 @@ def cancel_publish(publish_job_id: uuid.UUID, db: Session = Depends(get_db), use
 class ComplianceRequest(BaseModel):
     project_id: str
     platform: str = "youtube"
-    # Several at once (["youtube", "facebook"]): one report per platform, returned as {"status", "reports": [...]}.
     platforms: list[str] | None = None
     title: str = ""
     description: str = ""

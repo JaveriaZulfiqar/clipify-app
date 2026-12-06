@@ -30,7 +30,6 @@ class FakeDB:
         self.jobs, self.thumbs = jobs, thumbs
 
     def query(self, what):
-        # The real query orders newest first; the fake hands the rows over already in that order.
         return FakeQuery(self.thumbs if what is Artifact else self.jobs)
 
 
@@ -64,8 +63,6 @@ def test_nothing_without_a_run_or_a_thumbnail():
     assert artifacts.chosen_thumbnail(FakeDB([SimpleNamespace(id=1)], []), "p", None) is None
 
 
-# ---- thumbnail history (Projects → Thumbnails and the Studio's "Your thumbnails")
-
 def shot(minutes, version, candidate, name, url, **meta):
     return SimpleNamespace(id=name, created_at=T0 + timedelta(minutes=minutes), version_number=version, storage_url=url,
                            platform=None, metadata_json={"candidate": candidate, **meta})
@@ -79,7 +76,7 @@ def test_history_lists_each_picture_once_newest_first_with_the_pick_marked():
     rows = [shot(0, 1, True, "offer A", "a.png", source="style:reaction"), shot(0, 2, True, "offer B", "b.png", source="style:duo"),
             shot(1, 3, False, "picked B", "b.png", source="style:duo"), shot(9, 4, True, "later offer C", "c.png", source="ai")]
     got = history(rows)
-    assert [g["artifact_id"] for g in got] == ["later offer C", "picked B", "offer A"]   # B's pick and its offer are one picture
+    assert [g["artifact_id"] for g in got] == ["later offer C", "picked B", "offer A"]
     assert [g["chosen"] for g in got] == [False, True, False]
     assert got[1]["chosen_for"] == ["youtube"] and got[1]["label"] == "Style: duo" and got[0]["label"] == "AI picture"
 

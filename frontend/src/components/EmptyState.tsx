@@ -8,9 +8,6 @@ interface EmptyStateProps {
   action?: ReactNode;
 }
 
-// Shared empty state — replaces each page's one-off `<Icon/><p/>` markup
-// (no projects, no templates, no connected accounts...) with a consistent
-// treatment that always pairs the message with a clear next action.
 export function EmptyState({ icon: Icon, title, description, action }: EmptyStateProps) {
   return (
     <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border px-6 py-14 text-center">

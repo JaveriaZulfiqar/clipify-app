@@ -22,18 +22,18 @@ def test_crossfade_keeps_the_total_length_of_hard_cuts_and_blends_at_the_cut(tmp
     files = []
     for i, (color, d) in enumerate(zip(("red", "lime", "blue"), slots)):
         p = tmp_path / f"s{i}.mp4"
-        clip(p, color, d + (fade if i < 2 else 0))               # every scene but the last carries the extra tail
+        clip(p, color, d + (fade if i < 2 else 0))
         files.append(p)
     out = tmp_path / "joined.mp4"
     transitions.crossfade_join(files, slots, fade, str(out))
     dur = consistency.probe_duration(str(out))
-    assert abs(dur - sum(slots)) < 0.12, dur                   # same length as hard cuts: audio sync is untouched
+    assert abs(dur - sum(slots)) < 0.12, dur
     r, g, b = pixel(out, 0.5)
-    assert r > 180 and g < 60 and b < 60                       # middle of scene 1: pure red
-    r, g, b = pixel(out, 1.2)                                  # inside the first fade (1.0 to 1.4 s): a blend, neither pure red nor pure green
+    assert r > 180 and g < 60 and b < 60
+    r, g, b = pixel(out, 1.2)
     assert 40 < r < 220 and 40 < g < 220
     r, g, b = pixel(out, 2.0)
-    assert g > 180 and r < 70 and b < 70                       # scene 2 again, clean
+    assert g > 180 and r < 70 and b < 70
 
 
 def test_single_scene_is_just_copied(tmp_path):

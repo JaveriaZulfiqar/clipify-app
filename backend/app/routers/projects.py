@@ -35,21 +35,12 @@ class ProjectResponse(BaseModel):
     job_id: uuid.UUID | None = None
     current_stage: str | None = None
     status: str | None = None
-    # `status` above only ever reflects the pipeline (script/voice/assembly)
-    # job — a project that's fully assembled AND published still shows
-    # "complete" there with zero sign it was ever posted anywhere. These
-    # fields answer "what does this project actually have" independent of
-    # that, so the Projects page can show real history instead of just the
-    # last pipeline run's outcome.
     has_script: bool = False
     has_voice: bool = False
     has_video: bool = False
     published_platforms: list[str] = []
-    # Every channel or Page this project's video is live on, newest first, so the Projects page can group projects by where
-    # they went: [{"platform", "account_id", "account_name", "published_at"}].
     published_to: list[dict] = []
     brand_kit_id: str | None = None
-    # The thumbnail that goes out (for the project card) and how many different thumbnails the project has had.
     thumbnail_id: str | None = None
     thumbnail_count: int = 0
 
@@ -165,8 +156,6 @@ def create_project(
     db.add(project)
     db.flush()
 
-    # Every project gets one pipeline job at creation — the thing Input/Script/
-    # Voice generation attaches Artifact rows to as the user works through it.
     job = PipelineJob(project_id=project.id, current_stage=PipelineStage.input, status=PipelineStatus.pending)
     db.add(job)
     db.commit()
@@ -262,7 +251,7 @@ def download_artifact(
 class PublishedPlace(BaseModel):
     platform: str
     account_id: str | None
-    account_name: str | None      # None when that account was disconnected later
+    account_name: str | None
     external_url: str | None
     published_at: datetime | None
 
@@ -270,8 +259,8 @@ class PublishedPlace(BaseModel):
 class ReuseResponse(BaseModel):
     project_id: str
     title: str
-    platform: str                 # the project's own platform setting ("youtube" | "facebook" | "both")
-    video_platforms: list[str]    # which platform's video exists and can be edited
+    platform: str
+    video_platforms: list[str]
     published: list[PublishedPlace]
 
 

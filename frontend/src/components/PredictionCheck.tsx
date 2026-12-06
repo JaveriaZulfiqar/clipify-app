@@ -23,7 +23,6 @@ const STATUS: Record<Row["status"], { text: string; cls: string }> = {
   no_numbers: { text: "No numbers yet", cls: "bg-secondary text-muted-foreground" },
 };
 
-/** The model's estimate for each published video next to what the video really earned. Honest about being too early or too few. */
 export function PredictionCheck() {
   const [data, setData] = useState<Result | null>(null);
   const [failed, setFailed] = useState(false);

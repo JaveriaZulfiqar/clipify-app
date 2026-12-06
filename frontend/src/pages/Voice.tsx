@@ -85,27 +85,17 @@ const Voice = () => {
   const [restoring,   setRestoring]   = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const isDual = getCurrentProject()?.projectPlatform === "both";
-  // Resolved synchronously, same reasoning as Script.tsx — the restore
-  // effect below fires on this same first render and needs the right
-  // platform immediately.
   const [platform, setPlatform] = useState<string>(() => getCurrentProject()?.activePlatform ?? "youtube");
 
   const changePlatform = (p: string) => {
     setPlatform(p);
     updateCurrentProject({ activePlatform: p as "youtube" | "facebook" });
-    // Clears this platform's stale script/audio so the restore effect below
-    // re-fetches the other platform's saved version instead of showing this
-    // one's leftovers.
     setScript("");
     setAudioUrl("");
   };
 
-  // True when the script was handed over from Script Engine (with the chosen
-  // hook in front). The restore effect below must not replace it with the
-  // saved, hook-less version of the script.
   const handedOverRef = useRef(false);
 
-  // The saved default voice (tone and gender) is the starting choice, unless a template already chose voice settings for this project.
   const startProject = useMemo(() => getCurrentProject(), []);
   useEffect(() => {
     const fromTemplate = startProject?.voiceGender || startProject?.voicePitch || startProject?.voiceSpeed || startProject?.bgMusic !== undefined || startProject?.musicStyle;
@@ -134,11 +124,6 @@ const Voice = () => {
     }
   }, []);
 
-  // Same problem Script Engine has: a previously generated voiceover only
-  // lived in local `audioUrl` state, so navigating away (e.g. to reconnect
-  // an account) and back showed a blank page even though the audio was
-  // safely saved. Restore both the script text it was generated from and
-  // the finished audio from the backend when neither is already present.
   useEffect(() => {
     const projectId = getCurrentProject()?.projectId;
     if (!projectId) return;
@@ -174,8 +159,6 @@ const Voice = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [platform]);
 
-  // Auto-grows with the script's length instead of a fixed box that either
-  // clips a long script or leaves a lot of empty space for a short one.
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
@@ -184,9 +167,6 @@ const Voice = () => {
   }, [script]);
 
   const dubbingLanguage = getCurrentProject()?.language ?? "en";
-  // The tone-based English names (Jenny, Guy, ...) don't exist for other
-  // languages — showing "Jenny" while actually dubbing in Spanish was
-  // flat-out misleading about which voice would actually be used.
   const voiceName = dubbingLanguage === "en" ? (engine === "kokoro" && gender === "female" ? "Kokoro (Heart)" : (VOICE_NAMES[tone]?.[gender] ?? "Ava")) : `${languageLabel(dubbingLanguage)} voice`;
   const voiceDesc = dubbingLanguage === "en" ? (voiceName === "Kokoro (Heart)" ? "Open-source natural voice (beta)" : VOICE_DESC[voiceName]) : `${gender === "male" ? "Male" : "Female"} ${languageLabel(dubbingLanguage)} narration`;
   const wordCount = script.trim().split(/\s+/).filter(Boolean).length;

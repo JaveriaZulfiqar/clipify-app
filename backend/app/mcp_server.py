@@ -16,7 +16,6 @@ import httpx
 from dotenv import load_dotenv
 from mcp.server.mcpserver.server import MCPServer
 
-# Started as a stand-alone script, so make the backend package importable (the language-model helper lives there).
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from app.services import llm_provider, trends  # noqa: E402
 
@@ -28,12 +27,7 @@ GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 mcp = MCPServer("clipify-mcp")
 
 
-# ── helpers ───────────────────────────────────────────────────────────────────
-
-# Google Trends country targeting — previously hardcoded to "united_states"
-# for the daily-trending list and unset (worldwide) for related-queries,
-# so results were never actually localized to Clipify's own market.
-TRENDS_GEO = os.getenv("TRENDS_GEO", "PK")               # pytrends `geo=` code (ISO 3166-1 alpha-2)
+TRENDS_GEO = os.getenv("TRENDS_GEO", "PK")
 
 
 def _fetch_trends(query: str) -> str:
@@ -53,8 +47,6 @@ async def _groq(prompt: str) -> str:
         r.raise_for_status()
         return r.json()["choices"][0]["message"]["content"]
 
-
-# ── tools ─────────────────────────────────────────────────────────────────────
 
 @mcp.tool()
 async def get_trends(query: str) -> str:
@@ -81,8 +73,6 @@ async def get_competitor_topics(topic: str) -> str:
         "Return a plain numbered list, no explanation."
     )
 
-
-# ── entry point ───────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
     asyncio.run(mcp.run_stdio_async())

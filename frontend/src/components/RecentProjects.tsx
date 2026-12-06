@@ -27,12 +27,10 @@ export interface ProjectSummary {
   has_video: boolean;
   published_platforms: string[];
   published_to?: PublishedPlace[];
-  /** The thumbnail that goes out with the video (or the newest one made), and how many were made. */
   thumbnail_id?: string | null;
   thumbnail_count?: number;
 }
 
-// Each platform's own colour, the same everywhere a channel or Page is shown.
 const BRAND = {
   youtube: { name: "YouTube", kind: "YouTube channel", Icon: Youtube, color: "#FF0000" },
   facebook: { name: "Facebook", kind: "Facebook Page", Icon: Facebook, color: "#1877F2" },
@@ -44,12 +42,10 @@ const madeFor: Record<string, string> = { youtube: "YouTube Shorts", facebook: "
 const SHOW_FIRST = 8;
 const UNPUBLISHED = "unpublished";
 
-/** Where a project's video went: one key per channel or Page. */
 const placeKey = (p: PublishedPlace) => `${p.platform}:${p.account_id ?? p.account_name ?? "?"}`;
 
 function places(p: ProjectSummary): PublishedPlace[] {
   if (p.published_to && p.published_to.length) return p.published_to;
-  // Older servers only send the platforms: one unnamed place per platform.
   return p.published_platforms.map((platform) => ({ platform, account_id: null, account_name: null, published_at: null }));
 }
 
@@ -58,7 +54,6 @@ function fmtDate(iso: string | null | undefined) {
   return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
-/** Script → Voice → Video → Published, as filled dots: what is done and what is next, at a glance. */
 function Steps({ p }: { p: ProjectSummary }) {
   const steps = [
     { label: "Script", done: p.has_script },
@@ -205,8 +200,6 @@ interface RecentProjectsProps {
   loading?: boolean;
 }
 
-/** Projects grouped by where they went: one section per YouTube channel and Facebook Page, then the ones not published yet
- *  (ready to publish first, then the ones still being made). A video posted to two places appears in both, marked "Also on". */
 export function RecentProjects({ projects, loading }: RecentProjectsProps) {
   const [query, setQuery] = useState("");
   const [only, setOnly] = useState<string>("all");
@@ -246,7 +239,6 @@ export function RecentProjects({ projects, loading }: RecentProjectsProps) {
     return out;
   }, [list]);
 
-  // A chosen section that the search has emptied falls back to All, so matches elsewhere still show.
   const active = sections.some((s) => s.key === only) ? only : "all";
   const shown = active === "all" ? sections : sections.filter((s) => s.key === active);
 

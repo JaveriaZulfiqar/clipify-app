@@ -18,7 +18,7 @@ interface DLayer {
   id: string; type: LayerType; name: string;
   x: number; y: number; width: number; height: number; rotation: number; opacity: number; visible: boolean; locked: boolean;
   assetId?: string; flipX?: boolean;
-  brightness?: number; contrast?: number; saturation?: number; blur?: number;   // picture adjustments (Konva filters)
+  brightness?: number; contrast?: number; saturation?: number; blur?: number;
   text?: string; fontFamily?: string; fontSize?: number; fill?: string; stroke?: string; strokeWidth?: number;
   align?: "left" | "center" | "right"; lineHeight?: number; shadow?: boolean;
   shape?: "rect" | "ellipse"; cornerRadius?: number; glow?: string | null;
@@ -27,7 +27,6 @@ interface Design { width: number; height: number; layers: DLayer[] }
 interface CoachItem { id: string; status: "good" | "warn" | "fix"; title: string; tip: string }
 interface CoachResult { score: number; label: string; items: CoachItem[]; relevance: number | null; note: string; text: { words: number } }
 
-// One-click looks for a picture layer. Values are the same four sliders the person can fine-tune afterwards.
 const LOOKS: { name: string; values: { brightness: number; contrast: number; saturation: number; blur: number } }[] = [
   { name: "Punchy", values: { brightness: 0.05, contrast: 20, saturation: 0.6, blur: 0 } },
   { name: "Cinematic", values: { brightness: -0.05, contrast: 15, saturation: -0.15, blur: 0 } },
@@ -35,7 +34,6 @@ const LOOKS: { name: string; values: { brightness: number; contrast: number; sat
   { name: "Black & white", values: { brightness: 0, contrast: 12, saturation: -1, blur: 0 } },
 ];
 const hasAdjustments = (l: DLayer) => !!(l.brightness || l.contrast || l.saturation || l.blur);
-// Filters need the node cached; clearing the cache again when nothing is adjusted keeps untouched pictures sharp and cheap.
 function syncFilters(n: Konva.Image, l: DLayer) {
   const adjusted = hasAdjustments(l);
   n.filters(adjusted ? [Konva.Filters.Brighten, Konva.Filters.Contrast, Konva.Filters.HSL, Konva.Filters.Blur] : []);
@@ -45,7 +43,6 @@ function syncFilters(n: Konva.Image, l: DLayer) {
 
 const ASPECTS: Record<string, [number, number]> = { "16:9": [1280, 720], "9:16": [720, 1280], "1:1": [1024, 1024], "4:3": [1024, 768] };
 const FONTS = ["Anton", "Impact", "Arial Black", "Georgia", "Verdana", "Courier New"];
-// What each starting layout looks like, in plain words. "Realistic scene" is the one that looks like real YouTube thumbnails.
 const STYLE_CHOICES = [
   { key: "story", label: "Realistic scene (best)", hint: "One realistic photo of your topic: a person reacting to it in its real place, 2-4 big words" },
   { key: "reaction", label: "Face + headline", hint: "A big expressive face on one side, the headline on the other" },
@@ -53,7 +50,6 @@ const STYLE_CHOICES = [
   { key: "bignumber", label: "Big number", hint: "A huge number or short hook beside a person: for lists, money, stats" },
 ];
 interface ImageResult { asset_id: string; width: number; height: number; source: string; checked?: boolean; fits?: boolean; main?: string }
-/** What to tell the person about a generated picture: a stock stand-in, or a picture the checker could not match to the request. */
 function imageNote(r: ImageResult): string {
   if (r.source === "stock") return "The free AI image quota is used up, so this is the closest real photo of it instead.";
   if (r.checked && r.fits === false) {
@@ -68,7 +64,6 @@ const btn = "flex items-center gap-1.5 rounded-lg bg-secondary px-3 py-1.5 text-
 const btnMagic = "flex items-center gap-1.5 rounded-lg border-2 border-primary bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary hover:text-primary-foreground active:scale-95 transition-all disabled:opacity-40";
 const btnPrimary = "flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground hover:brightness-110 active:scale-95 transition-all disabled:opacity-50";
 
-// ---------------------------------------------------------------- pictures
 
 const imageCache = new Map<string, HTMLImageElement>();
 
@@ -79,7 +74,7 @@ function useAssetImages(layers: DLayer[]) {
     for (const l of layers) {
       if (l.type !== "image" || !l.assetId || imageCache.has(l.assetId)) continue;
       const id = l.assetId;
-      imageCache.set(id, new window.Image()); // placeholder so it is only fetched once
+      imageCache.set(id, new window.Image());
       apiFetchBlob(`/studio/asset/${id}`).then((blob) => {
         const img = new window.Image();
         img.onload = () => { imageCache.set(id, img); if (alive) tick((n) => n + 1); };
@@ -100,7 +95,6 @@ function AssetThumb({ id, className }: { id: string; className?: string }) {
   return url ? <img src={url} alt="" className={className} /> : <div className={`${className} animate-pulse bg-secondary`} />;
 }
 
-// ---------------------------------------------------------------- page
 
 const Studio = () => {
   const project = getCurrentProject();
@@ -115,7 +109,6 @@ const Studio = () => {
   const [note, setNote] = useState("");
   const [fontTick, setFontTick] = useState(0);
 
-  // start-screen inputs
   const [topic, setTopic] = useState("");
   const [style, setStyle] = useState("story");
   const [imgPrompt, setImgPrompt] = useState("");
@@ -127,10 +120,9 @@ const Studio = () => {
   const [objPrompt, setObjPrompt] = useState("");
   const [coach, setCoach] = useState<CoachResult | null>(null);
   const [coachPreview, setCoachPreview] = useState("");
-  const [coachOf, setCoachOf] = useState("");          // the design (as JSON) the coach last looked at
-  const [magicFor, setMagicFor] = useState<string | null>(null);   // id of the picture layer open in the Magic Editor
+  const [coachOf, setCoachOf] = useState("");
+  const [magicFor, setMagicFor] = useState<string | null>(null);
   const [magicMode, setMagicMode] = useState<MagicMode>("edit");
-  // A thumbnail reopened from the history belongs to its own project: saving puts the new version there.
   const [target, setTarget] = useState<{ projectId: string; title: string } | null>(null);
   const [history, setHistory] = useState<{ items: ThumbItem[]; total: number } | null>(null);
   const [historyChosen, setHistoryChosen] = useState(false);
@@ -139,7 +131,6 @@ const Studio = () => {
   useEffect(() => { document.fonts?.load("40px Anton").then(() => setFontTick((n) => n + 1)).catch(() => {}); }, []);
   useAssetImages(design.layers);
 
-  // ---- history
   const commit = useCallback((next: Design) => {
     setPast((p) => [...p.slice(-60), design]);
     setFuture([]);
@@ -165,10 +156,8 @@ const Studio = () => {
     setDesign(d); setPast([]); setFuture([]); setSelectedId(null); setVariants(others); setSaved(null); setMode("edit"); setError(""); setNote("");
     setTarget(into); setAttachToProject(!!(into || project?.projectId));
   };
-  // Where "Use as my thumbnail" saves: the reopened thumbnail's project, else the project being worked on.
   const saveTo = target ?? (project?.projectId ? { projectId: project.projectId, title: project.topic ?? "" } : null);
 
-  // ---- thumbnail history
   const loadHistory = useCallback((chosenOnly: boolean) => {
     apiFetch<{ thumbnails: ThumbItem[]; total: number }>(`/studio/thumbnails?limit=24&chosen_only=${chosenOnly}`)
       .then((r) => setHistory({ items: r.thumbnails, total: r.total }))
@@ -183,7 +172,6 @@ const Studio = () => {
     open(res.design, [], { projectId: res.project_id, title: res.project_title });
     if (!res.layered) setNote("This thumbnail opens as one picture (it was made outside the Studio, or its layers are no longer stored). Add text, shapes or use the Magic eraser on top of it.");
   });
-  // "Edit" in a project's thumbnail gallery links here with ?project=…&thumb=…
   useEffect(() => {
     const pid = params.get("project"), tid = params.get("thumb"), t = params.get("topic");
     if (t) { setTopic(t); setParams({}, { replace: true }); }
@@ -193,7 +181,6 @@ const Studio = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ---- starting points
   const run = async (label: string, fn: () => Promise<void>) => {
     setBusy(label); setError("");
     try { await fn(); } catch (e: unknown) { setError(e instanceof Error ? e.message : "Something went wrong"); } finally { setBusy(""); }
@@ -238,7 +225,6 @@ const Studio = () => {
     open({ width: w, height: h, layers: [{ ...baseLayer("shape", "Background"), shape: "rect", fill: "#1e293b", stroke: "#1e293b", strokeWidth: 0, width: w, height: h }] });
   };
 
-  // ---- editing actions
   function baseLayer(type: LayerType, name: string): DLayer {
     return { id: uid(), type, name, x: 0, y: 0, width: 200, height: 200, rotation: 0, opacity: 1, visible: true, locked: false };
   }
@@ -288,13 +274,12 @@ const Studio = () => {
     commit({ ...design, layers: [...design.layers.slice(0, idx), ...parts, ...design.layers.slice(idx + 1)] });
     setSelectedId(parts[parts.length - 1].id);
   });
-  // What the Magic Editor hands back: either an edited picture for the same layer, or a cut-out placed exactly where it was on the canvas.
   const applyMagic = (l: DLayer, r: MagicResult) => {
     setMagicFor(null);
     if (r.kind === "replace") { patchLayer(l.id, { assetId: r.assetId }); return; }
     const kx = l.width / r.natural.w, ky = l.height / r.natural.h;
     const w = r.box.w * kx, h = r.box.h * ky;
-    const localX = l.flipX ? l.width - (r.box.x + r.box.w) * kx : r.box.x * kx;   // a flipped layer shows its picture mirrored
+    const localX = l.flipX ? l.width - (r.box.x + r.box.w) * kx : r.box.x * kx;
     const localY = r.box.y * ky;
     const rad = (l.rotation * Math.PI) / 180;
     const piece: DLayer = {
@@ -308,7 +293,6 @@ const Studio = () => {
     commit({ ...design, layers });
     setSelectedId(piece.id);
   };
-  // The picture to erase in or move things out of: the selected picture, else the biggest visible one (usually the background).
   const magicTarget = (): DLayer | undefined => {
     if (selected?.type === "image" && selected.assetId && selected.visible) return selected;
     return [...design.layers].filter((l) => l.type === "image" && l.assetId && l.visible && !l.locked)
@@ -330,7 +314,6 @@ const Studio = () => {
   const duplicate = (l: DLayer) => addLayer({ ...l, id: uid(), name: `${l.name} copy`, x: l.x + 30, y: l.y + 30 });
   const remove = (id: string) => { commit({ ...design, layers: design.layers.filter((l) => l.id !== id) }); setSelectedId(null); };
 
-  // keyboard: delete, undo/redo
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
@@ -342,7 +325,6 @@ const Studio = () => {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  // ---- stage
   const wrapRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage>(null);
   const trRef = useRef<Konva.Transformer>(null);
@@ -411,7 +393,6 @@ const Studio = () => {
       fill={l.fill} stroke={l.strokeWidth ? l.stroke : undefined} strokeWidth={l.strokeWidth} {...glow} />;
   };
 
-  // ---- export / save
   const renderPng = (): Promise<Blob> => new Promise((resolve, reject) => {
     const stage = stageRef.current;
     if (!stage) return reject(new Error("Nothing to export"));
@@ -452,7 +433,6 @@ const Studio = () => {
   });
   const coachStale = !!coach && coachOf !== JSON.stringify(design);
 
-  // ================================================================ render
   const historyCard = (
     <div className={`${card} lg:col-span-2`}>
       <div className="mb-3 flex flex-wrap items-center gap-2">

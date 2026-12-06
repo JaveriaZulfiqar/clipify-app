@@ -14,7 +14,7 @@ import subprocess
 
 import numpy as np
 
-SAMPLE = 96  # frames are analysed at SAMPLE px wide — plenty for these checks
+SAMPLE = 96
 
 
 def _frames(path: str, fps: float = 3, start: float | None = None, duration: float | None = None) -> np.ndarray:
@@ -37,7 +37,7 @@ def check_generated_clip(path: str) -> tuple[bool, str]:
     catch broken output (black, frozen, noise), not to judge taste."""
     try:
         frames = _frames(path)
-    except Exception as e:  # unreadable file
+    except Exception as e:
         return False, f"unreadable: {e}"
     if len(frames) < 3:
         return False, "too few frames"
@@ -147,7 +147,7 @@ def find_bad_sections(path: str, scenes: list[dict] | None = None, fps: int = 4,
             reasons[i] = "Blank or solid colour (no footage)"
         elif med_sharp > 2 and sharp[min(i, len(sharp) - 1)] < 0.55 * med_sharp:
             reasons[i] = "Soft or blurry footage"
-    still = 0  # frozen picture: near-zero change for 1.5s+
+    still = 0
     for i in range(n):
         still = still + 1 if motion[i] < 0.3 else 0
         if still >= int(1.5 * fps):
@@ -165,8 +165,6 @@ def find_bad_sections(path: str, scenes: list[dict] | None = None, fps: int = 4,
             j += 1
         labels = [r for r in reasons[i : j + 1] if r]
         reason = max(set(labels), key=labels.count)
-        # Softness is a weaker signal than black/blank/frozen, so it needs a
-        # longer stretch before it is worth flagging.
         needed = max(min_len, 1.5) if reason.startswith("Soft") else min_len
         if (j - i + 1) / fps >= needed:
             runs.append({"start": i / fps, "end": (j + 1) / fps, "reason": reason})

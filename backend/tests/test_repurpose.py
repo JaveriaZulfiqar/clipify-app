@@ -10,7 +10,7 @@ from app.services.highlight_detection import clip_command, group_clips
 def test_each_clip_is_one_encode_that_starts_at_zero():
     cmd = clip_command("ffmpeg", "src.mp4", 61.5, 101.25, "crop=1,ass=c.ass", "out.mp4")
     assert cmd.count("-i") == 1 and cmd.count("libx264") == 1
-    assert cmd.index("-ss") < cmd.index("-i")            # input seek: the clip's own time starts at 0, as the captions expect
+    assert cmd.index("-ss") < cmd.index("-i")
     assert cmd[cmd.index("-t") + 1] == "39.75"
     assert cmd[cmd.index("-vf") + 1] == "crop=1,ass=c.ass"
 
@@ -23,8 +23,8 @@ def test_clips_are_grouped_by_the_upload_they_came_from():
         {"project_id": "old", "title": "Old", "batch": None, "source_start": 0, "created_at": "2026-12-07T00:00:00"},
     ]
     groups = group_clips(rows)
-    assert [g["batch"] for g in groups] == ["B", "A", "earlier"]          # newest upload first, unlabelled old clips last
-    assert [c["project_id"] for c in groups[1]["clips"]] == ["a1", "a2"]  # in the order they appear in the video
+    assert [g["batch"] for g in groups] == ["B", "A", "earlier"]
+    assert [c["project_id"] for c in groups[1]["clips"]] == ["a1", "a2"]
     assert groups[1]["file_name"] == "talk.mp4" and groups[1]["created_at"] == "2026-12-05T10:02:00"
     assert group_clips([]) == []
 

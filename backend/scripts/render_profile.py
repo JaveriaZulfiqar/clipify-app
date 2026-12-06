@@ -39,7 +39,6 @@ def main(project_id: str, style: str = "storytelling", keep: bool = False) -> No
     from app.services.video_editing import plan_scenes, scene_text, words_to_word_srt
     from app.services.visual_effects import build_ass_filter, build_caption_ass, build_visual_filter
 
-    # Time the expensive building blocks wherever they are called from.
     stock_footage.find_videos = timed("stock search (Pexels API, summed over threads)", stock_footage.find_videos)
     stock_footage.download_video = timed("stock download (summed over threads)", stock_footage.download_video)
     clip_rerank.rerank = timed("CLIP rerank", clip_rerank.rerank)

@@ -11,10 +11,10 @@ export interface HistoryItem {
   topic: string;
   platform: string;
   account_id?: string | null;
-  account_name?: string | null;   // the channel or Page it went to
-  status: string;          // "published" | "scheduled"
+  account_name?: string | null;
+  status: string;
   external_url: string | null;
-  when: string | null;     // publish time, or the scheduled time
+  when: string | null;
   views: number | null;
   likes: number | null;
   comments: number | null;
@@ -22,7 +22,6 @@ export interface HistoryItem {
 
 const SHOW_FIRST = 5;
 
-/** One script/video and every place it was posted: the same video sent to YouTube and Facebook is one entry, not two. */
 export interface VideoEntry { project_id: string; title: string; topic: string; when: string | null; posts: HistoryItem[] }
 
 export function groupByVideo(items: HistoryItem[]): VideoEntry[] {
@@ -36,7 +35,7 @@ export function groupByVideo(items: HistoryItem[]): VideoEntry[] {
       out.push(entry);
     }
     entry.posts.push(it);
-    if (it.when && (!entry.when || it.when > entry.when)) entry.when = it.when;    // the entry shows its newest post's date
+    if (it.when && (!entry.when || it.when > entry.when)) entry.when = it.when;
   }
   for (const e of out) e.posts.sort((a, b) => (a.platform === b.platform ? 0 : a.platform === "youtube" ? -1 : 1));
   return out;
@@ -64,11 +63,9 @@ export function formatWhen(iso: string | null): string {
   return `${d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}, ${d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`;
 }
 
-/** Every video this person has already published or scheduled, with date, time and topic, so a new one is made knowing what went before. */
 export function PreviousVideos({ className = "" }: { className?: string }) {
   const [items, setItems] = useState<HistoryItem[] | null>(null);
   const [error, setError] = useState(false);
-  // Closed on a phone: the list is a reference, and open it pushed the topic box (the thing you came to type in) off the screen.
   const [open, setOpen] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 768px)").matches);
   const [all, setAll] = useState(false);
 
@@ -78,7 +75,7 @@ export function PreviousVideos({ className = "" }: { className?: string }) {
       .catch(() => setError(true));
   }, []);
 
-  if (error) return null;          // a history list is a convenience; never block the page on it
+  if (error) return null;
   const entries = items ? groupByVideo(items) : [];
   const shown = all ? entries : entries.slice(0, SHOW_FIRST);
 

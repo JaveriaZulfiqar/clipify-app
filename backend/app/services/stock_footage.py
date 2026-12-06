@@ -22,9 +22,6 @@ from app.services import llm_provider
 PEXELS_API_KEY = os.getenv("PEXELS_API_KEY")
 PEXELS_SEARCH_URL = "https://api.pexels.com/videos/search"
 
-# Common words that add nothing to a visual search query — pronouns, articles,
-# auxiliary verbs. Short and blunt on purpose; this doesn't need to be a real
-# NLP stopword list, just enough to turn spoken narration into search terms.
 _STOPWORDS = {
     "a", "an", "the", "is", "are", "was", "were", "be", "been", "being",
     "i", "you", "he", "she", "it", "we", "they", "my", "your", "his", "her",
@@ -42,24 +39,16 @@ def _query_from_text(text: str, max_words: int = 6) -> str:
     return " ".join(keywords[:max_words]) or text[:40]
 
 
-TARGET_HEIGHT = 1920  # matches video_assembly.py's FRAME_SIZE
+TARGET_HEIGHT = 1920
 
 
 def _best_video_file(video: dict) -> str | None:
     files = video.get("video_files", [])
-    # Prefer a portrait-ish HD file close to our 1080x1920 target — anything
-    # already close to vertical needs the least cropping in video_assembly.py.
     portrait_hd = [f for f in files if f.get("height", 0) > f.get("width", 1) and f.get("quality") == "hd"]
     hd = [f for f in files if f.get("quality") == "hd"]
     candidates = portrait_hd or hd or files
     if not candidates:
         return None
-    # Pexels tags everything from 720p up through 4K as quality="hd" — with
-    # 20-30+ scenes per render (one stock clip per scene), picking the widest
-    # available file per scene meant routinely decoding several concurrent 4K
-    # streams and OOM-killing the worker on an 8GB box. The closest file to
-    # our actual output resolution decodes far cheaper and looks identical
-    # once cropped down to FRAME_SIZE anyway.
     def _distance(f: dict) -> float:
         h = f.get("height") or 0
         return abs(h - TARGET_HEIGHT) if h > 0 else float("inf")
@@ -147,7 +136,7 @@ def search_video(query_text: str) -> str | None:
         with httpx.Client(timeout=10) as client:
             for params in (
                 {"query": query, "orientation": "portrait", "per_page": 5},
-                {"query": query, "per_page": 5},  # retry without orientation filter — most stock is landscape
+                {"query": query, "per_page": 5},
             ):
                 resp = client.get(PEXELS_SEARCH_URL, headers=headers, params=params)
                 if resp.status_code != 200:
@@ -210,8 +199,6 @@ def download_video_cached(clip_id: str, url: str, dest_path: str) -> str:
 
 
 def download_video(url: str, dest_path: str) -> str:
-    # Written under a private name and renamed when complete: scenes are fetched in parallel, and a reader (or a second download of
-    # the same clip) must never see a half-written file.
     tmp_path = f"{dest_path}.{threading.get_ident()}.part"
     try:
         with httpx.Client(timeout=30, follow_redirects=True) as client:

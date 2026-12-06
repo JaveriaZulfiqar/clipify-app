@@ -8,20 +8,12 @@ interface AvatarUser {
   avatar_color?: string | null;
 }
 
-// Shared avatar rendering — sidebar and Settings both need the same
-// resolution order: a custom-uploaded photo, then a chosen color swatch,
-// then the Google account picture, then a plain initial. Kept in one place
-// so a change to any of those (e.g. a new fallback) doesn't need updating
-// in two components that would otherwise quietly drift apart.
 export function UserAvatar({ user, size = 32, className = "" }: { user: AvatarUser | null; size?: number; className?: string }) {
   const [uploadedUrl, setUploadedUrl] = useState("");
 
   useEffect(() => {
     if (!user?.avatar_url) { setUploadedUrl(""); return; }
     let cancelled = false;
-    // Fetched through the authenticated backend route, not the raw
-    // storage_url directly — MinIO/S3 isn't reachable from the browser on
-    // a real deploy, same reasoning as the video/thumbnail preview fetches.
     apiFetchBlob("/auth/me/avatar/image")
       .then((blob) => { if (!cancelled) setUploadedUrl(URL.createObjectURL(blob)); })
       .catch(() => { if (!cancelled) setUploadedUrl(""); });

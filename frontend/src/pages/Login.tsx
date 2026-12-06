@@ -4,15 +4,12 @@ import { apiUrl } from "@/lib/apiClient";
 import { LandingArt, Wave } from "@/components/LandingArt";
 
 const STICKERS = ["No editing skills needed", "Urdu and English voices", "Free while in beta"];
-// Each step card gets its own soft tint so the six read as a colourful strip, not a grid of identical boxes.
 const TINTS = ["bg-[#dbeafe]", "bg-[#d1fae5]", "bg-[#e0f2fe]", "bg-[#ccfbf1]", "bg-[#e0e7ff]", "bg-[#dcfce7]"];
 
 const handleGoogleSignIn = () => {
   window.location.href = apiUrl("/auth/login");
 };
 
-// Mirrors AppSidebar's "Create" section exactly — the landing page previews
-// the real pipeline a signed-in user sees, not separate marketing copy.
 const PIPELINE_STEPS = [
   { icon: LayoutTemplate, title: "Templates",      desc: "Start from a proven format instead of a blank page" },
   { icon: FileText,       title: "Content Studio",  desc: "Enter a topic or import from any URL" },
@@ -23,9 +20,6 @@ const PIPELINE_STEPS = [
 ];
 
 const Login = () => {
-  // The landing page always renders in light theme, independent of whatever
-  // in-app preference a returning user has set in Settings — restored on
-  // unmount so the choice they made after logging in isn't clobbered.
   useEffect(() => {
     const hadDark = document.documentElement.classList.contains("dark");
     document.documentElement.classList.remove("dark");

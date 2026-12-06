@@ -12,9 +12,6 @@ from sqlalchemy.orm import Session
 from app.models import VideoMetrics, PublishJob, PublishStatus, Project, PipelineJob, Artifact, ArtifactType
 from app.services import storage
 
-# Below this many published+measured videos, "what's worked before" is too
-# thin a sample to be signal rather than noise — callers should skip feedback
-# context entirely rather than build a prompt section out of 1-2 data points.
 MIN_PUBLISHED_FOR_FEEDBACK = 3
 
 
@@ -40,9 +37,6 @@ def get_top_performing_scripts(db: Session, user_id: uuid.UUID, limit: int = 3) 
     if not metrics:
         return []
 
-    # One row per publish job — the most recent poll snapshot is the
-    # closest thing to "current" performance (VideoMetrics is append-only,
-    # one row per hourly poll).
     latest_by_job: dict[uuid.UUID, VideoMetrics] = {}
     for m in metrics:
         current = latest_by_job.get(m.publish_job_id)

@@ -27,10 +27,5 @@ class Artifact(Base):
     version_number = Column(Integer, nullable=False, default=1)
     storage_url = Column(String, nullable=False)
     metadata_json = Column(JSON, nullable=True)
-    # Null = platform-agnostic (every artifact from a single-platform project,
-    # and legacy rows from before this column existed). Set to "youtube" /
-    # "facebook" only for a project whose Project.platform is "both", so the
-    # two platforms' script/voice/thumbnail/video can coexist as separate
-    # version histories under the same PipelineJob.
     platform = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))

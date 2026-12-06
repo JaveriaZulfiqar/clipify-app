@@ -29,14 +29,6 @@ from pathlib import Path
 from app.services import clip_checks, image_gen
 
 HF_TOKEN = os.getenv("HF_TOKEN")
-# Community/official Spaces, tried in order. multimodalart/wan2-1-fast (the
-# original choice) now fails server-side with a bare RuntimeError at every
-# size/duration (tested Oct 2026, with a valid token), so it was replaced by
-# two Spaces confirmed working end-to-end: Lightricks' distilled LTX-Video
-# (~16s per 2s clip) and the zerogpu-aoti Wan2.2 build (~26s). Override the
-# first with HF_VIDEO_SPACE ("ltx" or "wan22"). Each call spends the free
-# Hugging Face account's ZeroGPU quota (a few minutes per day, unpublished) —
-# when it runs out the call fails and the scene falls back to Pexels stock.
 HF_VIDEO_SPACE = os.getenv("HF_VIDEO_SPACE", "ltx")
 
 AI_VIDEO_AVAILABLE = bool(HF_TOKEN)
@@ -68,14 +60,9 @@ def generate_ai_clip(prompt: str, duration: float, work_dir: Path) -> Path | Non
         try:
             clip_path = backend(prompt, duration, seed_path, handle_file, Client)
         except Exception:
-            # Quota exhausted, Space asleep/changed, timeout, or a ZeroGPU
-            # rejection (these raise generic AppErrors with no detail) — try
-            # the next Space, then fall back to stock footage.
             continue
         if not (clip_path and os.path.exists(clip_path)):
             continue
-        # Quality gate: a black, frozen or noisy clip is worse than stock
-        # footage, so reject it and let the next model (then Pexels) have a go.
         ok, _reason = clip_checks.check_generated_clip(clip_path)
         if not ok:
             continue
@@ -91,7 +78,6 @@ def _video_path(result) -> str | None:
 
 
 def _ltx(prompt, duration, seed_path, handle_file, Client):
-    # `token`, not `hf_token`: the latter doesn't exist on gradio_client 2.x.
     client = Client("Lightricks/ltx-video-distilled", token=HF_TOKEN)
     return _video_path(client.predict(
         prompt=f"{prompt}, smooth cinematic motion",

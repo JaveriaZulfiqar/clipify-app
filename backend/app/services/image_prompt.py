@@ -17,14 +17,12 @@ from app.services import llm_provider
 
 log = logging.getLogger("uvicorn.error")
 
-# Words that ask for a drawn or rendered look: when the person typed one, their wording is kept as the whole style.
 STYLE_WORDS = (
     "cartoon", "cartoonish", "animated", "animation", "anime", "manga", "illustration", "illustrated", "drawing", "drawn",
     "sketch", "painting", "painted", "watercolor", "watercolour", "3d", "render", "rendered", "cgi", "clipart", "clip art",
     "vector", "pixel art", "comic", "doodle", "low poly", "claymation", "pixar", "stylized", "stylised", "chibi", "kawaii",
     "emoji", "sticker", "isometric", "line art", "neon sign", "logo",
 )
-# Words that say how the picture should look rather than what is in it; they are not searched for in a stock photo's description.
 MODIFIERS = {
     "a", "an", "the", "of", "and", "or", "with", "on", "in", "at", "to", "for", "from", "by", "its", "it", "is", "this", "that",
     "simple", "plain", "basic", "normal", "regular", "ordinary", "single", "one", "just", "only", "realistic", "real", "photo",
@@ -74,9 +72,6 @@ def retry_prompt(text: str, plan: dict, isolated: bool = False) -> str:
             f"photorealistic, no text, no labels")
 
 
-# The request rewritten literally, plus the one thing that must be visible. Asked for shapes and sizes the model guessed (a jerrycan
-# was a "cylinder" on one run, "rectangular" on the next), so it is told to say only what a named thing IS and to keep every detail
-# the person gave; the reply is used only if it still contains the person's own key words (plan_picture).
 PLAN_SYSTEM = (
     "You turn a picture request into a literal description an image model can draw. Reply with ONLY JSON "
     "{\"looks\": str, \"main\": str}. looks: the request in plain words, at most 40 words, the main thing FIRST, keeping every "
@@ -106,7 +101,7 @@ async def plan_picture(text: str) -> dict:
         data = json.loads(re.search(r"\{.*\}", raw, re.S).group(0))
         looks = " ".join(str(data.get("looks") or "").split())[:300].strip(" ,.")
         main = " ".join(str(data.get("main") or "").split())[:60].strip(" ,.")
-        if looks and match_score(looks, typed) < 0.6:      # the rewrite lost what was asked for: do not use it
+        if looks and match_score(looks, typed) < 0.6:
             log.info("plan_picture rewrite dropped the request: %r -> %r", typed, looks)
             looks = ""
         return {"looks": looks, "main": main}

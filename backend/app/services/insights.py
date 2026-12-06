@@ -18,12 +18,12 @@ from datetime import datetime, timedelta, timezone
 
 from app.services import analytics
 
-MIN_NEW_COMMENTS = 3           # a scheduled re-analysis waits for this many new comments
-MIN_HOURS_BETWEEN = 6          # ...and for this long since the last one (the model quota is shared and limited)
+MIN_NEW_COMMENTS = 3
+MIN_HOURS_BETWEEN = 6
 MAX_COMMENTS_SENT = 40
 MAX_COMMENT_CHARS = 300
 MAX_PREVIOUS = 8
-SIMILAR_BAND = 0.25            # within +/-25 % of the creator's median counts as "similar"
+SIMILAR_BAND = 0.25
 
 
 def engagement_rate(views: int | None, likes: int | None, comments: int | None) -> float | None:
@@ -99,10 +99,10 @@ def needs_analysis(comments_total: int | None, last: dict | None, now: datetime 
     return total - (last.get("comments_total") or 0) >= MIN_NEW_COMMENTS
 
 
-PROMPT_VERSION = "v3"           # part of every cache key: change the prompts, bump this, and old labels are not reused
+PROMPT_VERSION = "v3"
 LABEL_TTL = 60 * 86400
 SUMMARY_TTL = 14 * 86400
-VIEWS_DRIFT = 0.25              # the remembered summary is reused while the views stay within +/-25 % of when it was written
+VIEWS_DRIFT = 0.25
 LANGS = ("en", "ur", "roman_ur", "hi", "pa", "ar", "mixed", "other", "emoji")
 SENTIMENTS = ("positive", "neutral", "negative")
 SEED = 7
@@ -150,7 +150,6 @@ Reply with ONLY this JSON and no other text: {"themes": [...], "suggestions": [.
 - Never invent a number, a comment or a viewer opinion."""
 
 
-# ---- cache (Redis, best effort: if it is down the analysis still works, only without remembering) ----
 def _cache_get(key: str):
     try:
         from app.services import rate_limit
@@ -271,7 +270,7 @@ async def label_comments(comments: list[str]) -> list[dict | None]:
         todo = still
     for n, lab in enumerate(labels):
         if lab and script_of(texts[n]) == "emoji" and lab["lang"] != "emoji":
-            labels[n] = {**lab, "lang": "emoji"}            # decided by code (also for remembered labels): a row of emojis is not a language
+            labels[n] = {**lab, "lang": "emoji"}
     return labels
 
 

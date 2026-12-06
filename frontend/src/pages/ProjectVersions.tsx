@@ -47,8 +47,6 @@ const platformLabel: Record<string, string> = { youtube: "YouTube", facebook: "F
 
 const cardClass = "rounded-xl border border-border bg-card p-4";
 
-// Artifact types that render as a media blob URL; "script" is fetched as
-// text instead since there's nothing useful to preview a text blob as.
 const MEDIA_TYPES = new Set<Artifact["type"]>(["voice", "video", "thumbnail"]);
 
 const ProjectVersions = () => {
@@ -79,8 +77,6 @@ const ProjectVersions = () => {
       .finally(() => setLoading(false));
   }, [projectId]);
 
-  // Object URLs are only good for the life of this page — revoke them on
-  // unmount so navigating between projects doesn't leak blob memory.
   useEffect(() => {
     return () => { Object.values(mediaUrls.current).forEach((u) => URL.revokeObjectURL(u)); };
   }, []);
@@ -122,7 +118,6 @@ const ProjectVersions = () => {
     }
   };
 
-  // Videos first (what people come here for), then thumbnails, voice and script; newest version first in each.
   const ORDER = ["video", "thumbnail", "voice", "script"];
   const LABEL: Record<string, string> = { video: "Videos", thumbnail: "Thumbnails", voice: "Voiceovers", script: "Scripts" };
   const grouped = [...artifacts]

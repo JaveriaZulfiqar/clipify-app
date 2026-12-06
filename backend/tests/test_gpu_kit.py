@@ -44,7 +44,7 @@ def test_voice_pack_end_to_end_with_fake_audio(tmp_path):
     key = json.loads((work / "key_voice.json").read_text())
     assert set(key) == {"s0", "s1", "s2"} and sorted(key["s0"].values()) == ["chatterbox_x0.5", "edge_ava", "kokoro_af_heart"]
     page = (work / "pack_voice" / "index.html").read_text()
-    assert "Voice listening test" in page and "kokoro" not in page.lower()          # the page must not reveal which is which
+    assert "Voice listening test" in page and "kokoro" not in page.lower()
     assert len(list((work / "pack_voice" / "audio").glob("*.mp3"))) == 9
 
 

@@ -4,8 +4,6 @@ import { Download, Film, Loader2, Play, RefreshCw, Scissors, Send } from "lucide
 import { apiFetchBlob } from "@/lib/apiClient";
 import { openForReuse } from "@/lib/reuse";
 
-/** File name for a download: the project title plus the version, with the real extension (a download once came out as
- * "assembly-v1" with no extension, so the Mac did not know it was a video). */
 export function downloadName(title: string, label: string, storageUrl: string): string {
   const ext = (storageUrl.split("?")[0].match(/\.([a-z0-9]{2,4})$/i)?.[1] ?? "bin").toLowerCase();
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "clipify";
@@ -36,7 +34,6 @@ interface Props {
   note?: string | null;
 }
 
-/** One rendered video: watch it here, and (for the newest version) change its scenes, make a new version, or publish it. */
 export function VideoVersionCard({ projectId, projectTitle, artifactId, versionNumber, storageUrl, createdAt, latest, platform, note }: Props) {
   const navigate = useNavigate();
   const [src, setSrc] = useState<string | null>(null);

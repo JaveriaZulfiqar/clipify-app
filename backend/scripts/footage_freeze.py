@@ -112,7 +112,7 @@ def main() -> None:
                 f.write_bytes(r.content)
             except Exception as e:  # noqa: BLE001
                 print("image failed", vid, str(e)[:60], flush=True)
-    for sc in scenes:  # drop candidates whose picture could not be saved
+    for sc in scenes:
         for key in ("baseline", "planned"):
             sc[key] = [v for v in sc[key] if (out / "images" / f"{v}.jpg").exists()]
     save(out / "manifest.json", {"date": time.strftime("%Y-%m-%d"), "k": K, "plan_version": getattr(scene_plan, "PLAN_VERSION", "?"),

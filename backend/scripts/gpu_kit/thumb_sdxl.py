@@ -19,7 +19,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from common import log_timing  # noqa: E402
 import thumbnail_checks as tc  # noqa: E402  (copied from backend/app/services; only needs numpy, Pillow, OpenCV)
 
-LOOK = {  # same table as thumbnail_styles.CATEGORY_LOOK
+LOOK = {
     "educational": "clean bright studio look, very high contrast, one clear subject, uncluttered",
     "gaming": "neon purple and cyan glow, dynamic low angle, energetic atmosphere",
     "entertainment": "vivid saturated colors, playful mood, strong rim light, big exaggerated expression",

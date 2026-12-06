@@ -1,11 +1,8 @@
 import { useEffect, useMemo } from "react";
 
-// A short burst of balloons and confetti, shown when a video goes live.
-// Pure CSS/SVG — nothing to load, and it removes itself after a few seconds.
 const BALLOON_COLORS = ["#1e3a8a", "#34c79a", "#3b82f6", "#2dd4bf", "#93c5fd", "#6ee7b7"];
 const CONFETTI_COLORS = ["#1e3a8a", "#34c79a", "#60a5fa", "#2dd4bf", "#bfdbfe", "#a7f3d0"];
 
-/** `message`: the centred "Your video is live!" card; off when the caller shows its own message (PublishedPopup). */
 export function Celebration({ show, onDone, message = true }: { show: boolean; onDone: () => void; message?: boolean }) {
   useEffect(() => {
     if (!show) return;

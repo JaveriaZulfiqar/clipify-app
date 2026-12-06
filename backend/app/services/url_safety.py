@@ -49,7 +49,7 @@ def check_public_url(url: str) -> str:
     port = parsed.port or (443 if parsed.scheme.lower() == "https" else 80)
     for address in _resolve(parsed.hostname, port):
         ip = ipaddress.ip_address(address.split("%")[0])
-        if not ip.is_global:  # private, loopback, link-local, reserved, multicast, unspecified
+        if not ip.is_global:
             raise UnsafeURL("That link points to a private or internal address, so it can't be fetched.")
     return parsed.geturl()
 

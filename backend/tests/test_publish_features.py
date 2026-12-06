@@ -14,7 +14,7 @@ def test_first_sentence_none_for_empty_script():
 
 
 def test_build_features_uses_utc_hour_and_weekday_of_the_scheduled_time():
-    when = datetime(2026, 12, 7, 15, 30, tzinfo=timezone(timedelta(hours=5)))   # 10:30 UTC, a Monday
+    when = datetime(2026, 12, 7, 15, 30, tzinfo=timezone(timedelta(hours=5)))
     f = build_features("Why sleep matters", 42.5, {"source": "frame", "technical": 71.234, "relevance": 88, "recommended": True}, "Hook line. More.", when)
     assert (f["hour_utc"], f["weekday_utc"]) == (10, 0)
     assert f["duration_s"] == 42.5 and f["title_words"] == 3 and f["title_chars"] == 17

@@ -11,7 +11,6 @@ from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
-# revision identifiers, used by Alembic.
 revision: str = "0001"
 down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
@@ -32,8 +31,6 @@ artifact_type_enum = postgresql.ENUM("script", "voice", "video", name="artifactt
 
 def upgrade() -> None:
     bind = op.get_bind()
-    # create_type=False on the enum objects above stops create_table() from
-    # also trying to create these types — we create them exactly once, here.
     pipeline_stage_enum.create(bind, checkfirst=True)
     pipeline_status_enum.create(bind, checkfirst=True)
     artifact_type_enum.create(bind, checkfirst=True)

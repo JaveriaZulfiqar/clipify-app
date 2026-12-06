@@ -19,7 +19,6 @@ from app.models import User, TokenBlocklist
 from app.services import storage
 from app.services.account_erasure import erase_user
 
-# Load .env explicitly from project root
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".env"))
 
 router = APIRouter()
@@ -59,13 +58,8 @@ async def callback(request: Request, db: Session = Depends(get_db)):
         if not user_info:
             raise HTTPException(status_code=400, detail="Could not get user info")
 
-        # Upsert the User row now, at login, rather than lazily on first
-        # protected-route call — keeps "sign in" and "user exists in Postgres"
-        # the same event.
         user = db.query(User).filter(User.google_sub == user_info["sub"]).first()
         if user is None and _signups_full(db):
-            # A public sign-in page lets anyone with a Google account in; every video spends free-tier quota and server time, so the
-            # number of accounts is capped (MAX_USERS in the environment; empty or 0 means no cap).
             return RedirectResponse(url=f"{os.getenv('FRONTEND_URL', 'http://localhost:8080')}/login?full=1")
         if user is None:
             user = User(
@@ -90,10 +84,6 @@ async def callback(request: Request, db: Session = Depends(get_db)):
         frontend_base = os.getenv("FRONTEND_URL", "http://localhost:8080")
 
         if user.totp_enabled:
-            # Google auth succeeded, but that's only the first factor for
-            # this account — hand back a narrowly-scoped pending token
-            # (rejected by every real route, see dependencies.py) and send
-            # the browser to the code-entry page instead of straight in.
             pending_token = create_pending_2fa_token(token_claims)
             frontend_url = f"{frontend_base}/auth/verify-2fa?token={pending_token}"
         else:
@@ -108,9 +98,6 @@ async def callback(request: Request, db: Session = Depends(get_db)):
 
 @router.get("/me")
 async def get_me(user: User = Depends(get_current_user)):
-    # Reads the live DB row (via get_current_user) rather than decoding the
-    # JWT's own baked-in claims — the token is minted once at login, so a
-    # custom avatar set afterward would never show up in a stale decode.
     return {
         "email": user.email,
         "name": user.name,
@@ -121,10 +108,6 @@ async def get_me(user: User = Depends(get_current_user)):
     }
 
 
-# A handful of muted, distinct swatches — not the primary/accent-2 brand
-# hues themselves, so a color avatar reads as "this person's color", not
-# "an unstyled bit of brand chrome" sitting in the sidebar next to the
-# actual brand accent.
 AVATAR_COLORS = [
     "#e07a5f", "#3d9a8b", "#5b7fbf", "#c9a227",
     "#9b6bb3", "#5f9e5f", "#d1667f", "#6b8f9e",
@@ -145,7 +128,7 @@ async def upload_avatar(file: UploadFile = File(...), db: Session = Depends(get_
     storage_url = storage.upload_fileobj(io.BytesIO(data), key, content_type=file.content_type)
 
     user.avatar_url = storage_url
-    user.avatar_color = None  # an uploaded photo replaces a color avatar, not layers with it
+    user.avatar_color = None
     db.commit()
     return {"avatar_url": user.avatar_url, "avatar_color": user.avatar_color}
 

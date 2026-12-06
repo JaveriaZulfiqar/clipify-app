@@ -55,7 +55,7 @@ def test_retired_metric_name_falls_back_and_others_survive(monkeypatch):
         return _Resp(400, {"error": "nope"})
     r = _run(monkeypatch, routes)
     assert r["views"] == 40 and r["likes"] == 1 and r["comments"] == 0
-    assert r["shares"] is None and r["watch_time_seconds"] is None        # refused -> unknown, never 0
+    assert r["shares"] is None and r["watch_time_seconds"] is None
 
 
 def test_insights_refused_but_counts_allowed(monkeypatch):

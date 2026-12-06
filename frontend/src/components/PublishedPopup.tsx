@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { CalendarClock, ExternalLink, Facebook, Home, Youtube } from "lucide-react";
 import { Celebration } from "@/components/Celebration";
 
-/** One finished publish: where it went and how to open it. */
 export interface PublishedPlace {
   platform: string;
   status: "published" | "scheduled";
@@ -11,7 +10,6 @@ export interface PublishedPlace {
   scheduledAt: string | null;
 }
 
-// Each platform's own look, so it is obvious at a glance where the video went.
 const THEME = {
   youtube: {
     name: "YouTube", Icon: Youtube, brand: "#FF0000", brandText: "#ffffff", soft: "rgba(255,0,0,0.08)",
@@ -59,12 +57,10 @@ function PlaceCard({ place }: { place: PublishedPlace }) {
   );
 }
 
-/** Shown when a publish finishes: one card per platform in that platform's colours, then home after a short countdown. */
 export function PublishedPopup({ places, failed = [], onStay, onHome }: {
   places: PublishedPlace[]; failed?: string[]; onStay: () => void; onHome: () => void;
 }) {
   const [left, setLeft] = useState(HOME_AFTER_SECONDS);
-  // When a platform failed, stay on the page so its error can be read; no automatic trip Home.
   const [counting, setCounting] = useState(failed.length === 0);
   const anyLive = places.some((p) => p.status === "published");
 

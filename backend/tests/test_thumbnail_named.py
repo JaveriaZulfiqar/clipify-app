@@ -19,7 +19,6 @@ def test_the_cut_out_reaches_the_bottom_edge_and_the_credit_is_drawn():
     plan = {"headline": "FROM ENGINEER", "sub": "TO STAR"}
     img = ts._compose_reaction_real(None, [(_person(), (100, 60, 120, 140))], plan, credit="Photo: Someone, CC BY-SA 4.0, Wikimedia Commons")
     assert img.size == (ts.W, ts.H)
-    # the person's skin colour is present on the bottom row, i.e. no flat cut above the edge
     bottom = [img.getpixel((x, ts.H - 3)) for x in range(int(ts.W * 0.4), ts.W)]
     assert any(abs(r - 200) < 40 and abs(g - 150) < 40 for r, g, b in bottom)
 

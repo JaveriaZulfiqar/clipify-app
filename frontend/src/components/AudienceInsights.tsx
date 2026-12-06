@@ -49,7 +49,6 @@ const LANGUAGE_NAMES: Record<string, string> = {
   en: "English", ur: "Urdu", roman_ur: "Roman Urdu", hi: "Hindi", pa: "Punjabi", ar: "Arabic", mixed: "Mixed languages", other: "Other", emoji: "Emoji only",
 };
 
-/** What languages the read comments were in (Urdu script, Roman Urdu = Urdu in English letters, English...), and how many could not be read. */
 function Languages({ languages, unread }: { languages?: Record<string, number>; unread?: number }) {
   const entries = Object.entries(languages ?? {});
   if (entries.length === 0 && !unread) return null;
@@ -87,7 +86,6 @@ function SentimentBar({ s }: { s: Insight["sentiment"] }) {
 
 interface Group { projectId: string; title: string; topic: string; when: string | null; rows: Row[] }
 
-/** Both platforms of one video are shown together: the rows of a project become one group, YouTube first, newest group first. */
 export function groupByVideo(rows: Row[]): Group[] {
   const map = new Map<string, Group>();
   for (const r of rows) {
@@ -103,7 +101,6 @@ export function groupByVideo(rows: Row[]): Group[] {
 const fmt = (n: number | null | undefined) => (n === null || n === undefined ? "—" : n.toLocaleString());
 const pct = (n: number | null | undefined) => (n === null || n === undefined ? "—" : `${(n * 100).toFixed(1)}%`);
 
-/** The same video on both platforms as paired bars. Raw views are not like for like, and it says so. */
 function HeadToHead({ rows }: { rows: Row[] }) {
   const yt = rows.find((r) => r.video.platform === "youtube")?.video;
   const fb = rows.find((r) => r.video.platform === "facebook")?.video;
@@ -127,7 +124,6 @@ function HeadToHead({ rows }: { rows: Row[] }) {
   );
 }
 
-/** The topic in two lines at most; older videos saved a whole web page here. */
 function Topic({ text, title }: { text: string; title: string }) {
   const [more, setMore] = useState(false);
   if (!text || text.trim() === title.trim()) return null;
@@ -260,7 +256,6 @@ function PlatformPanel({ row, busy, error, onAnalyze }: { row: Row; busy: boolea
   );
 }
 
-/** What viewers say about each published video, how it compares with the creator's own history, and what to do next. */
 export function AudienceInsights() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState("");
@@ -286,7 +281,6 @@ export function AudienceInsights() {
     }
   };
 
-  // With several channels/Pages connected, each one's videos can be looked at on their own (they have different audiences).
   const [account, setAccount] = useState("all");
   const accounts = [...new Map((rows ?? []).filter((r) => r.video.account_id).map((r) => [r.video.account_id as string,
     { id: r.video.account_id as string, name: r.video.account_name ?? "Disconnected account", platform: r.video.platform }])).values()];

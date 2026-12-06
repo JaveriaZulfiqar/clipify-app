@@ -26,12 +26,10 @@ POLLINATIONS_API_KEY = os.getenv("POLLINATIONS_API_KEY")
 CLOUDFLARE_ACCOUNT_ID = os.getenv("CLOUDFLARE_ACCOUNT_ID")
 CLOUDFLARE_API_TOKEN = os.getenv("CLOUDFLARE_API_TOKEN")
 CLOUDFLARE_IMAGE_MODEL = os.getenv("CLOUDFLARE_IMAGE_MODEL", "@cf/black-forest-labs/flux-1-schnell")
-GEMINI_IMAGE_MODEL = os.getenv("GEMINI_IMAGE_MODEL", "")          # e.g. gemini-3.1-flash-image; off unless set
+GEMINI_IMAGE_MODEL = os.getenv("GEMINI_IMAGE_MODEL", "")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY") or os.getenv("FALLBACK_LLM_KEY")
-# Once FLUX says the day's GPU allowance is spent, asking again only costs ~10 s per picture: skip it for a while.
 FLUX_COOLDOWN = 30 * 60
 _flux_spent_until = 0.0
-# Long enough for the typed words, what the thing looks like and the framing (image_prompt.py); the end used to be cut at 250.
 MAX_PROMPT = 480
 
 
@@ -45,7 +43,7 @@ def _pollinations(prompt: str, width: int, height: int, dest: Path) -> bool:
         with httpx.Client(timeout=40, follow_redirects=True) as client:
             resp = client.get(url, params={"width": width, "height": height, "nologo": "true"}, headers=headers)
             wait = _free_limit_wait(resp)
-            if wait is not None:     # keyless limit: one image per 45 s per server; a short wait is cheaper than giving up
+            if wait is not None:
                 time.sleep(wait)
                 resp = client.get(url, params={"width": width, "height": height, "nologo": "true"}, headers=headers)
         if resp.status_code == 200 and resp.headers.get("content-type", "").startswith("image/"):
@@ -191,8 +189,6 @@ def _flux_space(prompt: str, width: int, height: int, dest: Path) -> bool:
 def fetch_image(prompt: str, width: int, height: int, dest: Path, good_only: bool = False) -> Path | None:
     """good_only skips keyless Pollinations: it answers from the server again, but with soft, low-detail pictures that looked worse
     than a real stock photo as a full thumbnail."""
-    # FLUX first: no watermark and the better faces. Pollinations is the
-    # fallback (and the first choice only when its API key is configured).
     order = (_gemini, _cloudflare) + ((_pollinations, _flux_space) if POLLINATIONS_API_KEY else (_flux_space, _pollinations))
     for source in order:
         if good_only and source is _pollinations and not POLLINATIONS_API_KEY:

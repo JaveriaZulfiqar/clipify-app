@@ -17,7 +17,6 @@ class FakeUser:
 
 @pytest.fixture
 def client(monkeypatch):
-    # The object prompt's everyday-name lookup is a language-model call: never made from the tests.
     monkeypatch.setattr(studio.image_prompt, "plan_picture", _no_looks)
     monkeypatch.setattr(studio.thumbnail_relevance, "shows", lambda image, main: None)
     saved = {}
@@ -73,7 +72,6 @@ async def _no_looks(text):
 
 
 def test_a_stock_photo_of_something_else_is_never_used(client, monkeypatch):
-    # "simple jerrycan" once came back as an army tank: the stock photo's own description must name what was asked for.
     monkeypatch.setattr(studio.image_gen, "fetch_image", lambda *a: None)
     monkeypatch.setattr(studio.image_prompt, "plan_picture", _no_looks)
     monkeypatch.setattr(studio.photo_cutout, "search_photos", lambda q, o, n: [{"url": "tank", "alt": "Military tank in a field"}])

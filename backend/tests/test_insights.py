@@ -25,10 +25,10 @@ def test_engagement_rate():
 
 def test_views_per_day_uses_at_least_a_day():
     assert insights.views_per_day(100, NOW - timedelta(days=2), NOW) == 50.0
-    assert insights.views_per_day(10, NOW - timedelta(minutes=5), NOW) == 10.0    # a day counts as the age, not 5 minutes
+    assert insights.views_per_day(10, NOW - timedelta(minutes=5), NOW) == 10.0
     assert insights.views_per_day(None, NOW, NOW) is None
     naive = (NOW - timedelta(days=1)).replace(tzinfo=None)
-    assert insights.views_per_day(50, naive, NOW) == 50.0                         # a timestamp without a zone is read as UTC
+    assert insights.views_per_day(50, naive, NOW) == 50.0
 
 
 def test_baseline_needs_two_videos():
@@ -51,13 +51,13 @@ def test_compare_bands():
 
 def test_needs_analysis_rules():
     assert not insights.needs_analysis(None, None, NOW)
-    assert not insights.needs_analysis(2, None, NOW)                      # too few comments to be worth a model call
-    assert insights.needs_analysis(3, None, NOW)                          # first analysis as soon as there are enough
+    assert not insights.needs_analysis(2, None, NOW)
+    assert insights.needs_analysis(3, None, NOW)
     recent = {"analyzed_at": NOW - timedelta(hours=1), "comments_total": 3}
-    assert not insights.needs_analysis(20, recent, NOW)                   # analysed an hour ago: wait
+    assert not insights.needs_analysis(20, recent, NOW)
     old = {"analyzed_at": NOW - timedelta(hours=7), "comments_total": 10}
-    assert not insights.needs_analysis(11, old, NOW)                      # old enough but only 1 new comment
-    assert insights.needs_analysis(13, old, NOW)                          # old enough and 3 new comments
+    assert not insights.needs_analysis(11, old, NOW)
+    assert insights.needs_analysis(13, old, NOW)
 
 
 def _job(**kw):
@@ -74,7 +74,6 @@ def test_history_item_shape():
     assert item["topic"] == "oceans and salt" and item["title"] == "Video title" and item["status"] == "published"
     assert item["engagement_rate"] == 0.06 and item["views_per_day"] == 100.0
     assert item["when"] == (NOW - timedelta(days=2)).isoformat()
-    # a scheduled video has no numbers yet and is dated by its schedule
     sched = video_history.shape_item(_job(status=types.SimpleNamespace(value="scheduled"), published_at=None, scheduled_at=NOW + timedelta(days=1), title=None),
                                      project, "topic", None, NOW)
     assert sched["title"] == "Project title" and sched["views"] is None and sched["views_per_day"] is None
@@ -89,7 +88,7 @@ def test_with_comparison_excludes_the_video_itself():
         {"publish_job_id": "d", "status": "scheduled", "engagement_rate": None, "views_per_day": None},
     ]
     out = video_history.with_comparison(items[0], items)
-    assert out["comparison"]["baseline_videos"] == 2                     # b and c only; not itself, not the scheduled one
+    assert out["comparison"]["baseline_videos"] == 2
     assert out["comparison"]["engagement"] == "above"
 
 
@@ -112,7 +111,6 @@ def test_analyze_refuses_with_a_clear_message_when_there_is_nothing():
 def test_video_statistics_parsing():
     from app.services.analytics import parse_video_statistics
     assert parse_video_statistics({"items": [{"statistics": {"viewCount": "12", "likeCount": "3", "commentCount": "1"}}]}) == {"views": 12, "likes": 3, "comments": 1}
-    # a hidden like count is unknown, not zero
     assert parse_video_statistics({"items": [{"statistics": {"viewCount": "7"}}]}) == {"views": 7, "likes": None, "comments": None}
     assert parse_video_statistics({"items": []}) is None
 
@@ -125,12 +123,11 @@ def test_comparison_never_mixes_platforms():
         {"publish_job_id": "y3", "platform": "youtube", "status": "published", "engagement_rate": 0.09, "views_per_day": 70.0},
     ]
     fb = video_history.with_comparison(items[0], items)
-    assert fb["comparison"] is None                       # no other Facebook video: nothing honest to compare with, not "below your YouTube usual"
+    assert fb["comparison"] is None
     yt = video_history.with_comparison(items[1], items)
-    assert yt["comparison"]["baseline_videos"] == 2       # the other two YouTube videos, not the Reel
+    assert yt["comparison"]["baseline_videos"] == 2
 
 
-# ---- the two-step reading (labels by the model, numbers by code) ----
 import asyncio
 import json as _json
 
@@ -147,8 +144,8 @@ def test_parse_labels_repairs_case_and_drops_bad_entries():
     raw = "Here: " + _reply([_label(1, "Roman-Ur", "POSITIVE"), _label(2, "xx", "neutral"), _label(3, "en", "great"), _label(9, "en", "neutral"), "junk"])
     out = insights.parse_labels(raw, 3)
     assert out[1]["lang"] == "roman_ur" and out[1]["sentiment"] == "positive"
-    assert out[2]["lang"] == "other"                  # unknown language code is not trusted
-    assert 3 not in out and 9 not in out              # unknown sentiment / number out of range: left out so it can be asked again
+    assert out[2]["lang"] == "other"
+    assert 3 not in out and 9 not in out
     assert insights.parse_labels("no json", 3) == {}
 
 
@@ -156,7 +153,7 @@ def test_tally_counts_by_code_and_ranks_topics():
     labs = [_label(1, "en", "positive", "music", "name of the song"), _label(2, "roman_ur", "positive", "music"),
             _label(3, "ur", "negative", "voice"), None, _label(4, "roman_ur", "neutral", "music", "Name of the song")]
     t = insights.tally(labs)
-    assert t["sentiment"] == {"positive": 2, "neutral": 1, "negative": 1}          # the unread (None) comment is not counted
+    assert t["sentiment"] == {"positive": 2, "neutral": 1, "negative": 1}
     assert t["languages"] == {"roman_ur": 2, "en": 1, "ur": 1}
     assert t["topics"][0] == ("music", 3) and t["asks"] == [("name of the song", 2)]
 
@@ -211,9 +208,9 @@ def test_analyze_gives_identical_answer_for_same_comments_without_new_model_call
     first = asyncio.run(insights.analyze(video, [], comments))
     assert first["sentiment"] == {"positive": 2, "neutral": 0, "negative": 1}
     assert first["languages"] == {"roman_ur": 1, "ur": 1, "en": 1} and first["questions"] == ["slower voice"]
-    again = asyncio.run(insights.analyze({**video, "views": 20}, [], comments))        # views moved a little, comments did not
+    again = asyncio.run(insights.analyze({**video, "views": 20}, [], comments))
     assert again == first
-    assert fake.calls == {"label": 1, "summary": 1}                                     # the second press cost no model call at all
+    assert fake.calls == {"label": 1, "summary": 1}
 
 
 def test_a_new_comment_is_labelled_alone_and_old_labels_do_not_change(monkeypatch):
@@ -222,15 +219,15 @@ def test_a_new_comment_is_labelled_alone_and_old_labels_do_not_change(monkeypatc
     insights._cache_put("ci:lbl:" + insights.comment_key("nice one"), _label(1, "en", "positive", "overall video"), 100)
     out = asyncio.run(insights.analyze({"platform": "youtube", "views": 5}, [], ["nice one", "too loud"]))
     assert out["sentiment"] == {"positive": 1, "neutral": 0, "negative": 1}
-    assert fake.calls["label"] == 1                                                     # only "too loud" was sent to the model
+    assert fake.calls["label"] == 1
 
 
 def test_missing_labels_are_asked_again_then_reported_unread(monkeypatch):
-    fake = _FakeModel([])                                   # the model answers with nothing useful
+    fake = _FakeModel([])
     _patch(monkeypatch, fake)
     out = asyncio.run(insights.analyze({"platform": "youtube", "views": 5}, [], ["x one", "y two"]))
     assert out["unread"] == 2 and out["sentiment"] == {"positive": 0, "neutral": 0, "negative": 0}
-    assert fake.calls["label"] == 2                         # asked once, then once more
+    assert fake.calls["label"] == 2
 
 
 def test_no_comments_still_gives_number_based_suggestions(monkeypatch):
@@ -272,11 +269,10 @@ def test_videos_are_compared_only_with_the_same_channel_or_page():
              v("5", "facebook", None, 10)]
     assert video_history.same_account(items[0], items[1]) and not video_history.same_account(items[0], items[2])
     assert not video_history.same_account(items[0], items[4])
-    assert video_history.same_account(items[0], {**items[1], "account_id": None})     # unknown account: fall back to the platform
+    assert video_history.same_account(items[0], {**items[1], "account_id": None})
     items.append(v("6", "youtube", small, 70))
     cmp = video_history.with_comparison(items[0], items)["comparison"]
-    # the baseline is the small channel's own videos 2 and 6 (median 65 a day), not the big channel's 80,000+
-    assert cmp["baseline_videos"] == 2 and cmp["baseline_views_per_day"] == 65.0 and cmp["speed"] == "similar"   # with the big channel mixed in it would wrongly say "below"
+    assert cmp["baseline_videos"] == 2 and cmp["baseline_views_per_day"] == 65.0 and cmp["speed"] == "similar"
 
 
 def test_the_view_history_is_thinned_but_keeps_the_first_and_newest_point():

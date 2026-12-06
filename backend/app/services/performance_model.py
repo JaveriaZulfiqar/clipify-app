@@ -19,7 +19,7 @@ import numpy as np
 
 MODEL_PATH = Path(os.getenv("PERFORMANCE_MODEL_PATH", str(Path(__file__).resolve().parent.parent / "assets" / "performance_model.json")))
 HASH_BUCKETS = 128
-NEAR_BAND = 0.25          # log10 units: within about 1.8x of the channel's typical video counts as "near"
+NEAR_BAND = 0.25
 WH_WORDS = ("how", "why", "what", "when", "who", "this", "these", "never", "stop", "secret", "best", "worst")
 STOP = {"the", "a", "an", "and", "of", "to", "in", "is", "it", "for", "on", "with", "you", "your", "i", "my", "this", "that"}
 
@@ -136,12 +136,9 @@ class Model:
     def predict(self, title: str, duration_s: float | None, hour: int | None = None, weekday: int | None = None) -> dict:
         x = extract(title, duration_s, hour, weekday)
         if duration_s is None:
-            # The training data (2019) holds almost no vertical short-form video, so what it says about length does not carry over.
-            # With no length given, length is set to its typical value: the estimate then compares titles and timing only.
             cols = self.groups["the length"]
             x[cols] = self.mean[cols]
         lift = self.raw(x)
-        # What moved the estimate: each group of features is replaced in turn by its typical value and the change is measured.
         effects = []
         for name, cols in self.groups.items():
             if name == "the posting time" and hour is None and weekday is None:
@@ -153,7 +150,7 @@ class Model:
         reasons = [{"factor": name, "effect": "up" if eff > 0 else "down"} for eff, name in effects[:3] if abs(eff) > 0.02]
         percentile = None
         if len(self.quantiles) == 101:
-            percentile = int(round(float(np.searchsorted(self.quantiles, lift)) ))   # 0-100: share of tested videos with a lower score
+            percentile = int(round(float(np.searchsorted(self.quantiles, lift)) ))
         return {"available": True, "bucket": bucket(lift), "lift_log10": round(lift, 3), "factor_vs_usual": round(10 ** lift, 2),
                 "percentile": percentile,
                 "reasons": reasons, "evaluation": self.data.get("evaluation")}

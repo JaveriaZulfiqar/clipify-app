@@ -32,14 +32,12 @@ from app.services import llm_provider, storage
 log = logging.getLogger("uvicorn.error")
 YT = "https://www.googleapis.com/youtube/v3"
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-MAX_OVERLAP = 0.10  # share of the script's 6-word runs that may appear in a source
+MAX_OVERLAP = 0.10
 
 
 class CreatorError(Exception):
     """Something the user can act on (bad link, channel not found, no access)."""
 
-
-# ------------------------------------------------------------- YouTube lookup
 
 def _channel_ref(url: str) -> tuple[str, str]:
     """('handle'|'id'|'user'|'search'|'video', value) from a pasted link."""
@@ -147,8 +145,6 @@ async def transcript(video_id: str) -> str | None:
     return await asyncio.to_thread(_transcript_sync, video_id)
 
 
-# ------------------------------------------------------------- profile
-
 PROFILE_PROMPT = (
     "You are a short-form video script analyst. From the material below, describe HOW this creator builds videos so "
     "a different writer could produce a new script in the same style on any topic. Cover patterns only. Never quote "
@@ -193,8 +189,6 @@ def material_from_videos(channel: dict, videos: list[dict], transcripts: dict[st
     return "\n\n".join(parts)
 
 
-# ------------------------------------------------------------- storage + guard
-
 def save_reference(user_id, record: dict) -> str:
     ref_id = uuid.uuid4().hex[:16]
     storage.ensure_bucket()
@@ -214,8 +208,6 @@ def load_reference(user_id, ref_id: str) -> dict | None:
 
 STRENGTHS = ("light", "balanced", "strong")
 
-# What a reference may influence at each strength. A model can't follow "30%
-# reference", so the share is controlled by which parts of the profile are used.
 _SCALARS = {
     "light": (("call_to_action", "Ending / call to action"),),
     "balanced": (("summary", "Overall"), ("call_to_action", "Ending / call to action")),

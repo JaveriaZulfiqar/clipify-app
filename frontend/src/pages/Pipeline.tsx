@@ -83,10 +83,6 @@ const Pipeline = () => {
         platform: proj.platform === "youtube" ? "YouTube Shorts" : "Facebook Reels",
       });
 
-      // Restore the actual script text (not just the projectId) so opening
-      // Script/Voice Studio from here resumes with real content instead of
-      // blank fields — previously only the id was carried over, so "reopening"
-      // a project left mid-way looked like it had lost everything.
       const scriptArtifact = pipe.stages.script?.latest;
       if (scriptArtifact) {
         try {

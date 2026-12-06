@@ -7,12 +7,6 @@ import os
 from dataclasses import dataclass
 from functools import lru_cache
 
-# "base" (multilingual), not "base.en" — the English-only variant silently
-# mis-transcribes any other language into garbled English-sounding nonsense
-# instead of erroring, since it has no other-language vocabulary at all.
-# Caught this only once multi-language dubbing (voice.py's LANGUAGE_VOICE_MAP)
-# actually produced non-English audio for this same transcription step to
-# caption-sync — .en had been silently wrong for that path from day one.
 WHISPER_MODEL_SIZE = os.getenv("WHISPER_MODEL_SIZE", "base")
 WHISPER_COMPUTE_TYPE = os.getenv("WHISPER_COMPUTE_TYPE", "int8")
 
@@ -26,9 +20,6 @@ class WordTiming:
 
 @lru_cache(maxsize=1)
 def _get_model():
-    # Loaded once per worker process and cached — model load itself takes a
-    # few seconds, not worth repeating per task. Imported here, not at the top, so code that only needs WordTiming (and its tests)
-    # does not need the speech model installed.
     from faster_whisper import WhisperModel
     return WhisperModel(WHISPER_MODEL_SIZE, device="cpu", compute_type=WHISPER_COMPUTE_TYPE)
 

@@ -93,7 +93,6 @@ def thumbnail_history(db: Session, project: Project) -> list[dict]:
     rows = (db.query(Artifact).filter(Artifact.job_id.in_(job_ids), Artifact.type == ArtifactType.thumbnail)
             .order_by(Artifact.created_at.desc(), Artifact.version_number.desc()).all())
     platforms = ["youtube", "facebook"] if project.platform == "both" else [project.platform]
-    # Only a real pick counts as chosen here (chosen_thumbnail falls back to the newest suggestion when nothing was picked).
     chosen_url = {p: a.storage_url for p in platforms
                   if (a := chosen_thumbnail(db, project.id, p)) is not None and not (a.metadata_json or {}).get("candidate")}
     picked_urls = {a.storage_url for a in rows if not (a.metadata_json or {}).get("candidate")}
@@ -142,10 +141,6 @@ def save_artifact(
         platform=platform,
     )
     db.add(artifact)
-    # Auxiliary artifacts (export variants, etc.) aren't a PipelineStage —
-    # they're produced after the pipeline is already "done" and shouldn't
-    # flip status back to "running", which is what unconditionally setting
-    # it here used to do for every artifact regardless of stage.
     if stage in PipelineStage.__members__:
         job.current_stage = PipelineStage(stage)
         job.status = PipelineStatus.running

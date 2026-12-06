@@ -2,19 +2,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Brush, Eraser, Loader2, MousePointerClick, Scissors, Undo2, X, Copy, Trash2, Check } from "lucide-react";
 import { apiFetch, apiFetchBlob } from "@/lib/apiClient";
 
-/** What the Studio gets back when the person is done. */
 export type MagicResult =
   | { kind: "replace"; assetId: string; width: number; height: number }
   | {
       kind: "lift";
       layer: { assetId: string; width: number; height: number };
-      box: { x: number; y: number; w: number; h: number };           // where the cut-out sat, in picture pixels
-      natural: { w: number; h: number };                              // size of the picture it came from
-      pictureAssetId: string;                                         // the picture to keep under it (gap filled in, or untouched for a copy)
+      box: { x: number; y: number; w: number; h: number };
+      natural: { w: number; h: number };
+      pictureAssetId: string;
     };
 
-/** "erase": brush over something and it disappears when you let go (like Canva's Magic Eraser). "move": click something and it is
- * pulled out to its own layer so it can be dragged anywhere (like Magic Grab). "edit": every tool, the person chooses. */
 export type MagicMode = "erase" | "move" | "edit";
 interface Props { assetId: string; onClose: () => void; onApply: (r: MagicResult) => void; mode?: MagicMode }
 interface Point { x: number; y: number; label: 0 | 1 }
@@ -25,13 +22,13 @@ const btn = "flex items-center gap-1.5 rounded-lg bg-secondary px-3 py-1.5 text-
 const btnPrimary = "flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground hover:brightness-110 active:scale-95 transition-all disabled:opacity-50";
 
 export function MagicEditor({ assetId, onClose, onApply, mode = "edit" }: Props) {
-  const [working, setWorking] = useState(assetId);          // the picture as edited so far
-  const [history, setHistory] = useState<string[]>([]);      // earlier versions, for Undo
+  const [working, setWorking] = useState(assetId);
+  const [history, setHistory] = useState<string[]>([]);
   const [imgUrl, setImgUrl] = useState("");
   const [natural, setNatural] = useState({ w: 0, h: 0 });
   const [tool, setTool] = useState<Tool>(mode === "erase" ? "paint" : "select");
-  const [adds, setAdds] = useState(true);                    // select tool: a click adds to / removes from the selection
-  const [brush, setBrush] = useState(40);                    // brush width as seen on screen
+  const [adds, setAdds] = useState(true);
+  const [brush, setBrush] = useState(40);
   const [points, setPoints] = useState<Point[]>([]);
   const [hasMask, setHasMask] = useState(false);
   const [busy, setBusy] = useState("");
@@ -50,7 +47,6 @@ export function MagicEditor({ assetId, onClose, onApply, mode = "edit" }: Props)
     return () => ro.disconnect();
   }, []);
 
-  // load the current picture
   useEffect(() => {
     let alive = true;
     let url = "";
@@ -90,7 +86,6 @@ export function MagicEditor({ assetId, onClose, onApply, mode = "edit" }: Props)
     try { await fn(); } catch (e: unknown) { setError(e instanceof Error ? e.message : "Something went wrong"); } finally { setBusy(""); }
   };
 
-  // ---- select by clicking
   const select = (next: Point[]) => run("Finding the edges…", async () => {
     const res = await apiFetch<{ mask: string; coverage: number }>("/studio/magic/select", {
       method: "POST", body: JSON.stringify({ asset_id: working, points: next }),
@@ -142,7 +137,6 @@ export function MagicEditor({ assetId, onClose, onApply, mode = "edit" }: Props)
   const onPointerUp = () => {
     if (!drawing.current) return;
     drawing.current = null;
-    // Magic eraser: what was brushed over goes as soon as the stroke ends.
     if (measureMask() && mode === "erase" && tool === "paint") erase();
   };
   const stroke = (a: { x: number; y: number }, b: { x: number; y: number }) => {
@@ -155,7 +149,6 @@ export function MagicEditor({ assetId, onClose, onApply, mode = "edit" }: Props)
     g.globalCompositeOperation = "source-over";
   };
 
-  // ---- actions
   const afterEdit = (id: string) => { setHistory((h) => [...h, working]); setWorking(id); clearMask(); };
 
   const erase = () => run("Filling in the gap… about 6 seconds", async () => {

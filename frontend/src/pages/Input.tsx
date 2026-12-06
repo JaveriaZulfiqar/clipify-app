@@ -17,7 +17,6 @@ type RefItem = {
 };
 
 const Input = () => {
-  // Pre-filled when the project was started from Analytics ("Make this next"), otherwise empty.
   const [topic, setTopic] = useState(() => getCurrentProject()?.topic ?? "");
   const [url, setUrl] = useState("");
   const [platform, setPlatform] = useState("YouTube Shorts");
@@ -28,9 +27,7 @@ const Input = () => {
   const [error, setError] = useState("");
   const [trendingTopics, setTrendingTopics] = useState<TrendingTopic[]>([]);
   const [trendLoading, setTrendLoading]     = useState(false);
-  // Ideas are fetched when a thought is finished (sentence end, leaving the box, or the button), not on every keystroke.
   const lastIdeasQuery = useRef("");
-  // Country whose trends the ideas follow: the saved choice, else a guess from the browser's time zone (nothing is sent anywhere for the guess).
   const [countries, setCountries] = useState<{ code: string; name: string }[]>([]);
   const [country, setCountry] = useState("");
   const [countrySaved, setCountrySaved] = useState(false);
@@ -90,7 +87,6 @@ const Input = () => {
     finally { setRefBusy(""); }
   };
 
-  // One model call (cached on the server) for ideas around what was typed. Stale answers are ignored.
   const fetchIdeas = async (text: string, force = false, countryCode = country) => {
     const q = text.trim();
     if (q.length < 3) { setTrendingTopics([]); return; }
@@ -412,14 +408,7 @@ const Input = () => {
               </div>
               <button
                 onClick={async () => {
-                  // Content Studio always represents a fresh piece of content
-                  // — without resetting here, a stale projectId left over
-                  // from an earlier pipeline run gets silently reused, and
-                  // what the user experiences as "several new projects" all
-                  // collapse into new versions of one old backend Project
-                  // instead of actually showing up as separate projects.
                   startNewProject();
-                  // The project is named after the first line: for a link, that is the article's headline (not the whole text).
                   try { await ensureProjectId(result.content.split("\n")[0], result.platform); } catch { /* proceed without a saved project */ }
                   updateCurrentProject({
                     referenceIds: refs.map((r) => r.id),

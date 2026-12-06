@@ -23,9 +23,6 @@ const labelClass = "text-sm font-medium text-foreground mb-2 block";
 const selectClass =
   "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary";
 
-// Kept in sync with backend/app/services/visual_effects.py's CAPTION_FONTS
-// — the real families installed in the render container (Dockerfile), not
-// aliases fontconfig would silently substitute.
 const CAPTION_FONTS = ["DejaVu Sans", "DejaVu Serif", "DejaVu Sans Mono", "Poppins", "Bebas Neue"];
 
 type JobStatus = "pending" | "running" | "paused" | "awaiting_feedback" | "failed" | "complete";
@@ -90,12 +87,6 @@ const STAGE_PROGRESS: Record<string, number> = {
   input: 5, script: 20, voice: 35, assembly: 65, editing: 85, visual_improvement: 95, done: 100,
 };
 
-// The backend only reports one coarse "assembly" stage for the whole
-// multi-minute render, which used to leave the user staring at a static
-// spinner the entire time. This rotates through what's actually happening
-// under the hood so the wait reads as progress instead of a stall — same
-// idea as the step-by-step "generating…" sequences most AI video/image
-// tools show today.
 const RENDER_BEATS: { icon: typeof Mic; text: string }[] = [
   { icon: Mic,          text: "Listening to your voiceover…" },
   { icon: Scissors,     text: "Cutting scenes to the pacing…" },
@@ -107,19 +98,14 @@ const RENDER_BEATS: { icon: typeof Mic; text: string }[] = [
 
 const Video = () => {
   const project = getCurrentProject();
-  // Set by Templates.tsx — read once as the initial value (useState
-  // initializers only run on first render) rather than defaulting to the
-  // same flat 0/1/1/true every time.
   const [brightness, setBrightness] = useState(() => project?.brightness ?? 0);
   const [contrast, setContrast] = useState(() => project?.contrast ?? 1);
   const [saturation, setSaturation] = useState(() => project?.saturation ?? 1);
   const [zoom, setZoom] = useState(() => project?.zoom ?? true);
-  // A ready-made video template's look is the starting point (projectStore.templateExtras); otherwise the usual defaults.
   const look = getCurrentProject()?.videoLook;
   const [captionStyle, setCaptionStyle] = useState<"bold" | "classic">(look?.captionStyle ?? "bold");
   const [captionPosition, setCaptionPosition] = useState<"top" | "middle" | "bottom">(look?.captionPosition ?? "bottom");
   const [transition, setTransition] = useState<"none" | "crossfade">(look?.transition ?? "none");
-  // A short synthesised sound on every scene cut ("" = none). The list comes from the server so only files that exist are offered.
   const [sfx, setSfx] = useState(look?.sfx ?? "");
   const [sfxVolume, setSfxVolume] = useState(50);
   const [sfxOptions, setSfxOptions] = useState<{ key: string; label: string; hint: string }[]>([]);
@@ -141,22 +127,15 @@ const Video = () => {
       setSfxPlaying(true);
     } catch { setSfxPlaying(false); }
   };
-  // "" means "use the style's own default" — server-side (visual_effects.py)
-  // fills that in; only sent as an override once the user actually picks one.
   const [captionFont, setCaptionFont] = useState(look?.captionFont ?? "");
   const [captionFontSize, setCaptionFontSize] = useState<number | "">("");
-  // Defaults to the voiceover's own language — same-language captions,
-  // today's behavior. Changing it to something else translates the
-  // captions (tasks.py::assemble_video), independent of the spoken voice.
   const [subtitleLanguage, setSubtitleLanguage] = useState(() => getCurrentProject()?.language ?? "en");
   const [aiVideoScenes, setAiVideoScenes] = useState(false);
   const [presenterStyle, setPresenterStyle] = useState<"" | "avatar" | "photoreal">("");
-  // The saved default presenter is the starting choice (faceless unless the person picked another in their preferences).
   useEffect(() => {
     loadPreferences().then((p) => { if (p?.default_presenter === "avatar" || p?.default_presenter === "photoreal") setPresenterStyle(p.default_presenter); });
   }, []);
   const [presenterFast, setPresenterFast] = useState(false);
-  // The cartoon presenter's character pack: "" = a random look for each video, or a fixed character kept across videos.
   const [presenterCharacter, setPresenterCharacter] = useState("");
   const [characters, setCharacters] = useState<{ key: string; label: string; skin: string; hair: string; shirt: string }[]>([]);
   useEffect(() => {
@@ -175,11 +154,6 @@ const Video = () => {
   const isDual = project?.projectPlatform === "both";
   const [platform, setPlatform] = useState<string>(() => project?.activePlatform ?? "youtube");
 
-  // Scene-by-scene editor — lets a user redo just one part of an already-
-  // assembled video ("this footage doesn't fit, try this instead") instead
-  // of re-rendering the whole thing from scratch. Loaded once a video is on
-  // screen; edited scene text doubles as the search/generation prompt for
-  // that scene's replacement footage.
   const [scenes, setScenes] = useState<SceneItem[]>([]);
   const [quality, setQuality] = useState<RenderQuality | null>(null);
   const [sceneEdits, setSceneEdits] = useState<Record<number, string>>({});
@@ -197,8 +171,6 @@ const Video = () => {
   const [customRegenerating, setCustomRegenerating] = useState(false);
   const [customAi, setCustomAi] = useState(false);
   const regenPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  // What the person needs to see after "Regenerate": a running clock while it
-  // works, then the player jumps to the replaced section and plays it.
   const [regenElapsed, setRegenElapsed] = useState<number | null>(null);
   const [regenRange, setRegenRange] = useState<{ start: number; end: number } | null>(null);
   const regenTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -224,7 +196,7 @@ const Video = () => {
       setSceneEdits(Object.fromEntries(res.scenes.map((s) => [s.index, s.text])));
     } catch {
       setQuality(null);
-      setScenes([]); // no assembled video yet, or it predates scene tracking — fine, editor just stays hidden
+      setScenes([]);
     }
   };
 
@@ -360,9 +332,6 @@ const Video = () => {
     }
   };
 
-  // Opens (or re-opens) the live-status socket for a job — closes any prior
-  // connection first so switching platforms or restarting assembly never
-  // leaves a stale socket updating text for the wrong job.
   const connectLive = (id: string) => {
     if (wsCleanupRef.current) wsCleanupRef.current();
     setLiveMessage(null);
@@ -387,23 +356,15 @@ const Video = () => {
   }, [isRendering]);
 
   useEffect(() => {
-    // Consumed once above — clear so a later unrelated visit doesn't
-    // silently reapply a stale template's visual settings.
     if (project?.brightness !== undefined || project?.contrast !== undefined || project?.saturation !== undefined || project?.zoom !== undefined) {
       updateCurrentProject({ brightness: undefined, contrast: undefined, saturation: undefined, zoom: undefined });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Restore an in-progress or already-finished assembly on page load —
-  // without this, refreshing mid-render lost all visibility into the job
-  // (the "Assemble Video" button re-enabled with no sign anything was
-  // running), which is exactly what let a stuck/crashed render on the
-  // backend get silently re-submitted as a duplicate a second time.
   const restoreForPlatform = async (projectId: string) => {
     try {
       const pipe = await apiFetch<{ job_id: string; current_stage: string; status: JobStatus }>(`/pipeline/by-project/${projectId}`);
-      // "done" = the render finished and the pipeline closed; an earlier video reopened for reuse is in that state
       if (pipe.current_stage !== "assembly" && pipe.current_stage !== "done") return;
       setJobId(pipe.job_id);
       setStatus({ job_id: pipe.job_id, status: pipe.status, current_stage: "assembly" });
@@ -477,7 +438,6 @@ const Video = () => {
         if (s.status === "complete") await loadResult(id);
       }
     } catch (e: unknown) {
-      // Transient poll failure — keep trying rather than aborting the whole flow.
       console.error(e);
     }
   };
@@ -486,11 +446,6 @@ const Video = () => {
     if (!project?.projectId) return;
     try {
       const versions = await apiFetch<Artifact[]>(`/projects/${project.projectId}/versions`);
-      // "assembly" and export-variant artifacts (Export page's aspect-ratio
-      // re-encodes) share type "video" but are independently versioned — a
-      // filter on type alone could pick an older export variant over the
-      // video that was actually just rendered here. Match Export.tsx's own
-      // (correct) filter.
       const latest = versions
         .filter((a) => a.type === "video" && a.stage === "assembly" && (!isDual || !a.platform || a.platform === platform))
         .sort((a, b) => b.version_number - a.version_number)[0];
@@ -502,9 +457,6 @@ const Video = () => {
     }
   };
 
-  // Fires once the assembled video is on screen (fresh render, page reload
-  // restore, or a platform switch that lands on an already-finished one) —
-  // same trigger Export.tsx uses for its captions editor.
   useEffect(() => {
     if (videoUrl) loadScenes();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -892,7 +844,6 @@ const Video = () => {
                     className="w-full rounded-lg max-h-64"
                     src={videoUrl}
                     onLoadedData={() => {
-                      // Right after a regeneration: jump to the new section and play it.
                       if (pendingSeekRef.current) { const r = pendingSeekRef.current; pendingSeekRef.current = null; playRange(r); }
                     }}
                     onTimeUpdate={(e) => {

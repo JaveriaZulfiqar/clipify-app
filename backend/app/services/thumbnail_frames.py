@@ -10,9 +10,9 @@ import subprocess
 import numpy as np
 
 SAMPLES = 24
-SMALL_W, SMALL_H = 160, 284            # 9:16 at a size that is quick to measure
-MIN_GAP_FRACTION = 0.12                # chosen frames are at least this far apart (share of the video length)
-EDGE_MARGIN = 0.04                     # never the first or last 4 % (fades, end cards)
+SMALL_W, SMALL_H = 160, 284
+MIN_GAP_FRACTION = 0.12
+EDGE_MARGIN = 0.04
 
 
 def frame_score(gray: np.ndarray, faces: list[tuple[int, int, int, int]] | None = None) -> float:
@@ -38,7 +38,7 @@ def pick_times(scored: list[tuple[float, float, np.ndarray]], k: int = 3) -> lis
             continue
         if any(abs(frac - c[0]) < MIN_GAP_FRACTION for c in chosen):
             continue
-        if any(float(np.mean(np.abs(tiny - c[2]))) < 6.0 for c in chosen):      # nearly the same picture
+        if any(float(np.mean(np.abs(tiny - c[2]))) < 6.0 for c in chosen):
             continue
         chosen.append((frac, score, tiny))
         if len(chosen) >= k:

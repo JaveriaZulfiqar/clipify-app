@@ -30,9 +30,6 @@ class HighlightSegment:
 
 
 def _transcript_with_timestamps(words: list[WordTiming]) -> str:
-    # A [Ns] marker every ~10 words keeps a long video's full transcript
-    # compact in the prompt while still giving enough timing resolution to
-    # place segment boundaries sensibly.
     parts = []
     for i, w in enumerate(words):
         if i % 10 == 0:

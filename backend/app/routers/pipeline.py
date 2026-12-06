@@ -23,15 +23,12 @@ from app.services.artifacts import get_owned_project, get_or_create_job, get_own
 
 router = APIRouter()
 
-# assembly folds in editing/visual_improvement (Phase 2 decision — one render
-# pass, not three) so the real navigable sequence skips straight to "done".
 STAGE_SEQUENCE = ["input", "script", "voice", "assembly", "done"]
 STAGE_ARTIFACT_TYPE = {
     "script": ArtifactType.script,
     "voice": ArtifactType.voice,
     "assembly": ArtifactType.video,
 }
-# What must already have a saved artifact before advancing *to* this stage.
 PREREQUISITES = {
     "script": [],
     "voice": ["script"],
@@ -71,14 +68,9 @@ class AdvanceRequest(BaseModel):
 def _stage_state(db: Session, job_id: uuid.UUID, stage: str, platform: str | None = None) -> StageState:
     artifact_type = STAGE_ARTIFACT_TYPE[stage]
     query = db.query(Artifact).filter(
-        # Both filters matter: "assembly" and "export" artifacts share
-        # ArtifactType.video, so type alone would pull export variants into
-        # this stage's view too.
         Artifact.job_id == job_id, Artifact.type == artifact_type, Artifact.stage == stage,
     )
     if platform:
-        # None-platform rows are pre-dual-platform-feature artifacts (or any
-        # single-platform project's) — still the right thing to show.
         query = query.filter((Artifact.platform == platform) | (Artifact.platform.is_(None)))
     artifacts = query.order_by(Artifact.version_number.desc()).all()
     latest = artifacts[0] if artifacts else None

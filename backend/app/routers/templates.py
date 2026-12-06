@@ -43,7 +43,6 @@ class TemplateResponse(BaseModel):
     use_count: int = 0
     popular: bool = False
     created_at: datetime
-    # ready-made video templates (kind "video"); None on plain setting presets
     kind: str = "preset"
     category: str | None = None
     script_format: str | None = None
@@ -78,8 +77,8 @@ class TemplateCreateRequest(BaseModel):
     zoom: bool = True
 
 
-POPULAR_TOP = 3        # the three most used templates are badged
-POPULAR_MIN_USES = 3   # ...but only once something has really been used: three templates with one start each is not a trend
+POPULAR_TOP = 3
+POPULAR_MIN_USES = 3
 
 
 def popular_ids(rows: list[tuple[object, int]], top: int = POPULAR_TOP, minimum: int = POPULAR_MIN_USES) -> set:
@@ -127,7 +126,6 @@ def list_templates(db: Session = Depends(get_db), user: User = Depends(get_curre
     return [_to_response(t, t.id in popular) for t in templates]
 
 
-# What each ready-made template's card shows: real footage that fits its example topic (curated, so the preview is on topic).
 PREVIEW_QUERIES = {
     "5 Facts Countdown": "deep ocean underwater",
     "Story Time": "student studying at night",

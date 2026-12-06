@@ -83,7 +83,6 @@ def test_combined_pass_writes_both_files_with_audio_and_equal_length(tmp_path):
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1080x1920:r=24:d=3",
                     "-f", "lavfi", "-i", "sine=frequency=330:duration=3", "-c:v", "libx264", "-pix_fmt", "yuv420p",
                     "-c:a", "aac", str(raw)], check=True, capture_output=True)
-    # drawbox stands in for the caption filter (the local ffmpeg may lack libass; the server's has it)
     encode.grade_and_caption(str(raw), "crop=ih*9/16:ih,scale=1080:1920,eq=brightness=0", "drawbox=x=0:y=1500:w=1080:h=200:color=red@1:t=fill",
                              str(graded), str(final))
     for f in (graded, final):
@@ -91,7 +90,6 @@ def test_combined_pass_writes_both_files_with_audio_and_equal_length(tmp_path):
         streams = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(f)],
                                  capture_output=True, text=True).stdout.split()
         assert "video" in streams and "audio" in streams
-    # The caption stand-in is only in final.mp4, graded.mp4 stays clean
     def red_at_bottom(path):
         r = subprocess.run(["ffmpeg", "-v", "error", "-ss", "1", "-i", str(path), "-frames:v", "1", "-vf", "crop=100:100:500:1550,scale=1:1",
                             "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True)
@@ -125,9 +123,9 @@ def test_a_good_middle_frame_needs_only_one_read(tmp_path, monkeypatch):
 def test_a_dark_middle_frame_triggers_the_other_samples_and_a_bright_one_saves_the_clip(monkeypatch):
     np = __import__("numpy")
     dark, bright = np.zeros(5184, dtype="float32"), (np.arange(5184, dtype="float32") % 255)
-    frames = {5.0: dark, 2.1: bright, 7.8: dark}                     # start=2.0, duration=6.0 -> mid 5.0, first 2.1, last 7.8
+    frames = {5.0: dark, 2.1: bright, 7.8: dark}
     monkeypatch.setattr(sr, "_gray_frame", lambda path, at, ffmpeg: frames[round(at, 1)])
-    assert sr.frame_problem("x.mp4", 2.0, 6.0) is None               # a fade-in clip with a good frame is kept
+    assert sr.frame_problem("x.mp4", 2.0, 6.0) is None
     frames[2.1] = dark
     assert sr.frame_problem("x.mp4", 2.0, 6.0) == "black"
 
@@ -221,7 +219,7 @@ def test_cached_download_reuses_a_clip(tmp_path, monkeypatch):
     monkeypatch.setattr(stock_footage, "download_video", fake)
     stock_footage.download_video_cached("42", "http://x/a.mp4", str(tmp_path / "a.mp4"))
     stock_footage.download_video_cached("42", "http://x/a.mp4", str(tmp_path / "b.mp4"))
-    assert calls == ["http://x/a.mp4"]            # the second request came from the cache
+    assert calls == ["http://x/a.mp4"]
     assert (tmp_path / "b.mp4").read_bytes() == b"x" * 10
 
 

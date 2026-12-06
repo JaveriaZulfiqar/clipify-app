@@ -40,10 +40,6 @@ export function PreferencesDialog({ open, onOpenChange, preferences, onSaved }: 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  // This dialog is always mounted (visibility is CSS-driven via `open`), and
-  // `preferences` often finishes loading from the API after this component's
-  // first render — re-sync local state whenever the dialog opens or the
-  // underlying preferences change, instead of only seeding it once at mount.
   useEffect(() => {
     if (open) {
       setLanguage(preferences.language ?? "English");

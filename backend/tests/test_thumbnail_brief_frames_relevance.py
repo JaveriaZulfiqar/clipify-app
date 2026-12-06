@@ -6,7 +6,6 @@ import pytest
 from app.services import thumbnail_brief, thumbnail_frames, thumbnail_relevance
 
 
-# ---- brief
 def test_headline_is_cut_to_four_words_and_uppercased():
     assert thumbnail_brief.clean_headline("The secret nobody tells you about sleep") == "THE SECRET NOBODY TELLS"
 
@@ -28,7 +27,6 @@ def test_parse_brief_reads_json_and_survives_garbage():
     assert g["headline"] == "LEARN TO CODE IN" and g["subject"].startswith("Learn to code")
 
 
-# ---- frames
 def test_flat_frame_scores_below_a_detailed_one():
     rng = np.random.default_rng(1)
     flat = np.full((284, 160), 20, dtype=np.uint8)
@@ -48,7 +46,7 @@ def test_pick_times_spreads_choices_and_skips_lookalikes():
     scored = [(0.10, 90.0, a), (0.14, 89.0, a + 1), (0.50, 70.0, b), (0.52, 69.0, b), (0.90, 10.0, a[::-1].copy())]
     picks = thumbnail_frames.pick_times(scored, 3)
     assert 0.10 in picks and 0.50 in picks
-    assert 0.14 not in picks and 0.52 not in picks          # too close in time / same picture
+    assert 0.14 not in picks and 0.52 not in picks
 
 
 def test_best_fractions_on_a_real_video(tmp_path):
@@ -62,10 +60,9 @@ def test_best_fractions_returns_empty_for_a_missing_file():
     assert thumbnail_frames.best_fractions("/nonexistent.mp4", 10.0) == []
 
 
-# ---- relevance
 def test_percent_is_the_description_share_against_the_alternatives():
-    assert thumbnail_relevance.to_percent([0.30, 0.10, 0.10, 0.10]) > 95        # clearly the best match
-    assert thumbnail_relevance.to_percent([0.10, 0.30, 0.10, 0.10]) < 5         # an alternative fits better
+    assert thumbnail_relevance.to_percent([0.30, 0.10, 0.10, 0.10]) > 95
+    assert thumbnail_relevance.to_percent([0.10, 0.30, 0.10, 0.10]) < 5
     assert abs(thumbnail_relevance.to_percent([0.2, 0.2, 0.2, 0.2]) - 25.0) < 0.1
 
 
@@ -98,4 +95,4 @@ def test_candidates_carry_text_free_pictures_for_the_topic_score(tmp_path, monke
     clean: dict = {}
     cands = asyncio.run(thumbnail.generate_thumbnail_candidates(p.read_bytes(), "TEST HEADLINE", "script", image_prompt="x", clean_out=clean))
     assert cands and all(label in clean for label, _ in cands)
-    assert clean[cands[0][0]][:2] == b"\xff\xd8"          # a JPEG without the headline burned in
+    assert clean[cands[0][0]][:2] == b"\xff\xd8"

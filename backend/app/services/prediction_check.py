@@ -19,7 +19,7 @@ from app.services import performance_model
 MATURE_HOURS = 48
 MIN_PEERS = 3
 MIN_FOR_RATE = 8
-CHANCE = 1 / 3          # three buckets: guessing would agree about a third of the time
+CHANCE = 1 / 3
 
 
 def _age_hours(published_at: datetime | None, now: datetime) -> float | None:

@@ -26,9 +26,9 @@ def test_columns_are_found_by_common_names(tmp_path):
         w = csv.writer(f)
         w.writerow(["video_id", "channelTitle", "Title", "view_count", "publishedAt", "duration"])
         w.writerow(["a", "Chan A", "Hello 5 ways", "1,000", "2024-01-02T10:00:00Z", "PT45S"])
-        w.writerow(["b", "Chan A", "", "5", "", ""])              # no title: dropped
-        w.writerow(["c", "", "No channel", "5", "", ""])           # no channel: dropped
-        w.writerow(["d", "Chan B", "Other", "n/a", "", ""])        # unreadable views: dropped
+        w.writerow(["b", "Chan A", "", "5", "", ""])
+        w.writerow(["c", "", "No channel", "5", "", ""])
+        w.writerow(["d", "Chan B", "Other", "n/a", "", ""])
     rows, report = prep.convert([str(p)])
     assert rows == [["Chan A", "Hello 5 ways", 1000, 45.0, "2024-01-02T10:00:00Z"]]
     assert report["columns"][str(p)]["channel"] == "channelTitle"

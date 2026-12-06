@@ -64,7 +64,7 @@ def convert(paths: list[str]) -> tuple[list[list], dict]:
     """Rows are [channel, title, views, duration_s, published_at]. A video that appears several times (trending lists repeat a video
     for every day it trended, and across countries) is kept once, with its highest view count."""
     rows, report = [], {"read": 0, "kept": 0, "columns": {}}
-    best: dict[str, int] = {}          # video id -> index of its row in `rows`
+    best: dict[str, int] = {}
     for path in paths:
         with open(path, newline="", encoding="utf-8", errors="replace") as f:
             reader = csv.DictReader(f)

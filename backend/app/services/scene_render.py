@@ -16,9 +16,8 @@ import numpy as np
 
 from app.services import stock_footage
 
-FRAME_SIZE = (1080, 1920)   # 9:16, same as video_assembly.FRAME_SIZE
+FRAME_SIZE = (1080, 1920)
 FPS = 24
-# Intermediate: cheap to encode, high quality so the final encode does not stack visible loss on top of it.
 SCENE_ENCODE = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(FPS), "-an"]
 
 
@@ -37,8 +36,6 @@ def _gray_frame(path: str | Path, at: float, ffmpeg: str) -> np.ndarray | None:
     """One small greyscale frame at `at` seconds, or None when it cannot be read."""
     try:
         r = subprocess.run(
-            # -noaccurate_seek jumps to the nearest keyframe instead of decoding up to the exact time: plenty for "is it black?"
-            # and ~20x faster on 1080p footage.
             [ffmpeg, "-v", "error", "-noaccurate_seek", "-ss", f"{max(at, 0):.3f}", "-i", str(path), "-frames:v", "1",
              "-vf", "scale=96:-2", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
             capture_output=True, timeout=30,
@@ -66,7 +63,7 @@ def frame_problem(path: str | Path, start: float, duration: float, ffmpeg: str =
     0.6 s on the 2-CPU server). The other two frames are looked at only when the middle one looks bad."""
     mid = _gray_frame(path, start + duration / 2, ffmpeg)
     if mid is None:
-        return None                       # a check must never fail a render
+        return None
     if _verdict([mid]) is None:
         return None
     frames = [mid] + [f for f in (_gray_frame(path, start + t, ffmpeg) for t in (0.1, max(duration - 0.2, 0.1))) if f is not None]
@@ -78,7 +75,7 @@ def cover_filter(size: tuple[int, int] = FRAME_SIZE) -> str:
     return f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1,fps={FPS}"
 
 
-ZOOM_AMOUNT = 0.06   # the picture grows 6 % over the scene: noticeable as movement, never as a crop
+ZOOM_AMOUNT = 0.06
 
 
 def zoom_filter(duration: float) -> str:
@@ -124,7 +121,6 @@ def render_image_scene(card: str | Path, duration: float, dst: str | Path, ffmpe
                        grade: str = "") -> None:
     """A still 1080x1920 picture (a real photo of the person or place the scene names, already laid out by named_images.py)
     shown for `duration` seconds. A slow push-in is always on for a still, or it reads as a frozen video."""
-    # format=yuv420p: a JPEG photo decodes as full-range yuvj420p, which some players show wrongly (the final check flagged it).
     vf = "setsar=1,fps=%d" % FPS + "," + zoom_filter(duration) + ("," + grade if grade else "") + ",scale=out_range=tv,format=yuv420p"
     subprocess.run(
         [ffmpeg, "-y", "-v", "error", "-loop", "1", "-framerate", str(FPS), "-i", str(card),

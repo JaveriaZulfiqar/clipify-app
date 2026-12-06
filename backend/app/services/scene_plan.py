@@ -24,11 +24,6 @@ log = logging.getLogger("uvicorn.error")
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 MAX_SCENES = 60
 
-# v1 turned every scene into a visual metaphor and scored slightly WORSE than plain keywords in the CLIP benchmark
-# (docs/evidence/footage_relevance_planv1_*.json: its queries reused 20 % of the scene's words, the baseline 100 %).
-# v2 keeps the scene's own concrete nouns and only invents a visual when the scene names nothing filmable.
-# v3 adds "subject": the real, named person / place / film / event a scene is about, so that scene can show a real photo of it
-# (named_images.py) instead of a stranger from stock footage, and asks every query to stay on the video's own subject.
 PLAN_VERSION = "4"
 
 SYSTEM = (
@@ -94,7 +89,7 @@ def plan_visuals(scene_texts: list[str], topic_hint: str = "") -> list[dict] | N
                 out.append({"query": filmable(query, subject, [o["subject"] for o in out]) or None, "image": image or None,
                             "subject": subject or None})
             if sum(1 for o in out if o["query"]) < max(1, len(out) // 2):
-                return None  # mostly empty: not trustworthy
+                return None
             return out
         except Exception as e:  # noqa: BLE001 — optional step
             log.info("scene plan attempt %d failed: %s", attempt + 1, str(e)[:120])

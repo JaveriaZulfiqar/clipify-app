@@ -133,7 +133,7 @@ def test_bad_request_is_our_mistake_and_is_not_forwarded(monkeypatch):
 
 def test_without_fallback_the_groq_error_comes_back_unchanged():
     r = run(lambda req: quota_429())
-    assert r.status_code == 429 and "1h2m3.5s" in r.text   # llm_errors.as_http_error reads the wait time from this
+    assert r.status_code == 429 and "1h2m3.5s" in r.text
 
 
 def test_both_fail_returns_groqs_error_not_the_fallbacks(monkeypatch):
@@ -178,7 +178,7 @@ def test_reasoning_effort_left_alone_when_stated_or_budget_is_large():
     assert lp.budget_reasoning(big) is big
     other = {"model": "llama-3.3-70b", "max_tokens": 250}
     assert lp.budget_reasoning(other) is other
-    assert "reasoning_effort" not in {"model": "openai/gpt-oss-120b"}                     # no max_tokens: untouched
+    assert "reasoning_effort" not in {"model": "openai/gpt-oss-120b"}
     assert lp.budget_reasoning({"model": "openai/gpt-oss-120b"}) == {"model": "openai/gpt-oss-120b"}
 
 

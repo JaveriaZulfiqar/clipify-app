@@ -76,7 +76,7 @@ def snare(rng, vol=1.0) -> np.ndarray:
     n = int(0.22 * SR)
     t = np.arange(n) / SR
     noise = rng.standard_normal(n)
-    noise = noise - np.concatenate([[0], noise[:-1]]) * 0.6  # crude high-pass
+    noise = noise - np.concatenate([[0], noise[:-1]]) * 0.6
     return (noise * np.exp(-t * 22) * 0.6 + np.sin(2 * np.pi * 190 * t) * np.exp(-t * 30) * 0.5) * vol
 
 
@@ -97,7 +97,6 @@ def clap(rng, vol=1.0) -> np.ndarray:
     return noise * burst * vol * 0.45
 
 
-# name -> composition parameters
 STYLES = {
     "ambient": dict(bpm=62, scale=MINOR, root=57, prog=[0, 5, 2, 6], bars=16, pad=PAD, pad_gain=0.9, arp="slow", melody=0.5, drums=None, swell=True),
     "cinematic": dict(bpm=72, scale=MINOR, root=50, prog=[0, 5, 3, 6], bars=16, pad=STRINGS, pad_gain=0.9, arp=None, melody=0.55, drums="cinema", swell=True, bass=True),
@@ -138,10 +137,9 @@ def compose(name: str, seed: int = 7) -> np.ndarray:
         t0 = b * bar
         degree = cfg["prog"][b % len(cfg["prog"])]
         notes = chord(cfg, degree, b)
-        phrase = b // 4  # slowly changing phrases keep it from feeling like a 4-bar loop
+        phrase = b // 4
         swell = (0.75 + 0.25 * np.sin(b / 6.0)) if cfg.get("swell") else 1.0
 
-        # sustained chord bed
         for k, p in enumerate(notes):
             sig = tone(hz(p - (12 if name in ("cinematic", "suspense") else 0)), bar * 1.05, cfg["pad"], attack=0.35 if name != "lofi" else 0.01,
                        release=0.6, decay=(0.9 if name == "lofi" else 0.0), detune=7 if name != "lofi" else 0, vibrato=0.002 if name in ("cinematic", "suspense", "ambient") else 0)
@@ -174,7 +172,6 @@ def compose(name: str, seed: int = 7) -> np.ndarray:
                     sig = tone(hz(p), beat * 1.5, wave, attack=0.005, release=0.1, decay=4.5)
                     put(sig, at, 0.3 if "soft" not in arp else 0.2, pan=(-0.4 if s % 2 else 0.4))
 
-        # melody: seeded random walk on the scale, sparse, on the beat grid
         if cfg["melody"] and b >= 2:
             for q in range(8):
                 if rnd.random() > cfg["melody"] * (0.5 if b % 4 == 3 else 1.0):
@@ -187,7 +184,6 @@ def compose(name: str, seed: int = 7) -> np.ndarray:
                            decay=3.5 if wave in (PLUCK, EPIANO) else 0.4, vibrato=0.003)
                 put(sig, at, 0.26, pan=0.2)
 
-        # drums
         d = cfg.get("drums")
         if d == "four":
             for q in range(4):
@@ -244,7 +240,7 @@ def compose(name: str, seed: int = 7) -> np.ndarray:
     return out.astype(np.float32)
 
 
-FINISH = {  # ffmpeg polish per style: tone, space, level
+FINISH = {
     "ambient": "lowpass=f=5000,aecho=0.8:0.8:90|180:0.5|0.35,loudnorm=I=-20:TP=-2",
     "cinematic": "lowpass=f=6500,aecho=0.8:0.85:120|240:0.5|0.3,acompressor=threshold=-18dB:ratio=3,loudnorm=I=-19:TP=-2",
     "lofi": "lowpass=f=3800,highpass=f=60,aecho=0.8:0.6:50:0.25,loudnorm=I=-20:TP=-2",

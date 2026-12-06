@@ -5,7 +5,7 @@ the tag early and write instructions after it.
 """
 import re
 
-MAX_LENGTH = 120   # what the page allows; the prompt builder cuts at 200 as a second guard
+MAX_LENGTH = 120
 
 
 def clean(text: str | None) -> str:

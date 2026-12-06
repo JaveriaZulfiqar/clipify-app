@@ -4,13 +4,6 @@ import { ShieldCheck, Loader2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { API_BASE_URL } from "@/lib/apiClient";
 
-// Second step of sign-in for an account with 2FA enabled — Google auth
-// already succeeded (that's how we got here with a pending token in the
-// URL); this exchanges that pending token + a 6-digit code for the real
-// access token via /auth/2fa/login-verify. Uses a raw fetch (not apiFetch)
-// deliberately: apiFetch always reads the token already in localStorage,
-// but the pending token here isn't stored there — it's only in this URL,
-// exactly because it must NOT be usable as a normal session token.
 const VerifyTwoFactor = () => {
   const { login } = useAuth();
   const navigate = useNavigate();

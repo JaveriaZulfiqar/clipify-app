@@ -113,7 +113,6 @@ async def thumbnail_layers_from_topic(data: LayersRequest, user: User = Depends(
             try:
                 designs = await asyncio.to_thread(thumbnail_layers.designs_for, data.style, plan, variants)
             except RuntimeError:
-                # No stock person fits this topic: a realistic topic picture instead of a random stranger.
                 designs, _ = await asyncio.to_thread(thumbnail_layers.story_designs, plan, variants)
                 note = "No stock photo of a fitting person was found for this topic, so these show the topic itself."
     except RuntimeError as e:
@@ -187,25 +186,23 @@ async def remove_background(data: AssetRequest, user: User = Depends(get_current
     return {"asset_id": await asyncio.to_thread(_new_asset, user, cut), "width": cut.width, "height": cut.height}
 
 
-# ---------------------------------------------------------------- Magic Editor (services/magic_edit.py)
-
-_magic_gate = asyncio.Semaphore(1)     # one heavy model run at a time, so editing never starves video rendering on the 2-CPU server
+_magic_gate = asyncio.Semaphore(1)
 MAX_MASK_BYTES = 6 * 1024 * 1024
 
 
 class MaskRequest(BaseModel):
     asset_id: str
-    mask: str                           # PNG as a data URL or plain base64; white (or opaque) = the area to work on
+    mask: str
 
 
 class LiftRequest(MaskRequest):
-    fill: bool = True                   # fill the hole it leaves behind
+    fill: bool = True
 
 
 class ClickPoint(BaseModel):
-    x: float                            # 0..1 across the picture
-    y: float                            # 0..1 down the picture
-    label: int = 1                      # 1 = part of the thing, 0 = not part of it
+    x: float
+    y: float
+    label: int = 1
 
 
 class SelectRequest(BaseModel):
@@ -223,7 +220,7 @@ def _decode_mask(data: str) -> Image.Image:
         m.load()
     except Exception:
         raise HTTPException(status_code=400, detail="Could not read the painted area")
-    return m.getchannel("A") if m.mode in ("RGBA", "LA") else m.convert("L")      # a browser canvas keeps the painted area in its alpha channel
+    return m.getchannel("A") if m.mode in ("RGBA", "LA") else m.convert("L")
 
 
 def _mask_data_url(mask: Image.Image) -> str:
@@ -245,7 +242,7 @@ def _magic_guard(fn, *args):
 
 def _erase_blocking(img: Image.Image, mask: Image.Image) -> Image.Image:
     if magic_edit.has_transparency(img):
-        return magic_edit.erase_transparent(img, mask)       # a cut-out layer: erasing = making it see-through
+        return magic_edit.erase_transparent(img, mask)
     return magic_edit.inpaint(img, mask)
 
 
@@ -377,8 +374,6 @@ async def generate_image(data: ImageRequest, user: User = Depends(get_current_us
         if got is not None:
             img = Image.open(dest)
             asset_id = await asyncio.to_thread(_new_asset, user, img, True)
-            # "fits" False = after one retry the checker still did not see the requested thing: the page says so instead of
-            # presenting a wrong picture as the answer.
             return {"asset_id": asset_id, "width": img.width, "height": img.height, "source": "ai",
                     "checked": got["checked"], "fits": got["fits"], "main": plan.get("main") or prompt}
     orient = "landscape" if w > h else "portrait" if h > w else "square"
@@ -494,7 +489,6 @@ async def save_design(
     storage.ensure_bucket()
     key = f"thumbnail/{user.id}/{job.id}/{uuid.uuid4()}.png"
     url = storage.upload_fileobj(io.BytesIO(raw), key, content_type="image/png")
-    # the same checks the coach showed, recomputed here (never trusted from the browser) so the publish record carries real numbers
     scores: dict = {}
     try:
         report = await asyncio.to_thread(_coach_blocking, raw, layers if isinstance(layers, dict) else None, title)

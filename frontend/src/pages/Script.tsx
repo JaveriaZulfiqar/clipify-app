@@ -38,11 +38,6 @@ const Script = () => {
   const { user } = useAuth();
   const [topic,        setTopic]        = useState("");
   const isDual = getCurrentProject()?.projectPlatform === "both";
-  // Resolved synchronously at first render (not in an effect) — the restore
-  // effect below fires on this same first render and needs the *right*
-  // platform immediately, not one render later, or it would restore whichever
-  // platform's script happened to be default and then get stuck since that
-  // effect no-ops once `result` is set.
   const [platform, setPlatform] = useState<string>(() => {
     const project = getCurrentProject();
     if (project?.projectPlatform === "both" && project?.activePlatform) return project.activePlatform;
@@ -53,10 +48,9 @@ const Script = () => {
   const changePlatform = (p: string) => {
     setPlatform(p);
     updateCurrentProject({ activePlatform: p as "youtube" | "facebook" });
-    setResult(null); // clears the other platform's preview so the restore effect below re-fetches this one's
+    setResult(null);
   };
 
-  // Saved preferences are the starting style and language, unless a template or an earlier choice in this project already set them.
   const startProject = useMemo(() => getCurrentProject(), []);
   useEffect(() => {
     loadPreferences().then((p) => {
@@ -74,11 +68,6 @@ const Script = () => {
       const toneMap: Record<string, string> = { "Formal": "formal", "Casual": "casual", "Energetic": "energetic" };
       setTone(toneMap[project.tone] ?? project.tone);
     }
-    // Set by Templates.tsx — already lowercase/matching this page's own
-    // state values, unlike the tone/platform mapping above which normalizes
-    // Input.tsx's capitalized display labels. Consumed once and cleared so a
-    // later, unrelated visit to this page doesn't silently reapply a stale
-    // template's style/duration.
     if (project.style || project.duration) {
       if (project.style) setStyle(project.style);
       if (project.duration) setDuration(project.duration);
@@ -96,10 +85,7 @@ const Script = () => {
   const [styleRefs,      setStyleRefs]      = useState<string[]>(() => getCurrentProject()?.referenceIds ?? []);
   const [styleStrength,  setStyleStrength]  = useState<"light" | "balanced" | "strong">("balanced");
   const [copied,         setCopied]         = useState(false);
-  // Viewer requests carried over by "Make this next" start here; the person can edit or clear them.
   const [userPrompt,     setUserPrompt]     = useState(() => getCurrentProject()?.scriptNotes ?? "");
-  // Who narrates: kept on the server, per connected channel, with an account-wide default ("" = the default). The browser copy is only
-  // the fallback for when the server cannot be reached.
   const [persona,        setPersona]        = useState(() => { try { return localStorage.getItem("clipify_persona") ?? ""; } catch { return ""; } });
   const [personaTarget,  setPersonaTarget]  = useState("");
   const [channels,       setChannels]       = useState<{ id: string; label: string; persona: string }[]>([]);
@@ -142,16 +128,8 @@ const Script = () => {
   const [hookStyleOf,    setHookStyleOf]    = useState("");
   const [hooksLoading,   setHooksLoading]   = useState(false);
   const [hooksError,     setHooksError]     = useState("");
-  // Every hook shown so far this session, so each regenerate asks for
-  // genuinely different ones instead of cycling back.
   const [seenHooks,      setSeenHooks]      = useState<string[]>([]);
 
-  // A script generated earlier this project only lived in this component's
-  // local `result` state — navigating away (e.g. to reconnect an account)
-  // and back remounted this page with `result` reset to null, even though
-  // the script was safely saved as an Artifact. Restore it from the backend
-  // so the user can move back and forth through their project without
-  // anything looking "lost".
   useEffect(() => {
     const projectId = getCurrentProject()?.projectId;
     if (!projectId || result) return;
@@ -219,21 +197,12 @@ const Script = () => {
     setError("");
     setLoading(true);
     try {
-      // Reaching Script Engine directly via the sidebar (skipping Content
-      // Studio) means no project has been created yet — create one now so
-      // this generation gets saved and Voice Studio's Continue button (gated
-      // on projectId) isn't silently broken downstream.
       if (!getCurrentProject()?.projectId) {
         try {
           await ensureProjectId(topic, platform === "youtube" ? "YouTube Shorts" : "Facebook Reels");
         } catch { /* non-critical — generation still works without a saved project */ }
       }
       const projectId = getCurrentProject()?.projectId;
-      // Only "Enhance" (custom instructions typed in) should reuse the
-      // existing script as a base to tweak — plain "Regenerate" (no
-      // instructions, just changed a setting like style/tone/language) must
-      // do a fresh generation, or the backend's enhance path barely touches
-      // the old text and silently ignores whatever setting was just changed.
       const currentScript = userPrompt.trim() ? (result?.script ?? "") : "";
       const scriptData = await apiFetch<Result>("/script/generate", {
         method: "POST",
@@ -244,7 +213,6 @@ const Script = () => {
           ...(styleRefs.length ? { reference_ids: styleRefs, style_strength: styleStrength } : {}),
         }),
       });
-      // the viewer notes from "Make this next" have now been used; clear them so a later Regenerate starts fresh
       updateCurrentProject({ language, scriptNotes: undefined });
       if (startProject?.scriptNotes && userPrompt === startProject.scriptNotes) setUserPrompt("");
       setResult(scriptData);

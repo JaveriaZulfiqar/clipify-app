@@ -44,7 +44,7 @@ REPLICATE_URL = f"https://api.replicate.com/v1/models/{REPLICATE_MODEL}/predicti
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 
-THUMBNAIL_CONFIGURED = True  # the FFmpeg fallback needs no configuration
+THUMBNAIL_CONFIGURED = True
 
 FFMPEG = shutil.which("ffmpeg") or "ffmpeg"
 FFPROBE = shutil.which("ffprobe") or "ffprobe"
@@ -74,7 +74,7 @@ async def generate_thumbnail_title(script_text: str, project_title: str = "") ->
                     )},
                     {"role": "user", "content": script_text[:1500]},
                 ],
-                "temperature": 0.9, "max_tokens": 600,   # gpt-oss thinks first; 20 left nothing for the answer
+                "temperature": 0.9, "max_tokens": 600,
             })
             resp.raise_for_status()
             title = (resp.json()["choices"][0]["message"].get("content") or "").strip().strip('"').strip("'")
@@ -140,8 +140,6 @@ async def _generate_thumbnail_replicate(prompt: str) -> bytes:
             raise RuntimeError(f"Replicate prediction request failed: {resp.text}")
         prediction = resp.json()
 
-        # "Prefer: wait" resolves synchronously in most cases; poll as a
-        # fallback for the rare case it doesn't finish within that window.
         for _ in range(30):
             if prediction["status"] in ("succeeded", "failed", "canceled"):
                 break
@@ -163,7 +161,7 @@ def _escape_drawtext(text: str) -> str:
     return (
         text.replace("\\", "\\\\")
         .replace(":", "\\:")
-        .replace("'", "’")  # ffmpeg drawtext can't escape a literal quote inside a quoted string
+        .replace("'", "’")
         .replace("%", "\\%")
     )
 
@@ -177,7 +175,7 @@ def _drawtext_lines(prompt: str) -> str:
     n = len(lines)
     for i, line in enumerate(lines):
         escaped = _escape_drawtext(line.upper())
-        offset_from_bottom = (n - i) * 104 + 36          # bottom line sits 36 px above the edge; earlier lines stack upward
+        offset_from_bottom = (n - i) * 104 + 36
         filters.append(
             f"drawtext=text='{escaped}':fontsize=88:fontcolor=white:"
             f"borderw=8:bordercolor=black@0.9:x=(w-text_w)/2:y=h-{offset_from_bottom}"
@@ -197,15 +195,8 @@ def _probe_duration_seconds(path: str) -> float:
         return 3.0
 
 
-# Evenly-spread candidate points through the clip (as a fraction of total
-# duration) for the multi-frame picker — a fixed single fraction (the old
-# 0.15 default, kept below for the non-candidate single-shot path) is a
-# coin flip on relevance: whatever b-roll happens to be playing at that one
-# instant. Letting the user see several and pick beats guessing better. Kept
-# to 3 (plus the AI-generated background candidate below) to land around
-# the 3-4 options a MrBeast-style picker actually needs, not a long grid.
 CANDIDATE_FRACTIONS = [0.15, 0.45, 0.75]
-AI_IMAGE_WAIT = 40   # seconds the AI picture service may take before the candidates go out without it
+AI_IMAGE_WAIT = 40
 
 
 def _render_frame_thumbnail(video_bytes: bytes, prompt: str, seek_fraction: float = 0.15) -> bytes:
@@ -221,12 +212,8 @@ def _render_frame_thumbnail(video_bytes: bytes, prompt: str, seek_fraction: floa
             f.write(video_bytes)
 
         duration = _probe_duration_seconds(in_path)
-        # Clamped away from the very start/end — skips a possible black/fade
-        # frame without landing so late the clip could already be over.
         seek = max(0.2, min(duration * seek_fraction, max(duration - 0.2, 0.2)))
 
-        # 16:9 (1280x720), YouTube's thumbnail shape: the vertical frame sits sharp in the middle over a blurred, darkened
-        # copy of itself. (It used to be a 1080x1080 square, which YouTube does not list as a thumbnail shape.)
         fc = ("[0:v]split[a][b];[a]scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,boxblur=24:3,eq=brightness=-0.10[bg];"
               f"[b]scale=-2:720[fg];[bg][fg]overlay=(W-w)/2:0,{_drawtext_lines(prompt)}[v]")
         result = subprocess.run(
@@ -260,7 +247,7 @@ def generate_thumbnail_from_frame(video_bytes: bytes, prompt: str) -> bytes:
     return _render_frame_thumbnail(video_bytes, prompt)
 
 
-THUMB_SIZE = 1080  # legacy square size, no longer used by the templates
+THUMB_SIZE = 1080
 THUMB_W, THUMB_H = 1280, 720
 TEMPLATE_NAMES = ["split", "bignum", "beforeafter"]
 
@@ -300,7 +287,7 @@ def _render_template_thumbnail(video_bytes: bytes, title: str, template: str, pr
     synchronous single-ffmpeg-call shape as _render_frame_thumbnail."""
     if template not in TEMPLATE_NAMES:
         raise ValueError(f"unknown thumbnail template: {template}")
-    W, H = THUMB_W, THUMB_H      # 16:9 like YouTube's thumbnail shape (these layouts used to be 1080x1080 squares)
+    W, H = THUMB_W, THUMB_H
     with tempfile.TemporaryDirectory(prefix="clipify_thumb_tpl_") as tmp:
         in_path = os.path.join(tmp, "in.mp4")
         out_path = os.path.join(tmp, "out.png")
@@ -313,7 +300,6 @@ def _render_template_thumbnail(video_bytes: bytes, title: str, template: str, pr
 
         inputs = ["-ss", seek_at(primary), "-i", in_path]
         if template == "split":
-            # Frame on the left, solid panel with a big accent-coloured title on the right.
             fc = (
                 f"[0:v]scale={W // 2}:{H}:force_original_aspect_ratio=increase,crop={W // 2}:{H}[l];"
                 f"color=c=0x14110f:s={W // 2}x{H}:d=1[p];"
@@ -333,7 +319,7 @@ def _render_template_thumbnail(video_bytes: bytes, title: str, template: str, pr
             )
             if rest:
                 fc += "," + _text_block(rest, wrap=20, fontsize=70, line_h=86, x="(w-text_w)/2", color="white", center_y="h*0.72", max_lines=3)
-        else:  # beforeafter
+        else:
             inputs += ["-ss", seek_at(secondary), "-i", in_path]
             fc = (
                 f"[0:v]scale={W // 2}:{H}:force_original_aspect_ratio=increase,crop={W // 2}:{H}[a];"
@@ -405,8 +391,6 @@ async def generate_thumbnail_candidates(video_bytes: bytes, title: str, script_t
     background must show, so it is about this video and not a generic scene. When `clean_out` is given it is filled with
     label -> a text-free picture of each candidate, for measuring the topic match."""
     image_prompt = image_prompt or await generate_thumbnail_image_prompt(script_text or title)
-    # The AI picture is the slowest step (~8 s on the server) and needs nothing from the video, so it runs while the frames are picked
-    # and rendered. A picture service that does not answer within AI_IMAGE_WAIT seconds is skipped: one candidate fewer, not a stall.
     ai_task = asyncio.create_task(asyncio.wait_for(_generate_ai_background_thumbnail(image_prompt, title, clean_out), AI_IMAGE_WAIT))
     fractions = await asyncio.to_thread(_smart_fractions, video_bytes) or CANDIDATE_FRACTIONS
     candidates: list[tuple[str, bytes]] = [
@@ -425,8 +409,6 @@ async def generate_thumbnail_candidates(video_bytes: bytes, title: str, script_t
         candidates.append(("ai", ai_image))
     primary, secondary = fractions[0], fractions[-1]
     for template in TEMPLATE_NAMES:
-        # A template failing (odd video, ffmpeg build without a filter) just
-        # means one fewer option — never an error for the whole picker.
         try:
             candidates.append((f"template:{template}", _render_template_thumbnail(video_bytes, title, template, primary, secondary)))
             if clean_out is not None:
@@ -435,8 +417,6 @@ async def generate_thumbnail_candidates(video_bytes: bytes, title: str, script_t
                     clean_out[f"template:{template}"] = plain
         except (RuntimeError, ValueError):
             continue
-    # Technical sanity check (services/thumbnail_checks.py): a malformed, blank or too-small candidate is dropped before the
-    # user sees it. Never raises, and never removes every candidate.
     try:
         candidates, _ = thumbnail_checks.filter_candidates(candidates)
     except Exception:  # noqa: BLE001

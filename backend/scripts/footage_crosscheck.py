@@ -27,7 +27,7 @@ def run(scenes: list[dict], picker: dict, judge: dict) -> dict:
             ids = list(dict.fromkeys(str(v) for v in (sc["baseline"] + sc["planned"] if pool == "both" else sc[pool])))
             if not ids or not sc["baseline"] or not sc["planned"]:
                 continue
-            f = str(sc["planned"][0] if pool != "baseline" else sc["baseline"][0])  # the pipeline's own first pick for that query
+            f = str(sc["planned"][0] if pool != "baseline" else sc["baseline"][0])
             p = max(ids, key=lambda v: picker[sc["id"]][v])
             first.append(judge[sc["id"]][f]); pick.append(judge[sc["id"]][p])
         d = [a - b for a, b in zip(pick, first)]

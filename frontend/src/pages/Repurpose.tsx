@@ -25,7 +25,6 @@ interface UploadGroup { batch: string; file_name: string; created_at: string; cl
 
 type Phase = "idle" | "uploading" | "analyzing" | "done" | "failed";
 
-/** The job that is running survives leaving the page: the task id is kept here until it finishes. */
 const RUNNING_KEY = "clipify_repurpose_task";
 const readRunning = (): { task_id: string; file_name: string } | null => {
   try { return JSON.parse(localStorage.getItem(RUNNING_KEY) || "null"); } catch { return null; }
@@ -80,7 +79,6 @@ const Repurpose = () => {
     pollRef.current = setInterval(check, 4000);
   }, [loadHistory]);
 
-  // Coming back to the page: show the clips already made, and pick up a job that is still running.
   useEffect(() => {
     loadHistory();
     const running = readRunning();

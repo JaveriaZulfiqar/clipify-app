@@ -22,7 +22,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Detached rows have no account to point at, so they cannot satisfy NOT NULL again.
     op.execute("DELETE FROM video_metrics WHERE publish_job_id IN (SELECT id FROM publish_jobs WHERE account_id IS NULL)")
     op.execute("DELETE FROM video_insights WHERE publish_job_id IN (SELECT id FROM publish_jobs WHERE account_id IS NULL)")
     op.execute("DELETE FROM publish_jobs WHERE account_id IS NULL")

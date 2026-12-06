@@ -18,7 +18,6 @@ SHAPES = {
                 "sentence, keep a reason to watch until the end, and close with a short line that invites a follow.",
 }
 
-# Every sentence becomes one scene with its own clip, so concrete, picturable sentences give the clip search something to find.
 VISUAL_RULE = ("Write sentences that can each be shown with one picture: name concrete things, places, people or actions "
                "(\"a nurse checks a chart\") rather than abstract ideas (\"healthcare is changing\").")
 

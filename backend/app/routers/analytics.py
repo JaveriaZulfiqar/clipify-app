@@ -151,7 +151,7 @@ async def get_project_suggestions(project_id: uuid.UUID, db: Session = Depends(g
                 else:
                     comments = await fetch_facebook_comments(account.access_token, job.external_video_id)
             except Exception:
-                comments = []  # best-effort — a revoked token or disabled comments shouldn't block suggestions
+                comments = []
 
     try:
         suggestions = await generate_content_suggestions(job.title or "Untitled", project.title, trend, comments)
@@ -162,10 +162,6 @@ async def get_project_suggestions(project_id: uuid.UUID, db: Session = Depends(g
     return SuggestionsResponse(suggestions=suggestions, based_on=based_on)
 
 
-# Widely-cited general best-practice windows — the fallback shown until a
-# user has enough of their own published+measured history to personalize
-# from. Hour is in whatever timezone the server stores published_at in
-# (UTC) — good enough for a rough suggestion, not claimed as precise.
 GENERIC_POSTING_SUGGESTIONS = {
     "youtube": {"hour": 18, "label": "Weekdays around 6:00 PM — a general best-practice window for YouTube Shorts"},
     "facebook": {"hour": 13, "label": "Weekdays around 1:00 PM — a general best-practice window for Facebook Reels"},
@@ -177,8 +173,8 @@ DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
 class SuggestedTimeResponse(BaseModel):
     platform: str
     personalized: bool
-    hour: int  # 0-23
-    day_of_week: int | None  # 0=Monday .. 6=Sunday, None = no single standout day
+    hour: int
+    day_of_week: int | None
     label: str
 
 
@@ -203,10 +199,6 @@ def suggested_time(platform: str, db: Session = Depends(get_db), user: User = De
     if len(jobs) < MIN_PUBLISHED_FOR_TIME_SUGGESTION:
         return _generic()
 
-    # Velocity proxy: the metrics snapshot closest to (but not past) 24h
-    # after publish — early traction correlates with posting time better
-    # than lifetime total views would (a video published at a bad time can
-    # still accumulate views for weeks afterward).
     scored: list[tuple[PublishJob, int]] = []
     for job in jobs:
         history = (
@@ -225,9 +217,6 @@ def suggested_time(platform: str, db: Session = Depends(get_db), user: User = De
     if not scored:
         return _generic()
 
-    # Hour-of-day isn't linear (23 and 1 are numerically far apart but only
-    # 2 hours apart on a clock) — bucketing by exact hour and picking the
-    # highest-scoring bucket sidesteps averaging across the wrap-around.
     hour_scores: dict[int, int] = {}
     day_scores: dict[int, int] = {}
     for job, views in scored:
@@ -281,7 +270,7 @@ def prediction_check_route(db: Session = Depends(get_db), user: User = Depends(g
     """The model's estimate for each of the person's published videos next to what the video really earned (services/prediction_check.py)."""
     jobs = (
         db.query(PublishJob).join(Project, Project.id == PublishJob.project_id)
-        .filter(Project.user_id == user.id, PublishJob.status == PublishStatus.published, PublishJob.platform == "youtube")   # the model learned from YouTube
+        .filter(Project.user_id == user.id, PublishJob.status == PublishStatus.published, PublishJob.platform == "youtube")
         .order_by(PublishJob.published_at.desc()).limit(60).all()
     )
     rows = []
@@ -295,7 +284,7 @@ def prediction_check_route(db: Session = Depends(get_db), user: User = Depends(g
 class PredictRequest(BaseModel):
     title: str
     duration_s: float | None = None
-    scheduled_at: str | None = None      # ISO time the video will go out, if scheduled
+    scheduled_at: str | None = None
 
 
 @router.post("/predict")

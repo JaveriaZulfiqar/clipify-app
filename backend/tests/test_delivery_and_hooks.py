@@ -24,13 +24,13 @@ def test_plan_assigns_roles_by_what_each_sentence_does():
     assert "question" in roles and "turn" in roles and "emphasis" in roles
     assert dv.plan("Short opener here. Costs 40 percent more than before. Final words now.")[1].role == "fact"
     hook = segs[0]
-    assert hook.rate < 0 and hook.pitch > 0                      # slower and a little higher: emphatic
+    assert hook.rate < 0 and hook.pitch > 0
     close = segs[-1]
     assert close.rate < hook.rate and close.pitch < 0 and close.pause_after == 0.0
     q = next(s for s in segs if s.role == "question")
-    assert q.pitch > 0 and q.pause_after >= 0.4                  # lifts, then a beat
+    assert q.pitch > 0 and q.pause_after >= 0.4
     turn_i = roles.index("turn")
-    assert segs[turn_i - 1].pause_after >= 0.45                  # a pause before "But ..."
+    assert segs[turn_i - 1].pause_after >= 0.45
 
 
 def test_plan_is_deterministic_and_within_safe_ranges_even_when_energetic():
@@ -91,4 +91,4 @@ def test_problems_name_the_line_and_check_the_opening_without_a_length_rule():
     out = hk.problems(["Great hook about three hearts.", "You won't believe this!", "Fine one here."], "Stop scrolling. Octopuses are odd.")
     assert len(out) == 2 and "HOOK_2" in out[0] and "opening line" in out[1]
     long_ok = "Octopuses have three hearts and blue blood and nine brains and they can taste with their arms and squeeze through any gap. More follows."
-    assert hk.problems(["a b c", "d e f", "g h i"], long_ok) == []      # a long opening sentence alone is not flagged
+    assert hk.problems(["a b c", "d e f", "g h i"], long_ok) == []

@@ -3,8 +3,6 @@ import { Trash2, Loader2 } from "lucide-react";
 import { apiFetch } from "@/lib/apiClient";
 import { useAuth } from "@/context/AuthContext";
 
-/** "Delete my account and data". The person types their own email first, so it cannot happen by a stray tap. Videos already posted to
- * YouTube are not touched: they belong to the channel. */
 export function DeleteAccount({ className = "" }: { className?: string }) {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);

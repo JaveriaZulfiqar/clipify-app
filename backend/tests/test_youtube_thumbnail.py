@@ -17,11 +17,11 @@ def noisy_png(w, h, seed=0):
 
 def test_large_png_becomes_a_jpeg_under_two_megabytes():
     png = noisy_png(1920, 1080)
-    assert len(png) > 2 * 1024 * 1024                       # the kind of file the API rejects
+    assert len(png) > 2 * 1024 * 1024
     data, mime = yp.prepare_thumbnail(png)
     assert mime == "image/jpeg" and len(data) <= 2 * 1024 * 1024
     img = Image.open(io.BytesIO(data))
-    assert img.format == "JPEG" and img.size == (1280, 720)    # 16:9 above 1280 wide is scaled to YouTube's recommended size
+    assert img.format == "JPEG" and img.size == (1280, 720)
 
 
 def test_other_shapes_keep_their_proportions_and_small_images_are_untouched_in_size():
@@ -45,7 +45,7 @@ def test_error_explanations():
 def test_set_thumbnail_retries_server_errors_but_not_403(monkeypatch):
     from googleapiclient.errors import HttpError
 
-    class Resp:  # minimal httplib2-style response
+    class Resp:
         def __init__(self, status): self.status, self.reason = status, "x"
 
     calls = {"n": 0}
@@ -69,7 +69,7 @@ def test_set_thumbnail_retries_server_errors_but_not_403(monkeypatch):
     monkeypatch.setattr(yp.time if hasattr(yp, "time") else __import__("time"), "sleep", lambda s: None)
     monkeypatch.setattr(yp, "build", lambda *a, **k: YT(True))
     yp.set_thumbnail("tok", "vid", noisy_png(640, 360))
-    assert calls["n"] == 3                                  # two 503s retried, third succeeded
+    assert calls["n"] == 3
 
     class Forbidden(Req):
         def execute(self):
@@ -79,7 +79,7 @@ def test_set_thumbnail_retries_server_errors_but_not_403(monkeypatch):
     monkeypatch.setattr(yp, "build", lambda *a, **k: type("Y", (), {"thumbnails": lambda self: type("T", (), {"set": lambda s, **kw: Forbidden(False)})()})())
     with pytest.raises(HttpError):
         yp.set_thumbnail("tok", "vid", noisy_png(640, 360))
-    assert calls["n"] == 1                                  # a 403 is not retried
+    assert calls["n"] == 1
 
 
 def test_channel_status_mapping(monkeypatch):

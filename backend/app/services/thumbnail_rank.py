@@ -8,8 +8,8 @@ candidate by hand the choice is counted (`pick_stats`). That count is the eviden
 from app.services import thumbnail_checks
 
 WARN_PENALTY = 12.0
-FEED_CONTRAST_FULL = 60.0     # contrast at 168 px wide that earns the full feed-readability points
-SHARPNESS_FULL = 300.0        # Laplacian variance (on a 640 px copy) that earns the full sharpness points
+FEED_CONTRAST_FULL = 60.0
+SHARPNESS_FULL = 300.0
 
 
 def score_report(report: dict) -> float:

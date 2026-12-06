@@ -18,7 +18,7 @@ from app.services import storage
 router = APIRouter()
 
 WATERMARK_POSITIONS = {"bottom-right", "bottom-left", "top-right", "top-left"}
-MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25MB — plenty for a watermark PNG or a short intro/outro clip
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 
 
 class BrandKitResponse(BaseModel):

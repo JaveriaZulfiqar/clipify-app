@@ -14,7 +14,7 @@ def first_sentence(script_text: str, max_chars: int = 200) -> str | None:
     """The opening line of a script: its first sentence, skipping blank lines and stage directions such as [pause] or (music)."""
     for line in (script_text or "").splitlines():
         if line.lstrip().startswith("#"):
-            continue                      # a heading names a section, it is not spoken
+            continue
         line = re.sub(r"[\[(][^\])]*[\])]", " ", line)
         line = re.sub(r"^[#*\-\s\d.]+", "", line).strip()
         if not line:

@@ -1,10 +1,7 @@
-// Minimal SRT parse/serialize for the caption editor (Export.tsx) — just
-// enough to let a user fix a word or two per cue and send the whole file
-// back to /export/recaption. Not a general-purpose subtitle library.
 
 export interface Cue {
   index: number;
-  start: string; // "HH:MM:SS,mmm"
+  start: string;
   end: string;
   text: string;
 }

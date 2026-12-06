@@ -17,7 +17,7 @@ import subprocess
 
 PROMPT_VERSION = "2026-10-18.1"
 
-LENGTH_MIN_RATIO = 0.85   # of the requested word count
+LENGTH_MIN_RATIO = 0.85
 LENGTH_MAX_RATIO = 1.35
 
 NON_LATIN = {
@@ -29,8 +29,6 @@ _EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F\u200d\u2B50\u2B06
 _DIRECTION_WORDS = re.compile(r"\b(music|pause|sfx|sound effect|cut to|b-?roll|beat|transition|fade|on[- ]screen|visual|voice[- ]?over|narrator)\b", re.I)
 _PREAMBLE = re.compile(r"^\s*(sure|certainly|here(?:'s| is| are)|okay|ok|of course|absolutely)\b", re.I)
 
-
-# ------------------------------------------------------------------ script
 
 def clean_topic(topic: str) -> str:
     """One tidy line: no control characters, bounded length."""
@@ -46,7 +44,7 @@ def remove_fillers(text: str) -> str:
     "ahead" or "umbrella" are untouched because only the whole sound is matched."""
     t = _FILLER.sub("", text or "")
     t = re.sub(r"[ \t]{2,}", " ", t)
-    t = re.sub(r"(^|[.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), t)       # a removed first word leaves a lower-case start
+    t = re.sub(r"(^|[.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), t)
     return re.sub(r"\s+([,.!?])", r"\1", t).strip()
 
 
@@ -54,13 +52,12 @@ def speakable(text: str) -> str:
     """Text as it should be read aloud and shown in captions: no markdown,
     stage directions, emoji, hashtags or links."""
     t = text or ""
-    # Typographic characters the caption font may lack, or that read badly aloud.
     t = (t.replace("\u2011", "-").replace("\u2010", "-").replace("\u2012", "-").replace("\u2013", "-")
           .replace("\u2018", "'").replace("\u2019", "'").replace("\u201c", '"').replace("\u201d", '"')
           .replace("\u2026", "...").replace("\u00a0", " "))
-    t = re.sub(r"\s*\u2014\s*", ", ", t)  # em dash -> a pause
+    t = re.sub(r"\s*\u2014\s*", ", ", t)
     t = re.sub(r"https?://\S+", "", t)
-    t = re.sub(r"\[[^\]]*\]", "", t)  # [pause], [music]
+    t = re.sub(r"\[[^\]]*\]", "", t)
     t = re.sub(r"\(([^)]*)\)", lambda m: "" if _DIRECTION_WORDS.search(m.group(1)) else m.group(0), t)
     t = re.sub(r"(?<!\w)#\w+", "", t)
     t = _EMOJI.sub("", t)
@@ -68,7 +65,7 @@ def speakable(text: str) -> str:
     t = re.sub(r"(?m)^\s{0,3}#{1,6}\s*", "", t)
     t = re.sub(r"(?m)^\s*[-•]\s+", "", t)
     t = re.sub(r"[ \t]+", " ", t)
-    t = re.sub(r"[ \t]+([.,!?;:])", r"\1", t)  # a removed word can leave " ."
+    t = re.sub(r"[ \t]+([.,!?;:])", r"\1", t)
     t = re.sub(r"\n{3,}", "\n\n", t)
     return t.strip()
 
@@ -118,8 +115,6 @@ def check_script(script: str, hooks: list[str], target_words: int, language: str
     return problems
 
 
-# ------------------------------------------------------------------ timings
-
 def _norm(w: str) -> str:
     return re.sub(r"[^\w']", "", (w or "").lower())
 
@@ -145,7 +140,7 @@ def snap_to_script(words, script_text: str, min_ratio: float = 0.6) -> tuple[int
         return 0, ratio
     clean = lambda t: t.strip("\"*_`")  # noqa: E731
     fixed = 0
-    for tag, i1, i2, j1, j2 in reversed(sm.get_opcodes()):  # reversed: edits don't shift earlier indices
+    for tag, i1, i2, j1, j2 in reversed(sm.get_opcodes()):
         if tag != "replace":
             continue
         n_heard, n_said = i2 - i1, j2 - j1
@@ -158,7 +153,7 @@ def snap_to_script(words, script_text: str, min_ratio: float = 0.6) -> tuple[int
                     fixed += 1
             continue
         if difflib.SequenceMatcher(None, "".join(a[i1:i2]), "".join(b[j1:j2])).ratio() < 0.4:
-            continue  # different words entirely: likely drift, don't guess
+            continue
         t0, t1 = words[i1].start, words[i2 - 1].end
         lengths = [max(len(b[j]), 1) for j in range(j1, j2)]
         total, cur, merged = sum(lengths), t0, []
@@ -202,8 +197,6 @@ def fill_missing_tail(words, script_text: str, audio_seconds: float | None) -> i
     return len(missing)
 
 
-# ------------------------------------------------------------------ footage
-
 def frame_problem(clip) -> str | None:
     """'black' / 'blank' when sampled frames show an unusable clip, else None."""
     try:
@@ -219,8 +212,6 @@ def frame_problem(clip) -> str | None:
         return None
     return None
 
-
-# ------------------------------------------------------------------ audio / render
 
 def probe_duration(path: str) -> float | None:
     try:

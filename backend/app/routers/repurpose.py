@@ -21,7 +21,7 @@ from app.tasks import repurpose_video
 
 router = APIRouter()
 
-MAX_UPLOAD_BYTES = 500 * 1024 * 1024  # 500MB — a long-form source video, not a short clip
+MAX_UPLOAD_BYTES = 500 * 1024 * 1024
 
 
 class UploadResponse(BaseModel):
@@ -40,10 +40,10 @@ class RepurposeStartResponse(BaseModel):
 
 class RepurposeTaskStatusResponse(BaseModel):
     task_id: str
-    status: str  # PENDING | STARTED | PROGRESS | SUCCESS | FAILURE
+    status: str
     projects: list[dict] | None = None
     error: str | None = None
-    step: str | None = None      # what it is doing now, e.g. "Making clip 2 of 5"
+    step: str | None = None
     done: int = 0
     total: int = 0
 
@@ -70,9 +70,6 @@ async def upload_source_video(file: UploadFile = File(...), user: User = Depends
 
 @router.post("/start", response_model=RepurposeStartResponse)
 def start_repurpose(data: RepurposeStartRequest, user: User = Depends(get_current_user)):
-    # The key itself encodes ownership (uploads/{user_id}/...) — cheap
-    # ownership check with no extra DB round-trip, same trust model as a
-    # presigned URL's unguessable path.
     if not data.upload_key.startswith(f"uploads/{user.id}/"):
         raise HTTPException(status_code=403, detail="Not your upload")
     async_result = repurpose_video.delay(user_id=str(user.id), upload_key=data.upload_key, file_name=data.file_name[:200])
@@ -81,9 +78,6 @@ def start_repurpose(data: RepurposeStartRequest, user: User = Depends(get_curren
 
 @router.get("/task/{task_id}/status", response_model=RepurposeTaskStatusResponse)
 def get_repurpose_status(task_id: str, user: User = Depends(get_current_user)):
-    # Not project-scoped, same reasoning as export.py's task-status route —
-    # a Celery task_id is an unguessable UUID minted only for the
-    # requesting user in the first place.
     result = AsyncResult(task_id, app=celery_app)
     if result.state == "SUCCESS":
         return RepurposeTaskStatusResponse(task_id=task_id, status="SUCCESS", projects=result.result.get("projects"))

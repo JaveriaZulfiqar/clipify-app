@@ -36,7 +36,7 @@ import time
 import httpx
 
 HERE = pathlib.Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))  # backend/ → `import app.services…`
+sys.path.insert(0, str(HERE.parent))
 
 from app.services import scene_plan, stock_footage  # noqa: E402
 
@@ -53,8 +53,6 @@ PEXELS = "https://api.pexels.com/videos/search"
 CLIP_ID = "openai/clip-vit-base-patch32"
 CHUNK_WORDS = 9
 
-
-# ----------------------------------------------------------------------------- data
 
 def make_scripts() -> None:
     key = os.environ["GROQ_API_KEY"]
@@ -82,8 +80,6 @@ def chunks(script: str, n: int = CHUNK_WORDS) -> list[str]:
     return parts
 
 
-# ----------------------------------------------------------------------------- Pexels
-
 def pexels_previews(client: httpx.Client, query: str, k: int = 3) -> list[str] | None:
     """Preview picture URLs of the top results (portrait first, like the pipeline); None = rate limited."""
     for params in ({"orientation": "portrait"}, {}):
@@ -94,8 +90,6 @@ def pexels_previews(client: httpx.Client, query: str, k: int = 3) -> list[str] |
             return [v["image"] for v in r.json()["videos"][:k] if v.get("image")]
     return []
 
-
-# ----------------------------------------------------------------------------- CLIP
 
 class Scorer:
     def __init__(self) -> None:
@@ -114,8 +108,6 @@ class Scorer:
     def text(self, texts: list[str]):
         with self.torch.no_grad():
             x = self.proc(text=texts, return_tensors="pt", padding=True, truncation=True).to(self.device)
-            # text tower + projection, spelled out: get_text_features() returns a tensor in older transformers
-            # releases and an output object in newer ones.
             e = self.model.text_projection(self.model.text_model(input_ids=x["input_ids"], attention_mask=x["attention_mask"]).pooler_output)
         return self.torch.nn.functional.normalize(e, dim=-1)
 
@@ -138,8 +130,6 @@ def load_image(client: httpx.Client, url: str):
     r.raise_for_status()
     return Image.open(io.BytesIO(r.content)).convert("RGB")
 
-
-# ----------------------------------------------------------------------------- main
 
 def bootstrap_ci(diffs: list[float], n: int = 2000) -> tuple[float, float]:
     rnd = random.Random(0)
@@ -215,7 +205,6 @@ def main() -> None:
             break
 
     both = [r for r in rows if r.get("top1_baseline") is not None and r.get("top1_planned") is not None]
-    # floor: the same sentence against a picture picked for a different scene
     rnd = random.Random(1)
     floor = []
     for r in both:

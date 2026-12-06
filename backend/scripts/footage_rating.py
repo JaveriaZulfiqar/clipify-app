@@ -77,8 +77,7 @@ def make(args) -> None:
     sims_all = json.loads(pathlib.Path(args.scores).read_text())["models"][args.model]["sims"]
     rnd = random.Random(7)
     scenes = [s for s in man["scenes"] if s["baseline"] and s["planned"]]
-    # keep every kind represented, then fill randomly
-    special = [s for s in scenes if s["kind"] != "explainer"]  # poem and story scenes are always included
+    special = [s for s in scenes if s["kind"] != "explainer"]
     rest = [s for s in scenes if s["kind"] == "explainer"]
     chosen = sorted(special + rnd.sample(rest, max(0, min(args.scenes - len(special), len(rest)))), key=lambda s: s["id"])
     page, key = [], {}
@@ -111,7 +110,7 @@ def analyze(args) -> None:
     out = {"raters": len(files), "pictures_rated": len(human),
            "mean_human_rating_by_strategy": {a: {"n": len(v), "mean": round(statistics.fmean(v), 3) if v else None} for a, v in per_arm.items()},
            "spearman_clip_vs_human": spearman(clip, human)}
-    if len(files) > 1:  # do the raters agree with each other?
+    if len(files) > 1:
         pair = [(f"{sid}/{vid}") for sid, k in key.items() for vid in k["sims"]]
         a = [files[0][p] for p in pair if all(p in f for f in files[:2])]
         b = [files[1][p] for p in pair if all(p in f for f in files[:2])]

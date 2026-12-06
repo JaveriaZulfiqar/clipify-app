@@ -33,7 +33,7 @@ def read_channels(path: str):
                     cur, rows = ch, []
                 rows.append(d)
     except (EOFError, OSError):
-        pass                       # a partial download ends mid-stream; the last channel is incomplete so it is dropped
+        pass
     return
 
 

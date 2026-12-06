@@ -52,7 +52,6 @@ SRC_FB_BAIT = "https://about.fb.com/news/2017/12/news-feed-fyi-fighting-engageme
 SRC_FB_MONEY = "https://www.facebook.com/business/help/1348682518563619"
 SRC_FB_REELS = "https://developers.facebook.com/docs/video-api/guides/reels-publishing/"
 
-# Per platform: its name, the rule pages, and the name of its content rules.
 RULES = {
     "youtube": {"name": "YouTube", "spam": SRC_SPAM, "bait": SRC_SPAM, "synth": SRC_SYNTH, "money": SRC_YPP, "guide": SRC_GUIDE,
                 "guide_name": "Community Guidelines", "match": "Content ID"},

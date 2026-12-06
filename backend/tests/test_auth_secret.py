@@ -13,7 +13,6 @@ PATH = pathlib.Path(__file__).resolve().parent.parent / "app" / "auth_utils.py"
 
 
 def _load(monkeypatch, secret, allow_dev=None):
-    # An empty string counts as "set" for python-dotenv, so the repo's .env cannot fill it in.
     monkeypatch.setenv("SECRET_KEY", secret)
     if allow_dev is None:
         monkeypatch.delenv("CLIPIFY_ALLOW_DEV_SECRET", raising=False)

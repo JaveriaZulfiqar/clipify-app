@@ -40,8 +40,8 @@ def test_inpaint_changes_only_the_painted_area(monkeypatch):
     img = Image.new("RGB", (1280, 720), (200, 30, 30))
     out = me.inpaint(img, rect_mask(img.size, (600, 300, 660, 360)), grow=4)
     assert out.size == img.size
-    assert out.getpixel((630, 330))[1] > 100            # the hole took the fill colour (grey, not the original red)
-    assert out.getpixel((100, 100)) == (200, 30, 30)    # far away: untouched, still sharp
+    assert out.getpixel((630, 330))[1] > 100
+    assert out.getpixel((100, 100)) == (200, 30, 30)
     assert out.getpixel((300, 650)) == (200, 30, 30)
 
 
@@ -54,7 +54,7 @@ def test_inpaint_with_an_empty_mask_returns_the_picture_unchanged(monkeypatch):
 def test_inpaint_accepts_a_mask_of_another_size(monkeypatch):
     monkeypatch.setattr(me, "_session", lambda f: FakeLama())
     img = Image.new("RGB", (800, 400), (10, 200, 10))
-    out = me.inpaint(img, rect_mask((400, 200), (150, 80, 250, 120)))     # half-size mask, as a browser canvas might send
+    out = me.inpaint(img, rect_mask((400, 200), (150, 80, 250, 120)))
     assert out.getpixel((400, 200))[0] > 100
 
 
@@ -87,10 +87,10 @@ def test_select_scales_the_picture_and_the_clicks_into_the_1024_frame(monkeypatc
     mask = me.select(Image.new("RGB", (1280, 720)), [(640.0, 360.0, 1), (10.0, 10.0, 0)])
     assert mask.size == (1280, 720)
     assert mask.getpixel((350, 150)) == 255 and mask.getpixel((10, 10)) == 0
-    assert sam.encoder_input.shape == (576, 1024, 3)                  # longest side resized to 1024, the model pads the rest itself
+    assert sam.encoder_input.shape == (576, 1024, 3)
     feeds = sam.decoder_feeds
-    assert feeds["point_coords"].shape == (1, 3, 2)                   # two clicks + the padding point SAM expects
-    assert feeds["point_coords"][0, 0].tolist() == [512.0, 288.0]     # 640 * 0.8, 360 * 0.8
+    assert feeds["point_coords"].shape == (1, 3, 2)
+    assert feeds["point_coords"][0, 0].tolist() == [512.0, 288.0]
     assert feeds["point_labels"][0].tolist() == [1.0, 0.0, -1.0]
     assert feeds["orig_im_size"].tolist() == [720.0, 1280.0]
 
@@ -130,7 +130,7 @@ def test_lift_cuts_out_the_thing_and_reports_its_box(monkeypatch):
     layer = res["layer"]
     assert layer.mode == "RGBA" and layer.size == (100, 80)
     assert layer.getpixel((50, 40))[3] == 255 and layer.getpixel((50, 40))[:3] == (255, 0, 0)
-    assert layer.getpixel((0, 0))[3] < 255                              # the edge is pulled in so no old background shows as a fringe
+    assert layer.getpixel((0, 0))[3] < 255
     assert res["background"].size == img.size
     assert me.lift(img, rect_mask(img.size, (100, 100, 200, 180)), fill=False)["background"] is None
 
@@ -142,7 +142,7 @@ def test_lift_with_nothing_selected_is_refused():
 
 def test_erasing_on_a_cutout_makes_it_see_through_instead_of_inventing_background():
     layer = Image.new("RGBA", (100, 100), (255, 0, 0, 255))
-    layer.paste((0, 0, 0, 0), (0, 0, 100, 20))            # already has a transparent strip, so it counts as a cut-out
+    layer.paste((0, 0, 0, 0), (0, 0, 100, 20))
     assert me.has_transparency(layer) and not me.has_transparency(Image.new("RGB", (4, 4)))
     out = me.erase_transparent(layer, rect_mask(layer.size, (40, 40, 60, 60)))
     assert out.getpixel((50, 50))[3] < 20 and out.getpixel((10, 90))[3] == 255
@@ -164,7 +164,6 @@ def test_the_mask_sent_by_a_browser_canvas_is_read_from_its_alpha_channel():
     buf = io.BytesIO(); canvas.save(buf, "PNG")
     m = _decode_mask("data:image/png;base64," + base64.b64encode(buf.getvalue()).decode())
     assert m.mode == "L" and m.getpixel((15, 15)) == 255 and m.getpixel((40, 40)) == 0
-    # and a mask we send back round-trips: transparent where unselected, so the browser can tint it
     back = Image.open(io.BytesIO(base64.b64decode(_mask_data_url(m).split(",", 1)[1])))
     assert back.mode == "RGBA" and back.getpixel((15, 15))[3] == 255 and back.getpixel((40, 40))[3] == 0
 
@@ -194,14 +193,14 @@ def test_cutout_main_object_clicks_the_centre_and_rules_out_the_corners(monkeypa
     img = Image.new("RGB", (400, 400), (255, 255, 255))
     res = me.cutout_main_object(img)
     assert dec.last["point_labels"][0].tolist() == [1.0, 0.0, 0.0, 0.0, 0.0, -1.0]
-    assert dec.last["point_coords"][0, 0].tolist() == [512.0, 512.0]     # the centre, in the 1024 frame
+    assert dec.last["point_coords"][0, 0].tolist() == [512.0, 512.0]
     assert res["box"] == (120, 100, 160, 200) and res["layer"].size == (160, 200)
     full = me.cutout_main_object(img, crop=False)
     assert full["layer"].size == (400, 400) and full["layer"].getpixel((5, 5))[3] == 0 and full["layer"].getpixel((200, 200))[3] == 255
 
 
 def test_cutout_main_object_refuses_when_nothing_clear_is_found(monkeypatch):
-    for box in [(198, 198, 202, 202), (0, 0, 400, 400)]:           # a speck, or the whole picture
+    for box in [(198, 198, 202, 202), (0, 0, 400, 400)]:
         sess, _ = centre_blob_sessions(400, 400, box)
         monkeypatch.setattr(me, "_session", sess)
         with pytest.raises(ValueError):
@@ -211,13 +210,13 @@ def test_cutout_main_object_refuses_when_nothing_clear_is_found(monkeypatch):
 def test_a_cut_out_object_has_no_pin_holes_or_inner_holes():
     m = Image.new("L", (200, 200), 0)
     m.paste(255, (40, 40, 160, 160))
-    for x in range(50, 150, 6):                  # a grid of one-pixel dots, as SAM leaves on a shiny surface
+    for x in range(50, 150, 6):
         for y in range(50, 150, 6):
             m.putpixel((x, y), 0)
-    m.paste(0, (90, 90, 110, 110))               # a bigger hole fully inside the object
+    m.paste(0, (90, 90, 110, 110))
     solid = me._solid(m)
     assert solid.getpixel((50, 50)) == 255 and solid.getpixel((100, 100)) == 255
-    assert solid.getpixel((10, 10)) == 0 and solid.getpixel((190, 100)) == 0      # outside stays outside
+    assert solid.getpixel((10, 10)) == 0 and solid.getpixel((190, 100)) == 0
     assert solid.getbbox() == (40, 40, 160, 160)
 
 

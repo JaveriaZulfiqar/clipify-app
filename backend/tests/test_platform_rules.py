@@ -39,7 +39,7 @@ def test_bottom_margin_never_shrinks_and_none_means_unchanged():
 
 def _margin(ass: str) -> int:
     style = [l for l in ass.splitlines() if l.startswith("Style: Default")][0].split(",")
-    return int(style[-2])   # MarginV is the second-to-last field
+    return int(style[-2])
 
 
 def test_captions_sit_higher_on_facebook_than_youtube_and_top_is_untouched():

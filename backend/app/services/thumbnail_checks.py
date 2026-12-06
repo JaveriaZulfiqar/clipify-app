@@ -22,17 +22,17 @@ HARD_MAX_BYTES = 50 * 1024 * 1024
 ASPECTS = {"16:9": 16 / 9, "9:16": 9 / 16}
 ASPECT_TOLERANCE = 0.05
 LUMA_RANGE = (25.0, 230.0)
-MIN_CONTRAST = 28.0          # standard deviation of grey levels
+MIN_CONTRAST = 28.0
 BLANK_CONTRAST = 8.0
-MIN_SHARPNESS = 60.0         # variance of the Laplacian on a 640 px wide copy
-MIN_SMALL_CONTRAST = 20.0    # same contrast after shrinking to 168 px (how it looks in a phone feed)
-BADGE_BOX = (0.80, 0.86, 1.0, 1.0)   # x0, y0, x1, y1 as fractions: where the duration badge sits on a 16:9 thumbnail
-BADGE_BUSY = 0.22            # fraction of edge pixels in that corner above which text would likely collide
+MIN_SHARPNESS = 60.0
+MIN_SMALL_CONTRAST = 20.0
+BADGE_BOX = (0.80, 0.86, 1.0, 1.0)
+BADGE_BUSY = 0.22
 
 
 @dataclass
 class Problem:
-    level: str   # "critical" (do not use) | "warn" (usable, weaker)
+    level: str
     id: str
     detail: str
 
@@ -87,7 +87,7 @@ def check_thumbnail(data: bytes) -> Result:
     def add(level: str, id_: str, detail: str) -> None:
         res.problems.append(Problem(level, id_, detail))
         if level == "critical":
-            res.passed = False                       # warnings are listed but do not fail a thumbnail
+            res.passed = False
 
     try:
         img = Image.open(io.BytesIO(data))

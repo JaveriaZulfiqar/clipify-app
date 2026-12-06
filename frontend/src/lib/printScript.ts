@@ -1,5 +1,3 @@
-/** Script as PDF without a PDF library: the browser's "Save as PDF" prints a clean, Unicode-safe page (Urdu, Arabic and other scripts work, which
- *  a Latin-only PDF library would break on). Uses a hidden frame, so a pop-up blocker cannot stop it. */
 
 export function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

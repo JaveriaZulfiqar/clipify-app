@@ -13,9 +13,6 @@ class Project(Base):
     platform = Column(String, nullable=False)
     title = Column(String, nullable=False)
     description = Column(Text, nullable=True)
-    # When the creator plans to publish this — purely informational (no
-    # scheduling side effect; that's Publish's own scheduled_at), shown back
-    # on the project so a batch of in-flight projects can be prioritized.
     target_date = Column(Date, nullable=True)
     brand_kit_id = Column(UUID(as_uuid=True), ForeignKey("brand_kits.id"), nullable=True)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))

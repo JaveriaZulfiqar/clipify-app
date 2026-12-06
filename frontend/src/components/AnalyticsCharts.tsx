@@ -3,12 +3,10 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Too
 import { Eye, Heart, MessageCircle, Percent, Trophy } from "lucide-react";
 import { PLATFORMS, type PlatformKey } from "@/components/PlatformBadge";
 
-/** The platforms' own colours, so a YouTube chart is red and a Facebook chart is blue wherever it appears. */
 const BRAND: Record<PlatformKey, string> = { youtube: "#FF0000", facebook: "#1877F2" };
 
 export interface TrendPoint { at: string | null; views: number | null; likes: number | null; comments: number | null }
 
-/** What the overview needs from one published video. */
 export interface OverviewVideo {
   id: string;
   platform: string;
@@ -47,7 +45,6 @@ function Stat({ icon, label, value, color }: { icon: React.ReactNode; label: str
 
 const SHOW_BARS = 12;
 
-/** One platform's card: its channels or Pages, the totals, and a bar for each video's views (oldest to newest). */
 function PlatformCard({ platform, videos }: { platform: PlatformKey; videos: OverviewVideo[] }) {
   const p = PLATFORMS[platform];
   const color = BRAND[platform];
@@ -116,10 +113,8 @@ function PlatformCard({ platform, videos }: { platform: PlatformKey; videos: Ove
   );
 }
 
-/** YouTube and Facebook side by side, each in its own colours with its own chart. They are never added together: each counts views its own way. */
 export function PlatformOverview({ videos, onlyUsed = false }: { videos: OverviewVideo[]; onlyUsed?: boolean }) {
   const of = (k: PlatformKey) => videos.filter((v) => v.platform === k);
-  // With one channel or Page chosen, the other platform's empty card says nothing.
   const shown = (["youtube", "facebook"] as const).filter((k) => !onlyUsed || of(k).length > 0);
   return (
     <div className={`grid grid-cols-1 gap-4 ${shown.length > 1 ? "xl:grid-cols-2" : ""}`}>
@@ -128,7 +123,6 @@ export function PlatformOverview({ videos, onlyUsed = false }: { videos: Overvie
   );
 }
 
-/** A small views-over-time line for one video on one platform. */
 export function ViewsTrend({ points, platform }: { points: TrendPoint[]; platform: string }) {
   const id = useId().replace(/:/g, "");
   const color = BRAND[platform as PlatformKey] ?? "hsl(var(--primary))";
@@ -162,7 +156,6 @@ export function ViewsTrend({ points, platform }: { points: TrendPoint[]; platfor
   );
 }
 
-/** The same video on the two platforms as paired bars: red for YouTube, blue for Facebook, longer bar = more. */
 export function PairedBars({ lines }: { lines: { label: string; yt: number | null; fb: number | null; show: (n: number | null) => string }[] }) {
   return (
     <div className="flex flex-col gap-3">

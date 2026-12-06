@@ -12,11 +12,7 @@ from botocore.client import Config
 from botocore.exceptions import ClientError
 
 S3_BUCKET_NAME = os.getenv("S3_BUCKET_NAME", "clipify-artifacts")
-S3_ENDPOINT_URL = os.getenv("S3_ENDPOINT_URL")  # set for MinIO; unset uses real AWS S3
-# Presigned URLs are handed to the browser, which can't resolve the internal
-# Docker network hostname (S3_ENDPOINT_URL=http://minio:9000). Falls back to
-# S3_ENDPOINT_URL when unset — same behavior as before this existed (fine for
-# real AWS S3, which is publicly reachable either way).
+S3_ENDPOINT_URL = os.getenv("S3_ENDPOINT_URL")
 S3_PUBLIC_ENDPOINT_URL = os.getenv("S3_PUBLIC_ENDPOINT_URL", S3_ENDPOINT_URL)
 AWS_REGION = os.getenv("AWS_REGION", "us-east-1")
 
@@ -26,11 +22,6 @@ def _resolve_endpoint(explicit: str | None) -> str:
         return explicit
     if S3_ENDPOINT_URL:
         return S3_ENDPOINT_URL
-    # Real AWS S3 — an explicit regional endpoint, not boto3's ambient
-    # resolution. A real deploy hit SignatureDoesNotMatch on presigned URLs
-    # because boto3 resolved the legacy global s3.amazonaws.com endpoint
-    # while signing for this region's credential scope; forcing the
-    # regional host here keeps signing and the request URL consistent.
     return f"https://s3.{AWS_REGION}.amazonaws.com"
 
 

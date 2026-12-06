@@ -31,7 +31,6 @@ NEW_COLUMNS = [
     ("preview_url", sa.String(), {"nullable": True}),
 ]
 
-# tests/test_video_templates.py checks every value below is one the pipeline really accepts.
 VIDEO_TEMPLATES = [
     dict(name="5 Facts Countdown", category="Facts", platform="youtube", style="listicle", tone="energetic", duration="45",
          description="Five surprising facts counted down from 5 to 1, fast cuts and a pop on every cut.",

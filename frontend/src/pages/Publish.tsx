@@ -47,7 +47,6 @@ const platformIcon: Record<string, typeof Youtube> = { youtube: Youtube, faceboo
 
 const TERMINAL: JobStatus[] = ["published", "failed", "canceled"];
 
-// datetime-local wants "YYYY-MM-DDTHH:mm" in local time, 5 minutes out by default.
 const defaultScheduleValue = () => {
   const d = new Date(Date.now() + 5 * 60 * 1000);
   d.setSeconds(0, 0);
@@ -58,7 +57,6 @@ const defaultScheduleValue = () => {
 const Publish = () => {
   const project = getCurrentProject();
   const [accounts, setAccounts] = useState<LinkedAccountLite[]>([]);
-  // Pre-flight: can the connected YouTube channel take a custom thumbnail yet? (false = needs phone verification)
   const [thumbReady, setThumbReady] = useState<boolean | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [title, setTitle] = useState("");
@@ -68,7 +66,6 @@ const Publish = () => {
   const [privacy, setPrivacy] = useState<"public" | "unlisted" | "private">("unlisted");
   type PolicyItem = { id: string; level: "ok" | "info" | "warn" | "block"; title: string; detail: string; fix: string; source: string };
   type PolicyReport = { status: "pass" | "warn" | "block"; platform: string; items: PolicyItem[]; disclaimer: string };
-  // One report per platform being posted to: the same video can be fine for YouTube and too long for a Facebook Reel.
   type PolicyResult = { status: "pass" | "warn" | "block"; reports: PolicyReport[] };
   const [policy, setPolicy] = useState<PolicyResult | null>(null);
   const [policyLoading, setPolicyLoading] = useState(false);
@@ -107,8 +104,6 @@ const Publish = () => {
   } | null>(null);
   const pollRefs = useRef<Record<string, ReturnType<typeof setInterval>>>({});
   const navigate = useNavigate();
-  // The jobs started by the last press of Publish, with the account each one goes to. When all of them are done, a pop-up in
-  // each platform's colours says where the video went, then the app goes back Home.
   const [submitted, setSubmitted] = useState<Record<string, string | null>>({});
   const [popup, setPopup] = useState<{ places: PublishedPlace[]; failed: string[] } | null>(null);
 
@@ -124,7 +119,7 @@ const Publish = () => {
     if (mine.length < ids.length || mine.some((j) => !TERMINAL.includes(j.status) && j.status !== "scheduled")) return;
     const done = mine.filter((j) => j.status === "published" || j.status === "scheduled");
     setSubmitted({});
-    if (done.length === 0) return;                       // every one failed: the errors are shown on the page instead
+    if (done.length === 0) return;
     setPopup({
       places: done.map((j) => ({
         platform: j.platform, status: j.status as "published" | "scheduled", url: j.external_url,
@@ -147,8 +142,6 @@ const Publish = () => {
     }
   };
 
-  // Custom thumbnails need a phone-verified channel; with several channels connected, check the YouTube one(s) being published to.
-  // A rough, labelled estimate of how this title will do against the channel's usual video (backend/app/services/performance_model.py).
   useEffect(() => {
     if (title.trim().length < 3) { setPrediction(null); return; }
     const t = setTimeout(() => {
@@ -172,18 +165,10 @@ const Publish = () => {
     apiFetch<(LinkedAccountLite & { needs_reauth?: boolean })[]>("/accounts")
       .then((accs) => {
         setAccounts(accs);
-        // Default to every connected account selected — most projects are
-        // meant to go out everywhere with the same video, so "publish to
-        // all" should be the default, not something the user has to notice
-        // and opt into by clicking each platform.
         if (accs.length > 0) setSelectedIds(accs.map((a) => a.id));
       })
       .catch(() => { /* silent — publish button below explains no accounts */ });
 
-    // Restore this project's recent publish attempts on load — without this,
-    // navigating away (e.g. to Export) and back always showed a blank form
-    // with no sign a publish had even been tried, let alone scheduled ones
-    // still waiting to fire.
     if (project?.projectId) {
       apiFetch<PublishStatusResponse[]>(`/publish/project/${project.projectId}`)
         .then((jobList) => {
@@ -200,13 +185,9 @@ const Publish = () => {
 
   const toggleAccount = (id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-    setPolicy(null);                                     // the check is per platform: a new choice needs a new check
+    setPolicy(null);
   };
 
-  // Only meaningful when every selected account is on the same platform —
-  // with a mixed YouTube+Facebook selection there's no single "best time"
-  // to suggest, so the chip just stays hidden rather than guessing which
-  // platform to show.
   useEffect(() => {
     const platforms = new Set(accounts.filter((a) => selectedIds.includes(a.id)).map((a) => a.platform));
     if (platforms.size !== 1) { setSuggestion(null); return; }
@@ -223,7 +204,6 @@ const Publish = () => {
     const target = new Date(now);
     target.setHours(suggestion.hour, 0, 0, 0);
     if (suggestion.day_of_week !== null) {
-      // Backend: 0=Monday..6=Sunday. JS Date#getDay(): 0=Sunday..6=Saturday.
       const jsTargetDay = (suggestion.day_of_week + 1) % 7;
       let diff = (jsTargetDay - now.getDay() + 7) % 7;
       if (diff === 0 && target <= now) diff = 7;
@@ -256,8 +236,6 @@ const Publish = () => {
       scheduled_at = dt.toISOString();
     }
 
-    // Policy gate: run the check, and if anything needs attention, stop until
-    // the person has read it and confirmed.
     const report = policy ?? (await runPolicyCheck());
     if (report && report.status !== "pass" && !policyAck) {
       setError(report.status === "block"

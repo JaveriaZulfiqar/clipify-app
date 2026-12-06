@@ -28,9 +28,6 @@ async def _forward(pubsub: "redis_asyncio.client.PubSub", websocket: WebSocket) 
 
 @router.websocket("/pipeline/{job_id}")
 async def pipeline_status_ws(websocket: WebSocket, job_id: uuid.UUID, token: str = Query(...)):
-    # Ownership check happens before accept() — a browser WebSocket can't set
-    # an Authorization header, so the token travels as a query param and is
-    # validated with the same get_user_from_token() every HTTP route uses.
     db = SessionLocal()
     try:
         user = get_user_from_token(token, db)
@@ -49,9 +46,6 @@ async def pipeline_status_ws(websocket: WebSocket, job_id: uuid.UUID, token: str
 
     forward_task = asyncio.create_task(_forward(pubsub, websocket))
     try:
-        # Nothing meaningful ever arrives from the client — this just blocks
-        # until the socket closes, so disconnect is detected promptly instead
-        # of leaking the forward_task and Redis subscription indefinitely.
         await websocket.receive_text()
     except WebSocketDisconnect:
         pass

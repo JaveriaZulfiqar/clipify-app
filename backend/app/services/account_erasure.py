@@ -60,7 +60,7 @@ def erase_user(db: Session, user: User) -> dict:
 
     urls = [a.storage_url for a in db.query(Artifact).filter(Artifact.job_id.in_(job_ids)).all()] if job_ids else []
     urls += [u for k in kits for u in (k.watermark_url, k.intro_url, k.outro_url)]
-    urls.append(user.avatar_url)           # a stored image; anything that is not a storage URL is skipped by _delete_files
+    urls.append(user.avatar_url)
 
     if publish_ids:
         db.query(VideoMetrics).filter(VideoMetrics.publish_job_id.in_(publish_ids)).delete(synchronize_session=False)

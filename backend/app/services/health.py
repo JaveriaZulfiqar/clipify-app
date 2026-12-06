@@ -10,7 +10,7 @@ import time
 
 DISK_WARN_PERCENT = 85
 DISK_FAIL_PERCENT = 95
-QUEUE_WARN = 5            # waiting jobs; one worker, one render at a time
+QUEUE_WARN = 5
 
 
 def _timed(fn):

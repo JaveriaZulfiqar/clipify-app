@@ -24,7 +24,6 @@ class PublishJob(Base):
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id"), nullable=False, index=True)
-    # Empty after the account was disconnected: the published video, its numbers and its analysis stay; reconnecting re-attaches them.
     account_id = Column(UUID(as_uuid=True), ForeignKey("accounts.id"), nullable=True, index=True)
     artifact_id = Column(UUID(as_uuid=True), ForeignKey("artifacts.id"), nullable=False)
     platform = Column(String, nullable=False)
@@ -39,7 +38,5 @@ class PublishJob(Base):
     published_at = Column(DateTime(timezone=True), nullable=True)
     scheduled_at = Column(DateTime(timezone=True), nullable=True)
     celery_task_id = Column(String, nullable=True)
-    # Snapshot of the video's inputs at publish time (services/publish_features.py), kept beside the numbers it later earns.
     features = Column(JSON, nullable=True)
-    # YouTube visibility chosen at publish time: "public", "unlisted" or "private" (empty means unlisted, the old fixed behaviour).
     privacy = Column(String, nullable=True)

@@ -3,8 +3,6 @@ import { Link } from "react-router-dom";
 import { Image as ImageIcon } from "lucide-react";
 import { apiFetch, apiFetchBlob } from "@/lib/apiClient";
 
-/** The thumbnail that will go out with this project (the last one chosen on the Export page or saved from the Studio), so the
- * person can see before publishing that their choice was kept. */
 export function ChosenThumbnail({ projectId }: { projectId: string }) {
   const [url, setUrl] = useState<string | null>(null);
   const [state, setState] = useState<"loading" | "none" | "candidate" | "chosen">("loading");

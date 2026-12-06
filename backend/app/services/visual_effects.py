@@ -11,20 +11,13 @@ from typing import Literal
 
 Platform = Literal["youtube", "facebook"]
 
-# Both target platforms use 9:16 vertical for Shorts/Reels.
 ASPECT_RATIO_FILTERS = {
     "youtube": "crop=ih*9/16:ih,scale=1080:1920",
     "facebook": "crop=ih*9/16:ih,scale=1080:1920",
 }
 
-# Export variants (Module 9) — cross-posting formats beyond the default
-# vertical Shorts/Reels crop.
 EXPORT_ASPECT_FILTERS = {
     "9:16": "crop=ih*9/16:ih,scale=1080:1920",
-    # Source is always 1080x1920 (portrait, FRAME_SIZE in video_assembly.py) —
-    # crop=iw:iw takes the full width and trims height down to match,
-    # centered vertically. crop=ih:ih was wrong: ih is 1920, so it tried to
-    # crop a 1920-wide square out of a video that's only 1080 wide.
     "1:1": "crop=iw:iw,scale=1080:1080",
     "16:9": "crop=iw:iw*9/16,scale=1920:1080",
 }
@@ -47,7 +40,6 @@ def build_visual_filter(
     sharpen = "unsharp=5:5:0.8:5:5:0.0"
     filters = [aspect]
     if (brightness, contrast, saturation) != (0.0, 1.0, 1.0):
-        # With the default settings eq changes nothing, so it is left out instead of touching every pixel of every frame.
         filters.append(f"eq=brightness={brightness}:contrast={contrast}:saturation={saturation}")
     filters.append(sharpen)
     return ",".join(filters)
@@ -77,45 +69,18 @@ def build_watermark_filter(text: str = "Made with Clipify") -> str:
     )
 
 
-# The canvas captions are always burned onto — matches video_assembly.py's
-# FRAME_SIZE. Export variants (different aspect ratios) re-crop AFTER
-# captions are already burned in, so this is the one resolution caption
-# sizing ever has to account for.
 CAPTION_CANVAS = (1080, 1920)
 
-# Fonts actually installed in the Docker image (Dockerfile copies these +
-# fonts-dejavu-core, then fc-cache) — real distinct choices, not aliases
-# that fontconfig would silently resolve to the same face (e.g. "Arial"
-# isn't installed at all; it silently substitutes DejaVu Sans, which is why
-# this list names the real families instead).
 CAPTION_FONTS = ["DejaVu Sans", "DejaVu Serif", "DejaVu Sans Mono", "Poppins", "Bebas Neue"]
 DEFAULT_CAPTION_FONT = "DejaVu Sans"
 MIN_CAPTION_FONT_SIZE = 28
 MAX_CAPTION_FONT_SIZE = 140
 
-# Real on-canvas pixel sizes (font_size below is what actually renders at
-# CAPTION_CANVAS's 1080x1920 — see build_caption_ass, which sets PlayResX/
-# PlayResY explicitly so these numbers mean exactly what they say). This
-# replaced an SRT+force_style approach that left PlayRes ambiguous: libass
-# fell back to an implicit ~288px-tall reference resolution and scaled
-# everything up ~6.7x to fit the real 1920px-tall frame, which sized text
-# far larger than intended AND amplified MarginV by the same ~6.7x — captions
-# meant to sit near the bottom edge instead rendered starting around the
-# frame's vertical middle, so multi-line/wrapped cues extended off the top
-# edge. Confirmed by rendering real test frames before/after this fix.
 CAPTION_STYLES = {
-    # Sentence-fragment cues (words_to_srt / scenes_to_srt) — small, unobtrusive.
     "classic": {"font_size": 48, "bold": False, "outline": 4},
-    # Word-by-word cues (words_to_word_srt) — big, bold, high-contrast pop-in
-    # text, the CapCut/TikTok look.
     "bold": {"font_size": 80, "bold": True, "outline": 6},
 }
 
-# A separate axis from style on purpose — someone fixing "captions are
-# covering a face" wants to move them, not change the font. ASS numpad
-# alignment: 2=bottom-center, 5=middle-center, 8=top-center; margin_v is
-# measured from whichever edge alignment anchors to, so top/middle need much
-# smaller clearance than bottom's platform-UI-chrome allowance.
 CAPTION_POSITIONS = {
     "bottom": {"alignment": 2, "margin_v": 130},
     "middle": {"alignment": 5, "margin_v": 0},
@@ -164,8 +129,6 @@ def _srt_time_to_ass(t: str) -> str:
 
 
 def _escape_ass_text(text: str) -> str:
-    # {..} is ASS's own override-tag syntax — strip it from caption text so
-    # a stray brace in a transcript/translation can't be read as styling.
     return text.replace("\\", "\\\\").replace("{", "").replace("}", "").replace("\n", "\\N")
 
 
@@ -185,7 +148,6 @@ def build_caption_ass(
     style_cfg = CAPTION_STYLES.get(style, CAPTION_STYLES["bold"])
     pos_cfg = dict(CAPTION_POSITIONS.get(position, CAPTION_POSITIONS["bottom"]))
     if position == "bottom" or position not in CAPTION_POSITIONS:
-        # keep bottom captions clear of the platform's own title and buttons (services/platform_rules.py)
         pos_cfg["margin_v"] = platform_rules.caption_bottom_margin(platform, pos_cfg["margin_v"])
     width, height = CAPTION_CANVAS
     name = font_name if font_name in CAPTION_FONTS else DEFAULT_CAPTION_FONT

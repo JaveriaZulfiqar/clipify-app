@@ -10,14 +10,13 @@ import math
 
 from app.services import thumbnail_checks, thumbnail_rank, thumbnail_relevance
 
-FEED_WIDTH = 168            # px: how wide a thumbnail is drawn in a phone feed (same figure thumbnail_checks uses)
-MIN_TEXT_PX_IN_FEED = 10    # text shorter than this is a smudge at feed size
-GOOD_WORDS = 5              # 3-5 words read in a glance
+FEED_WIDTH = 168
+MIN_TEXT_PX_IN_FEED = 10
+GOOD_WORDS = 5
 MAX_WORDS = 8
 RELEVANCE_GOOD, RELEVANCE_WEAK = 55.0, 35.0
-FACE_SMALL = 0.12           # a face narrower than this share of the width is small in a feed
+FACE_SMALL = 0.12
 
-# plain wording for the image-check ids (thumbnail_checks.Problem.id)
 _TIPS = {
     "dark": ("Too dark", "Raise the brightness of the picture layer; dark thumbnails vanish in a bright feed."),
     "washed-out": ("Washed out", "Lower the brightness or add contrast to the picture layer."),
@@ -45,7 +44,6 @@ def text_report(design: dict | None) -> dict:
     if not texts or width <= 0:
         return {"words": 0, "smallest_px_in_feed": None, "needed_font_size": None}
     words = sum(len(str(l["text"]).split()) for l in texts)
-    # a line of Anton-like type is about as tall as its font size; at feed size everything shrinks by FEED_WIDTH / design width
     smallest = min(float(l.get("fontSize") or 0) for l in texts)
     shrink = FEED_WIDTH / width
     return {

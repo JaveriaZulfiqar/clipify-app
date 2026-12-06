@@ -17,9 +17,9 @@ import subprocess
 
 EXPECTED = {"width": 1080, "height": 1920, "fps": 24.0, "video_codec": "h264", "audio_codec": "aac", "pix_fmt": "yuv420p"}
 FPS_TOLERANCE = 0.6
-LENGTH_TOLERANCE_S = 1.0   # video vs voiceover
-DRIFT_TOLERANCE_S = 0.5    # video stream vs audio stream inside the file: recorded and shown
-DRIFT_FATAL_S = 2.0        # beyond this the picture ends well before (or after) the voice: the file is not worth publishing
+LENGTH_TOLERANCE_S = 1.0
+DRIFT_TOLERANCE_S = 0.5
+DRIFT_FATAL_S = 2.0
 MIN_BYTES = 10_000
 
 

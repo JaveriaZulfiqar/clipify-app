@@ -25,13 +25,12 @@ from app.services import regions
 
 log = logging.getLogger("uvicorn.error")
 
-GEO = os.getenv("TRENDS_GEO", "PK")              # ISO country code: where the audience is
+GEO = os.getenv("TRENDS_GEO", "PK")
 CACHE_DIR = Path(os.getenv("TRENDS_CACHE_DIR", "/tmp/clipify_trends"))
-CACHE_TTL_SECONDS = 6 * 3600                      # trends move slowly; this also keeps us under Google's limits
-BLOCKED_FOR_SECONDS = 30 * 60                     # after Google Trends refuses us, do not ask again for a while
-GOOGLE_TRENDS_BUDGET = 6                          # seconds the slow, unofficial source may take before the answer goes out without it
+CACHE_TTL_SECONDS = 6 * 3600
+BLOCKED_FOR_SECONDS = 30 * 60
+GOOGLE_TRENDS_BUDGET = 6
 SUGGEST_URL = "https://suggestqueries.google.com/complete/search"
-# Different openings of the same topic bring up different real searches ("fitness" vs "how fitness", "best fitness", ...).
 SUGGEST_VARIANTS = ["{q}", "{q} how", "best {q}", "why {q}", "{q} vs"]
 MAX_TERMS = 12
 
@@ -121,12 +120,10 @@ def google_trends_related(query: str, geo: str = GEO) -> dict:
         refused = "429" in str(e) or "TooManyRequests" in type(e).__name__
         log.warning("Google Trends failed (%s): %s", "refused" if refused else "error", str(e)[:120])
         if refused:
-            # Measured from the server: every request is refused, and retrying after a pause only added 2.5 s to every answer.
             _cache_put("blocked", True, BLOCKED_FOR_SECONDS)
     if result is None:
         return {"top": [], "rising": []}
     if not (result["top"] or result["rising"]) and geo:
-        # Small countries often have too little volume for a 7-day YouTube table; the world-wide one is a fair second try.
         try:
             result = _pytrends_related(query, "")
         except Exception:  # noqa: BLE001
@@ -144,7 +141,6 @@ def fetch(query: str, geo: str = GEO) -> str:
     cached = _cache_get(f"fetch_{geo}_{q}")
     if cached:
         return cached
-    # Both sources at once; Google Trends (unofficial, often refused) may take at most GOOGLE_TRENDS_BUDGET seconds.
     pool = ThreadPoolExecutor(max_workers=2)
     try:
         f_sug, f_rel = pool.submit(youtube_suggestions, q, geo), pool.submit(google_trends_related, q, geo)

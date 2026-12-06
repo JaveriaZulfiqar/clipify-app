@@ -1,9 +1,5 @@
 import { Youtube, Facebook } from "lucide-react";
 
-// Shown only on a "both"-platform project — one toggle, synced through
-// projectStore.activePlatform, that follows the user across Script/Voice/
-// Video Assembly/Export/Publish instead of each page tracking its own
-// platform choice independently.
 export function PlatformToggle({ value, onChange }: {
   value: "youtube" | "facebook";
   onChange: (platform: "youtube" | "facebook") => void;

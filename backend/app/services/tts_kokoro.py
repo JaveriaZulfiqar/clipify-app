@@ -16,7 +16,7 @@ log = logging.getLogger(__name__)
 
 VOICE = "af_heart"
 SAMPLE_RATE = 24000
-PAUSE_SECONDS = 0.22          # between sentences, the same value the Kaggle test used
+PAUSE_SECONDS = 0.22
 _lock = threading.Lock()
 _pipeline = None
 

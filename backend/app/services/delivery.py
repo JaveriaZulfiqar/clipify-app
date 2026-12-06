@@ -20,11 +20,11 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-RATE_RANGE = (-15, 12)       # percent
-PITCH_RANGE = (-10, 10)      # Hz
-VOLUME_RANGE = (-8, 8)       # percent
-DEFAULT_INTENSITY = 2.0      # chosen from measurements (scripts/voice_tune.py): the most between-phrase variation; 1.0 was barely different from flat
-MAX_CLAUSE_WORDS = 22        # longer sentences are split at a comma / dash so there is somewhere to breathe
+RATE_RANGE = (-15, 12)
+PITCH_RANGE = (-10, 10)
+VOLUME_RANGE = (-8, 8)
+DEFAULT_INTENSITY = 2.0
+MAX_CLAUSE_WORDS = 22
 TONE_STRENGTH = {"formal": 0.7, "casual": 1.0, "energetic": 1.25}
 
 _SENT = re.compile(r"(?<=[.!?…])[\"')\]]*\s+")
@@ -37,9 +37,9 @@ _NUMBER = re.compile(r"\d|\b(percent|million|billion|thousand|hundred)\b", re.I)
 class Segment:
     text: str
     role: str = "normal"
-    rate: int = 0            # percent change
-    pitch: int = 0           # Hz change
-    volume: int = 0          # percent change
+    rate: int = 0
+    pitch: int = 0
+    volume: int = 0
     pause_after: float = 0.25
 
     def prosody(self, base_rate: int = 0, base_pitch: int = 0) -> tuple[str, str, str]:
@@ -66,7 +66,6 @@ def split_sentences(text: str) -> list[str]:
         if len(parts) < 2:
             out.append(s)
             continue
-        # greedy: pack clauses into pieces of up to MAX_CLAUSE_WORDS words
         piece = ""
         for p in parts:
             if piece and len((piece + " " + p).split()) > MAX_CLAUSE_WORDS:
@@ -98,7 +97,6 @@ def _role(sentence: str, index: int, total: int) -> str:
     return "normal"
 
 
-# (rate %, pitch Hz, volume %, pause after in seconds) before the tone's strength factor
 _DELIVERY = {
     "hook": (-6, 4, 4, 0.45),
     "question": (-2, 6, 2, 0.45),
@@ -108,7 +106,7 @@ _DELIVERY = {
     "build": (-3, 2, 1, 0.50),
     "close": (-8, -4, -2, 0.0),
 }
-_VARIATION = [(0, 0, 0), (2, 2, 1), (-2, -1, 0), (1, 1, 0), (-1, 0, 1)]   # keeps neighbouring plain sentences from sounding alike
+_VARIATION = [(0, 0, 0), (2, 2, 1), (-2, -1, 0), (1, 1, 0), (-1, 0, 1)]
 
 
 def plan(text: str, tone: str = "casual", intensity: float = DEFAULT_INTENSITY) -> list[Segment]:
@@ -126,11 +124,9 @@ def plan(text: str, tone: str = "casual", intensity: float = DEFAULT_INTENSITY) 
         seg = Segment(
             s, role, _clamp(r * k, *RATE_RANGE), _clamp(p * k, *PITCH_RANGE), _clamp(v * k, *VOLUME_RANGE), pause,
         )
-        # a sentence that was cut mid-thought (clause split) continues straight on, with just a breath
         if i + 1 < len(sentences) and not re.search(r"[.!?…][\"')\]]*$", s):
             seg.pause_after = 0.12
         segs.append(seg)
-    # a turn ("But …") lands harder after a beat: lengthen the pause before it
     for i in range(1, len(segs)):
         if segs[i].role == "turn":
             segs[i - 1].pause_after = max(segs[i - 1].pause_after, 0.45)

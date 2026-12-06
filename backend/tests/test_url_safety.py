@@ -12,7 +12,7 @@ _spec = importlib.util.spec_from_file_location(
 us = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(us)
 
-PUBLIC = "http://93.184.216.34/page"  # a public address (example.com), used as a literal so no DNS is needed
+PUBLIC = "http://93.184.216.34/page"
 
 
 @pytest.mark.parametrize("url", [

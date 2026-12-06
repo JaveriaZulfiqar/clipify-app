@@ -13,9 +13,9 @@ class Preference(Base):
     language = Column(String, nullable=True, default="English")
     default_style = Column(String, nullable=True, default="storytelling")
     default_voice = Column(String, nullable=True, default="casual-female")
-    default_presenter = Column(String, nullable=True, default="")   # "" faceless, "avatar" or "photoreal"
-    country = Column(String, nullable=True)                         # ISO code for trending ideas (services/regions.py); None until chosen
-    default_persona = Column(String, nullable=True, default="")     # narrator persona used when a channel has none of its own
+    default_presenter = Column(String, nullable=True, default="")
+    country = Column(String, nullable=True)
+    default_persona = Column(String, nullable=True, default="")
     updated_at = Column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),

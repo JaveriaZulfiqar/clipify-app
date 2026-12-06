@@ -45,7 +45,7 @@ def extract(html: str) -> tuple[str, str]:
     for tag in soup(DROP_TAGS):
         tag.decompose()
     for tag in soup.find_all(True):
-        if tag.attrs is None:      # already removed with a parent
+        if tag.attrs is None:
             continue
         marker = " ".join([tag.get("id") or ""] + list(tag.get("class") or []) + [tag.get("role") or ""])
         if marker.strip() and NOISE.search(marker) and tag.name not in ("body", "html", "article", "main"):
@@ -59,7 +59,6 @@ def extract(html: str) -> tuple[str, str]:
                 out.append(text)
         return out
 
-    # The block holding the most real paragraph text is the article.
     roots = soup.find_all(["article", "main"]) or []
     best = max(roots, key=lambda r: sum(len(t) for t in paragraphs(r)), default=None)
     paras = paragraphs(best) if best is not None else []

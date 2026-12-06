@@ -7,9 +7,6 @@ from dataclasses import dataclass
 
 from app.services.transcription import WordTiming
 
-# Target seconds-per-scene by script style — quick cuts for high-energy/list
-# formats, longer holds for narrative formats. A reasonable starting point;
-# tune once real render output has been reviewed against actual scripts.
 PACING_TARGET_SECONDS = {
     "listicle": 2.5,
     "cash-cow": 2.5,
@@ -54,7 +51,6 @@ def plan_scenes(words: list[WordTiming], style: str) -> list[Scene]:
 
     if current:
         if scenes and current[-1].end - scene_start < MIN_TAIL_SECONDS:
-            # A last word or two left over would flash a new clip for a split second: it joins the scene before instead.
             scenes[-1] = Scene(start=scenes[-1].start, end=current[-1].end, words=scenes[-1].words + current)
         else:
             scenes.append(Scene(start=scene_start, end=current[-1].end, words=current))

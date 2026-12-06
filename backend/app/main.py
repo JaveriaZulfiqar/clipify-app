@@ -14,8 +14,6 @@ app = FastAPI(title="Clipify API")
 @app.on_event("startup")
 def on_startup():
     storage.ensure_bucket()
-    # The thumbnail topic-match model takes ~5 s to load the first time it is used; loading it now, in the background, keeps that
-    # wait out of the first thumbnail request. (Skipped under the test runner.)
     if not os.getenv("PYTEST_CURRENT_TEST"):
         import threading
         from app.services import thumbnail_relevance
@@ -24,10 +22,6 @@ def on_startup():
 app.add_middleware(
     SessionMiddleware,
     secret_key=SECRET_KEY,
-    # The deployed app is HTTPS-only, so there's no reason for this cookie
-    # to ever go out over plain HTTP — forcing Secure removes any ambiguity
-    # in how browsers treat a SameSite=Lax cookie without it across the
-    # redirect round-trip through Google's OAuth consent screen.
     https_only=os.getenv("AUTH_CALLBACK_URL", "").startswith("https://"),
 )
 
@@ -38,8 +32,6 @@ app.add_middleware(
         "http://localhost:8080",
         "http://localhost:3000",
     ],
-    # The site is served from <elastic-ip>.nip.io. Matching any nip.io origin means a new address (a rebuilt
-    # server, a different Elastic IP) needs no edit here; it is still limited to one DNS suffix, not "*".
     allow_origin_regex=r"https?://[\w.-]+\.nip\.io(:\d+)?",
     allow_credentials=True,
     allow_methods=["*"],

@@ -51,7 +51,6 @@ def clean_hook(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-# The planner may describe a typed request in its own words but must keep it: "simple jerrycan" once came back as a tank.
 REQUEST_RULE = (
     "The title is what the picture must show. scene must show exactly the thing(s) named in the title, in the title's own words, "
     "at their true real-world size, in an ordinary realistic setting: never swap them for something bigger, related or more "
@@ -116,7 +115,7 @@ async def plan_shot(title: str, script: str, request: str = "") -> dict:
                     )},
                     {"role": "user", "content": f"Title: {title[:200]}\n\nScript excerpt: {script[:1200]}"},
                 ],
-                "temperature": 0.7, "max_tokens": 1200,   # gpt-oss thinks first: 250 sometimes left the JSON cut off
+                "temperature": 0.7, "max_tokens": 1200,
             })
             resp.raise_for_status()
             text = resp.json()["choices"][0]["message"].get("content") or ""
@@ -144,8 +143,6 @@ EMOTION_FACE = {
     "serious": "an intense serious stare",
     "curious": "a curious raised-eyebrow look",
 }
-# Visual language per kind of video: lighting, palette and mood added to the image prompt. These are design conventions chosen by
-# hand (not learned from click data); whether they raise clicks is untested. See docs/THUMBNAIL_EXPERIMENTS.md.
 CATEGORY_LOOK = {
     "educational": "clean bright studio look, very high contrast, one clear subject, uncluttered",
     "gaming": "neon purple and cyan glow, dynamic low angle, energetic atmosphere",
@@ -156,7 +153,6 @@ CATEGORY_LOOK = {
     "lifestyle": "warm natural light, soft friendly colors, bright cheerful mood",
 }
 VARIANT_TWEAKS = ["", ", dramatic side lighting", ", golden hour light", ", cinematic teal and orange grade"]
-# Lighting changes for the topic-scene pictures only: nothing that turns a photo into a stylised render.
 SCENE_TWEAKS = ["", ", soft daylight", ", warm evening light", ", bright studio light"]
 
 
@@ -273,7 +269,6 @@ def _compose_reaction(photo: Image.Image, plan: dict) -> Image.Image:
 def _compose_duo(photo: Image.Image, plan: dict) -> Image.Image:
     img = _boost(_cover(photo, W, H)).convert("RGBA")
     d = ImageDraw.Draw(img)
-    # glowing title badge, top centre
     bw, bh = 520, 230
     bx, by = (W - bw) // 2, 40
     glow = Image.new("RGBA", img.size, (0, 0, 0, 0))
@@ -282,13 +277,10 @@ def _compose_duo(photo: Image.Image, plan: dict) -> Image.Image:
     d = ImageDraw.Draw(img)
     d.rounded_rectangle((bx, by, bx + bw, by + bh), radius=34, fill=(190, 25, 35), outline=(255, 255, 255), width=6)
     hw = plan["headline"].split()
-    # With a sub-line, the badge carries the whole headline and the sub-line
-    # is the big bottom word; without one, the headline's last word moves down.
     badge_text = plan["headline"] if plan["sub"] or len(hw) < 2 else " ".join(hw[:-1])
     font, lines, lh = _wrap_fit(d, badge_text, bw - 70, bh - 50, 110, max_lines=2, stroke=3)
     ty = by + (bh - lh * len(lines)) // 2 - 4
     _draw_lines(d, lines, font, lh, bx + 35, ty, (255, 255, 255), 3, align="center", box_w=bw - 70, shadow=False)
-    # big bottom word
     word = plan["sub"] or (hw[-1] if len(hw) > 1 else "")
     if word:
         shade = Image.new("RGBA", img.size, (0, 0, 0, 0))
@@ -310,14 +302,13 @@ def _compose_banner(photo: Image.Image, plan: dict) -> Image.Image:
     img.paste(sub, (0, oy))
     fade = Image.new("L", (W, H), 0)
     fd = ImageDraw.Draw(fade)
-    for yy in range(oy, oy + 120):  # blend the photo's top edge into the paper background
+    for yy in range(oy, oy + 120):
         fd.line([(0, yy), (W, yy)], fill=int(255 * (yy - oy) / 120))
     fd.rectangle((0, oy + 120, W, H), fill=255)
     base = Image.new("RGBA", (W, H), (236, 236, 238, 255))
     base.paste(img, (0, 0), fade)
     img = base
     d = ImageDraw.Draw(img)
-    # red brush stroke under the headline
     stroke = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     ImageDraw.Draw(stroke).ellipse((60, 196, W - 60, 232), fill=(185, 22, 30, 255))
     img.alpha_composite(stroke.filter(ImageFilter.GaussianBlur(1.5)))
@@ -373,28 +364,25 @@ def _compose_photo(background: Image.Image | None, person: Image.Image, plan: di
 
 
 def _compose_bignumber(photo: Image.Image, plan: dict) -> Image.Image:
-    # The model can't be trusted to leave the left side empty, so the layout
-    # guarantees it: the photo is shifted right and the exposed left edge is a
-    # darkened, blurred extension of the same picture.
     full = _boost(_cover(photo, W, H))
     shift = 330
     backdrop = full.filter(ImageFilter.GaussianBlur(40)).point(lambda v: int(v * 0.35))
     img = backdrop.copy()
     img.paste(full, (shift, 0))
-    edge = Image.new("L", (W, H), 255)  # mask lives in the photo's own coordinates
+    edge = Image.new("L", (W, H), 255)
     ed = ImageDraw.Draw(edge)
-    for xx in range(0, 160):  # feather the photo's left edge into the backdrop
+    for xx in range(0, 160):
         ed.line([(xx, 0), (xx, H)], fill=int(255 * xx / 160))
     img.paste(full, (shift, 0), edge)
     img = img.convert("RGBA")
     shade = Image.new("RGBA", img.size, (0, 0, 0, 0))
     sd = ImageDraw.Draw(shade)
-    for xx in range(int(W * 0.62)):  # darken the left so text always reads
+    for xx in range(int(W * 0.62)):
         sd.line([(xx, 0), (xx, H)], fill=(0, 0, 0, int(150 * (1 - xx / (W * 0.62)))))
     img.alpha_composite(shade)
     rnd = random.Random(plan["headline"])
     d = ImageDraw.Draw(img)
-    for x in rnd.sample([40, 190, 340, 490], 2):  # floating play icons, kept clear of the text block
+    for x in rnd.sample([40, 190, 340, 490], 2):
         y = rnd.randint(18, 90)
         d.rounded_rectangle((x, y, x + 96, y + 66), radius=18, fill=(225, 30, 30, 255))
         d.polygon([(x + 38, y + 18), (x + 38, y + 48), (x + 64, y + 33)], fill=(255, 255, 255, 255))
@@ -424,20 +412,18 @@ def _scene_variants(plan: dict, variants: int) -> list[bytes]:
     from app.services import photo_cutout
 
     look = CATEGORY_LOOK.get(str(plan.get("category", "")).lower(), "")
-    generic = plan["scene"] == "an eye-catching scene related to the topic"      # the planner fell back: do not draw "a scene"
+    generic = plan["scene"] == "an eye-catching scene related to the topic"
     base = (plan["bg_query"] if generic else plan["scene"]).strip()
     photos: list[Image.Image] = []
     with tempfile.TemporaryDirectory(prefix="clipify_scene_") as tmp:
         def one(v: int):
-            # The subject first and as a real photograph at real size; the look of the kind of video only after it.
             prompt = image_prompt.photo_prompt(base, looks=plan.get("looks", ""), main=plan.get("main", "")) + (f", {look}" if look and not plan.get("request") else "") + SCENE_TWEAKS[v % len(SCENE_TWEAKS)]
             dest = Path(tmp) / f"scene_{v}.jpg"
             return Image.open(dest).convert("RGB") if image_gen.fetch_image(prompt, 1024, 576, dest, good_only=True) else None
         with ThreadPoolExecutor(max_workers=variants) as pool:
             photos = [im for im in pool.map(one, range(variants)) if im is not None]
-    if len(photos) < variants:                                                  # stock photos fill the gap
+    if len(photos) < variants:
         items = photo_cutout.search_photos(plan["bg_query"], "landscape", per_page=15)
-        # A typed request: only photos whose description names it (a wrong picture is worse than none). Otherwise best fit first.
         items = image_prompt.matching_stock(items, plan["request"]) if plan.get("request") else image_prompt.rank_stock(items, plan["bg_query"])
         photos += [im for im in _download_many(items[: variants - len(photos) + 2]) if im is not None][: variants - len(photos)]
     out = []
@@ -447,8 +433,6 @@ def _scene_variants(plan: dict, variants: int) -> list[bytes]:
         out.append(buf.getvalue())
     return out
 
-
-# ---------------------------------------------------------------- "story": one realistic picture that tells the video
 
 STORY_TWEAKS = ["", ", warm golden key light", ", cool cinematic light with a warm rim light"]
 
@@ -520,7 +504,7 @@ def _compose_story(photo: Image.Image, plan: dict) -> Image.Image:
     left = x < W / 2
     shade.putdata([int(150 * max(0.0, 1 - (i if left else W - 1 - i) / (W * 0.55))) for i in range(W)])
     img.alpha_composite(Image.merge("RGBA", [Image.new("L", (W, H), 0)] * 3 + [shade.resize((W, H))]))
-    if found:   # the person goes back on top of the shade, so the face stays bright
+    if found:
         img.alpha_composite(found[0])
     d = ImageDraw.Draw(img)
     font, lines, lh = _wrap_fit(d, plan["headline"], box_w, int(H * 0.5), 170, max_lines=3, stroke=10)
@@ -549,7 +533,7 @@ def _photo_variants(plan: dict, variants: int) -> list[bytes]:
     """Real-photo style: Pexels person + background, CPU cutout, Pillow composite."""
     from app.services import photo_cutout
 
-    people = _real_people(plan, variants)          # who fits the topic (a teacher for a teaching video), best-framed first
+    people = _real_people(plan, variants)
     backgrounds = image_prompt.rank_stock(photo_cutout.search_photos(plan["bg_query"], "landscape", per_page=15), plan["bg_query"])
     out: list[bytes] = []
     for v in range(min(variants, len(people))):
@@ -612,7 +596,6 @@ def _compose_reaction_real(background, people: list, plan: dict, credit: str = "
         if background is not None else _dark_backdrop(None, (40, 70, 140))
     bbox = person.getchannel("A").getbbox() or (0, 0, person.width, person.height)
     cut = person.crop(bbox)
-    # scale so the face is ~30% of the frame width (fall back to body height)
     if face:
         scale = min((W * face_share) / max(face[2], 1), 2.4 * H / cut.height)
     else:
@@ -624,19 +607,15 @@ def _compose_reaction_real(background, people: list, plan: dict, credit: str = "
     else:
         y = int(H * 0.04)
     y = min(y, H - int(big.height * 0.55))
-    # The whole head stays in the frame (the eyes of a real photo were once cut off at the top) ...
     if face:
         head_top = (face[1] - bbox[1] - face[3] * 0.55) * scale
         y = max(y, int(14 - head_top))
-    # ... and the cut-out always reaches the bottom edge: a body that stops mid-frame with a flat cut looked broken.
     y = max(y, H - big.height)
-    # A dark fade on the left keeps the headline readable on any background.
     fade = Image.new("L", (W, 1))
     fade.putdata([int(200 * max(0.0, 1 - i / (W * 0.62))) for i in range(W)])
     img.alpha_composite(Image.merge("RGBA", [Image.new("L", (W, H), 0)] * 3 + [fade.resize((W, H))]))
     _stack(img, big, x, y, outline_px=17)
     d = ImageDraw.Draw(img)
-    # The headline in white; the second line (often the name) on its own line in yellow, so it never breaks mid-name.
     font, lines, lh = _wrap_fit(d, plan["headline"], int(W * 0.46), int(H * 0.42), 170, max_lines=2, stroke=10)
     sub_lines: list = []
     if plan.get("sub"):
@@ -648,7 +627,7 @@ def _compose_reaction_real(background, people: list, plan: dict, credit: str = "
     else:
         top = H - 48 - lh * len(lines)
         _draw_lines(d, lines[:-1], font, lh, 40, top, (255, 255, 255), 10)
-        _draw_lines(d, lines[-1:], font, lh, 40, top + lh * (len(lines) - 1), (255, 216, 77), 10)   # last line pops in yellow
+        _draw_lines(d, lines[-1:], font, lh, 40, top + lh * (len(lines) - 1), (255, 216, 77), 10)
     if credit:
         small = _font(18)
         d.text((W - 12, H - 10), credit[:90], font=small, fill=(255, 255, 255), anchor="rd", stroke_width=2, stroke_fill=(0, 0, 0))
@@ -660,7 +639,7 @@ def _compose_duo_real(background, people: list, plan: dict) -> Image.Image:
     a = _trim(people[0][0])
     b = _trim(people[1 % len(people)][0])
     if len(people) > 1 and people[1][0] is not people[0][0]:
-        b = b.transpose(Image.FLIP_LEFT_RIGHT)  # face inwards, towards the badge
+        b = b.transpose(Image.FLIP_LEFT_RIGHT)
     for cut, cx in ((a, int(W * 0.2)), (b, int(W * 0.8))):
         c = _scale_to_height(cut, int(H * 0.88))
         if c.width > W * 0.36:
@@ -710,13 +689,12 @@ def _named_person(plan: dict) -> list:
     for picture, credit in named_images.raw_pictures(plan.get("subject") or "", limit=6):
         img = picture.convert("RGB")
         faces = photo_cutout.face_boxes(img)
-        # Exactly one face: a photo with someone else in it (an award night with a co-star) would put the wrong person on top.
         if len(faces) != 1 or not _is_colour(img):
             continue
         out.append((photo_cutout.cutout_person(img), faces[0], credit))
         if len(out) >= 3:
             break
-    out.sort(key=lambda t: -(t[1][2]))   # biggest face first
+    out.sort(key=lambda t: -(t[1][2]))
     return out
 
 
@@ -752,14 +730,13 @@ def _real_people(plan: dict, count: int) -> list:
             if item["url"] in seen or len(seen) >= 18:
                 continue
             seen.add(item["url"])
-            # At least one of the role's words in the photo's own description ("teacher" for a teacher video).
             if role and image_prompt.match_score(item.get("alt", ""), role) == 0:
                 continue
             fresh.append(item)
         for img in _download_many(fresh):
             if img is not None and _is_colour(img):
                 faces = photo_cutout.face_boxes(img)
-                if len(faces) > 1:      # a teacher with a pupil came out as one blob with a piece of desk: one person per photo
+                if len(faces) > 1:
                     continue
                 box = faces[0] if faces else None
                 scored.append(((box[2] / img.width) if box else 0.0, img, box))
@@ -830,7 +807,6 @@ async def generate_styled_thumbnails(style: str, title: str, script: str = "", v
                 (await asyncio.to_thread(_compose_story, im, plan)).save(buf, "PNG")
                 out.append(buf.getvalue())
             return out
-        # No AI picture today: a matching real person over the topic, else the topic picture alone (never a random stranger).
         real = await asyncio.to_thread(_real_variants, "bignumber", plan, variants)
         if real:
             return real
@@ -846,8 +822,6 @@ async def generate_styled_thumbnails(style: str, title: str, script: str = "", v
             raise RuntimeError("Couldn't find a suitable stock photo for this topic — try a different title.")
         return photos
     if style in ("reaction", "duo", "banner", "bignumber"):
-        # Real stock photos first: they look like real photos (the AI faces
-        # didn't) and need no GPU quota. The AI render below is the fallback.
         try:
             real = await asyncio.to_thread(_real_variants, style, plan, variants)
         except Exception:
@@ -864,7 +838,6 @@ async def generate_styled_thumbnails(style: str, title: str, script: str = "", v
                 continue
             results.append(await asyncio.to_thread(render_style, style, str(dest), plan))
     if not results:
-        # No stock person fits the topic and no AI picture: the topic picture with the headline beats a random stranger.
         results = await asyncio.to_thread(_scene_variants, plan, variants)
     if not results:
         raise RuntimeError(

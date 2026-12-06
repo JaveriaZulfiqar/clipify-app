@@ -24,7 +24,7 @@ log = logging.getLogger("uvicorn.error")
 
 MODEL_ID = "openai/clip-vit-base-patch32"
 MAX_CANDIDATES = 20
-BUDGET_SECONDS = 25          # give up and keep Pexels' order if scoring takes longer than this
+BUDGET_SECONDS = 25
 
 _model = None
 _unavailable = False

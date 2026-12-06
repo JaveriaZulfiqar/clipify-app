@@ -5,7 +5,6 @@ import { apiFetch, apiFetchBlob } from "@/lib/apiClient";
 import { startNewProject, updateCurrentProject, templateExtras } from "@/lib/projectStore";
 import { PlatformBadge } from "@/components/PlatformBadge";
 
-/** A ready-made video template (templates.kind = "video", migration 0022). */
 export interface VideoTemplate {
   id: string; name: string; description: string | null; platform: string; category: string | null;
   style: string; tone: string; duration: string;
@@ -17,7 +16,6 @@ export interface VideoTemplate {
   popular: boolean;
 }
 
-// The browser cannot load the server's caption fonts, so the preview uses the closest look (it is a style preview, not the render).
 const FONT_LOOK: Record<string, string> = {
   "Bebas Neue": "Anton, Impact, 'Arial Narrow', sans-serif",
   Poppins: "Sora, Inter, sans-serif",
@@ -30,10 +28,8 @@ function prefersReducedMotion() {
   return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** A short real clip for a template card, streamed from Pexels (GET /templates/previews). */
 export interface TemplateFootage { video: string; poster: string | null; credit: string; page: string }
 
-/** The designed title on a card, in the template's own type style, like a finished video's opening frame. */
 function TemplateTitle({ t, accent }: { t: VideoTemplate; accent: string }) {
   const text = (t.example_topic || t.name).replace(/\.$/, "");
   const shadow = "0 2px 12px rgba(0,0,0,.55)";
@@ -82,7 +78,6 @@ function TemplateTitle({ t, accent }: { t: VideoTemplate; accent: string }) {
         </div>
       );
     default: {
-      // Facts: the countdown number big, or a "Did you know?" bubble for the Facebook version.
       if (/did you know/i.test(t.name)) {
         return (
           <div>
@@ -101,8 +96,6 @@ function TemplateTitle({ t, accent }: { t: VideoTemplate; accent: string }) {
   }
 }
 
-/** A phone screen showing the template: real footage on its topic with the designed title (like a finished video's opening
- *  frame), and, while hovered, the moving clip with the template's captions, grade and pacing. */
 export function TemplatePreview({ t, playing, footage }: { t: VideoTemplate; playing: boolean; footage?: TemplateFootage | null }) {
   const words = (t.example_topic || t.name).split(/\s+/).filter(Boolean);
   const [i, setI] = useState(0);
@@ -120,7 +113,6 @@ export function TemplatePreview({ t, playing, footage }: { t: VideoTemplate; pla
   }
   const accent = t.accent || "#6366f1";
   const capPos = t.caption_position === "top" ? "items-start pt-[16%]" : t.caption_position === "middle" ? "items-center" : "items-end pb-[20%]";
-  // The title sits away from the captions: in the lower third when captions run along the top (news ticker), else at the top.
   const titleAtBottom = t.caption_position === "top";
   const caption = bold ? words[i % words.length] : words.slice((i * 3) % words.length, ((i * 3) % words.length) + 3).join(" ");
   return (
@@ -175,7 +167,6 @@ const STEPS: { key: StepKey; label: string; hint: string }[] = [
   { key: "video", label: "Building the video", hint: "footage, captions, cuts and sounds, about 2 to 3 minutes" },
 ];
 
-/** Topic in, finished video out: runs Script → Voice → Video Assembly with the template's settings, using the same endpoints the pages use. */
 export function MakeFromTemplate({ t, onClose, onStepByStep, footage }: { t: VideoTemplate; onClose: () => void; onStepByStep?: (topic: string) => void; footage?: TemplateFootage | null }) {
   const navigate = useNavigate();
   const [topic, setTopic] = useState(t.example_topic ?? "");
@@ -198,7 +189,6 @@ export function MakeFromTemplate({ t, onClose, onStepByStep, footage }: { t: Vid
     try {
       mark("project", "running");
       const label = platform === "youtube" ? "YouTube Shorts" : "Facebook Reels";
-      // The template's settings travel with the project, so "Change a scene" and the other pages open with the same look.
       startNewProject({
         topic: topic.trim(), platform: label, projectPlatform: platform, activePlatform: platform,
         style: t.style, tone: t.tone, duration: t.duration, voiceGender: t.voice_gender, voicePitch: t.voice_pitch,
@@ -245,7 +235,7 @@ export function MakeFromTemplate({ t, onClose, onStepByStep, footage }: { t: Vid
       const started = Date.now();
       for (;;) {
         await new Promise((r) => setTimeout(r, 4000));
-        if (!alive.current) return;                         // closed: the render carries on and shows up on the Video page
+        if (!alive.current) return;
         const st = await apiFetch<{ status: string }>(`/video/${job.job_id}/status`);
         if (st.status === "complete") break;
         if (st.status === "failed") throw new Error("The video render failed. Open Video Assembly to see why and try again.");

@@ -24,24 +24,16 @@ router = APIRouter()
 
 VOICE_MAP = {
     "formal":    {"male": "en-US-GuyNeural",    "female": "en-US-AriaNeural"},
-    # casual female: Ava (modern multilingual voice) rated 3.0/5 against 1.0 for Jenny in a blind test (one listener, 3 scripts)
     "casual":    {"male": "en-US-AndrewNeural", "female": "en-US-AvaMultilingualNeural"},
     "energetic": {"male": "en-US-EricNeural",   "female": "en-US-MichelleNeural"},
 }
 
-# Voices used by "expressive" delivery for English. These are Microsoft's newer "Multilingual" neural voices (Ava is tagged
-# "Expressive", Andrew "Warm / Confident"); they take the same speed / pitch / volume controls. Non-English languages keep
-# LANGUAGE_VOICE_MAP. Which of the two sets sounds better is a listening judgement: see scripts/voice_ab.py.
 EXPRESSIVE_VOICES = {
     "formal":    {"male": "en-US-ChristopherNeural",       "female": "en-US-AriaNeural"},
     "casual":    {"male": "en-US-AndrewMultilingualNeural", "female": "en-US-AvaMultilingualNeural"},
     "energetic": {"male": "en-US-BrianMultilingualNeural",  "female": "en-US-EmmaMultilingualNeural"},
 }
 
-# Multi-language dubbing — edge-tts only ships one or two standard neural
-# voices per non-English locale (no formal/casual/energetic personas the way
-# en-US does above), so this maps language -> gender only. Voice IDs
-# confirmed against a live `edge_tts.list_voices()` call, not guessed.
 LANGUAGE_VOICE_MAP: dict[str, dict[str, str]] = {
     "es": {"male": "es-ES-AlvaroNeural",  "female": "es-ES-ElviraNeural"},
     "fr": {"male": "fr-FR-HenriNeural",   "female": "fr-FR-DeniseNeural"},
@@ -64,11 +56,6 @@ PITCH_MAP = {"high": "+10Hz", "normal": "+0Hz", "low": "-10Hz"}
 
 FFMPEG = shutil.which("ffmpeg") or "ffmpeg"
 
-# Local scratch space for ffmpeg's file-based processing — per-request subdirectory
-# so concurrent requests never collide (previously all requests shared fixed
-# filenames in one outputs/ dir). This is intermediate/working storage only; the
-# final artifact is uploaded to object storage (see storage.py) before the
-# response is returned, and the whole per-request directory is deleted after.
 OUTPUT_DIR = Path(__file__).parent.parent / "outputs"
 OUTPUT_DIR.mkdir(exist_ok=True)
 
@@ -76,8 +63,6 @@ log = logging.getLogger("uvicorn.error")
 
 MUSIC_DIR = Path(__file__).parent.parent / "music"
 
-# Every track is composed and synthesised by scripts/generate_music.py — no
-# samples or recordings — so none of them can be claimed by Content ID.
 MUSIC_STYLES = [
     {"key": "ambient", "label": "Ambient", "hint": "Calm, floating pads — explainers and relaxed topics"},
     {"key": "upbeat", "label": "Upbeat", "hint": "Driving 120 bpm beat — energetic tips and listicles"},
@@ -103,22 +88,9 @@ class VoiceRequest(BaseModel):
     music_style:  str = "ambient"
     music_volume: int = 30
     project_id:   str | None = None
-    # Only meaningful for a "both"-platform project, where YouTube and
-    # Facebook can each have their own voice/music/volume settings — tags the
-    # saved artifact so the two stay independent version histories.
     platform:     str = "youtube"
-    # Short code ("en", "es", "hi", …) — see LANGUAGE_VOICE_MAP. "en" (the
-    # default) keeps today's tone-based VOICE_MAP behavior unchanged; any
-    # other value picks that language's voice by gender instead of tone,
-    # since edge-tts doesn't have distinct tone personas per locale.
     language:     str = "en"
-    # "standard" (default): the original single-call delivery. "expressive": sentence-by-sentence delivery with its own
-    # speed / pitch / loudness and chosen pauses (services/delivery.py) and modern voices. EXPERIMENTAL: in a blind listening
-    # test (3 scripts, 1 listener) it was rated 1/5 against 3.3/5 for standard, so it is off by default.
     delivery:     str = "standard"
-    # "edge" (default): Microsoft Edge-TTS. "kokoro": the open Kokoro-82M female voice, English only, run on the server CPU
-    # (services/tts_kokoro.py). If Kokoro is not installed, or the language/gender is not covered, Edge-TTS is used instead and
-    # the saved metadata says which engine really spoke.
     engine:       str = "edge"
 
 
@@ -131,13 +103,8 @@ def _clean_for_tts(text: str) -> str:
     return re.sub(r"[ \t]+", " ", text).strip()
 
 
-# Measured on the server: most requests for a 69 s narration finish in 1-2 s, but now and then the speech service streams a request at
-# about real-time speed (66 s and 97 s for 69 s of speech; 29 s for 25 s). A slower request cannot be sped up, but the same text cut
-# into a few pieces and requested at the same time finishes in about a quarter of the time. So: one request as before; if it has not
-# finished after HEDGE_AFTER seconds, the script is also requested in parallel pieces, and whichever finishes first is kept. In the
-# normal case the output is exactly what one request returns.
-STALL_LIMIT = 15      # seconds of silence from the service before one request is given up on
-HEDGE_AFTER = 6       # seconds before the parallel-pieces request is started alongside a slow one
+STALL_LIMIT = 15
+HEDGE_AFTER = 6
 PARALLEL_PIECES = 4
 MIN_WORDS_TO_SPLIT = 30
 
@@ -248,7 +215,7 @@ async def _expressive_voice(text: str, voice: str, tone: str, rate: str, pitch: 
         raise ValueError("no sentences to speak")
     base_rate, base_pitch = delivery.parse_percent(rate), delivery.parse_percent(pitch)
     paths = [str(job_dir / f"seg_{i:03d}.mp3") for i in range(len(segs))]
-    gate = asyncio.Semaphore(3)          # a few at a time: the speech service drops requests when hammered
+    gate = asyncio.Semaphore(3)
 
     async def one(i: int, seg: "delivery.Segment") -> None:
         r, p, v = seg.prosody(base_rate, base_pitch)
@@ -290,7 +257,6 @@ async def generate_voice(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    # Step 1 — Validate
     if not data.script.strip():
         raise HTTPException(status_code=400, detail="Script cannot be empty")
     if not (0 <= data.music_volume <= 100):
@@ -312,7 +278,6 @@ async def generate_voice(
     job_dir.mkdir(parents=True, exist_ok=True)
 
     try:
-        # Step 2 — Resolve settings
         expressive = data.delivery == "expressive"
         if data.language != "en" and data.language in LANGUAGE_VOICE_MAP:
             voice = LANGUAGE_VOICE_MAP[data.language].get(data.gender, LANGUAGE_VOICE_MAP[data.language]["female"])
@@ -323,12 +288,9 @@ async def generate_voice(
         rate      = SPEED_MAP.get(data.speed, "+0%")
         pitch_val = PITCH_MAP.get(data.pitch, "+0Hz")
 
-        # Step 3 — Generate voiceover with edge_tts
-        # Pre-step: what is read aloud (and later shown as captions) is the script
-        # with markdown, stage directions, emoji and links removed.
         spoken_text = consistency.speakable(data.script) or data.script
         if data.language == "en":
-            spoken_text = consistency.remove_fillers(spoken_text) or spoken_text   # no "um" / "uh" in the narration or the captions
+            spoken_text = consistency.remove_fillers(spoken_text) or spoken_text
         raw_voice_path = str(job_dir / "raw_voice.mp3")
         delivery_used, segments_spoken = "standard", 1
         if expressive:
@@ -350,7 +312,6 @@ async def generate_voice(
         if delivery_used == "standard" and engine_used == "edge":
             await _synthesize(spoken_text, voice, rate, pitch_val, raw_voice_path)
 
-        # Step 4 — Normalize audio quality using ffmpeg (FE-4)
         normalized_path = str(job_dir / "normalized_voice.mp3")
         subprocess.run([
             FFMPEG, "-y", "-i", raw_voice_path,
@@ -358,9 +319,6 @@ async def generate_voice(
             normalized_path
         ], check=True, capture_output=True)
 
-        # Step 5 — Shorten long silences using ffmpeg (FE-6). Expressive delivery has its own planned pauses, so it skips
-        # this step. A long silence is cut down to 0.3 s instead of being deleted outright: in a blind test the same voice scored
-        # 3.3/5 with the pauses kept against 1.3/5 with them deleted (one listener, 3 scripts).
         silence_removed_path = str(job_dir / "silence_removed.mp3")
         if delivery_used == "expressive":
             silence_removed_path = normalized_path
@@ -371,7 +329,6 @@ async def generate_voice(
                 silence_removed_path
             ], check=True, capture_output=True)
 
-        # Step 6 — Background music mixing using ffmpeg (FE-5, FE-7)
         if data.bg_music:
             music_file = MUSIC_DIR / f"{data.music_style}.mp3"
             if data.music_style in MUSIC_KEYS and music_file.exists():
@@ -393,7 +350,6 @@ async def generate_voice(
         else:
             final_voice_path = silence_removed_path
 
-        # Step 7 — Export in requested format
         if data.format == "wav":
             output_path = str(job_dir / "voiceover.wav")
             subprocess.run([
@@ -410,29 +366,20 @@ async def generate_voice(
             media_type = "audio/mpeg"
             filename   = "clipify-voiceover.mp3"
 
-        # Post-step: natural speech is about 2-3 words a second; far outside that
-        # the audio is probably cut off or full of gaps. Recorded, never blocking.
         voice_seconds = consistency.probe_duration(output_path)
         pace_warning = consistency.speech_pace_warning(len(spoken_text.split()), voice_seconds)
         if pace_warning:
             log.warning("voice check: %s", pace_warning)
 
-        # Step 8 — Persist the final artifact to object storage (S3/MinIO).
         clean_voice_url = None
-        # Phase 1 wires this storage_url into an Artifact row for version
-        # history; for now we just make sure nothing lives only on local disk.
         try:
             storage.ensure_bucket()
             storage_key = f"voice/{user.id}/{job_id}/{filename}"
             storage_url = storage.upload_file(output_path, storage_key, content_type=media_type)
-            # The same voice WITHOUT the music: captions and scene cuts are timed from it at assembly. Speech recognition hears
-            # word starts and ends later and less exactly under music, which made the captions trail the voice.
             if final_voice_path != silence_removed_path:
                 clean_voice_url = storage.upload_file(silence_removed_path, f"voice/{user.id}/{job_id}/clean_voice.mp3",
                                                       content_type="audio/mpeg")
         except Exception:
-            # Object storage being unreachable shouldn't block returning audio
-            # the user is actively waiting on — log and continue.
             storage_url = None
 
         if pipeline_job is not None and storage_url:
@@ -441,8 +388,6 @@ async def generate_voice(
                 "pitch": data.pitch, "format": data.format, "bg_music": data.bg_music,
                 "music_style": data.music_style, "music_volume": data.music_volume,
                 "platform": data.platform, "language": data.language,
-                # The exact text that was spoken: assembly uses it to correct
-                # words Whisper mis-hears when it builds captions and scenes.
                 "script_text": spoken_text[:20000],
                 "seconds": round(voice_seconds, 2) if voice_seconds else None,
                 "pace_warning": pace_warning,
@@ -450,9 +395,6 @@ async def generate_voice(
                 "clean_voice_url": clean_voice_url,
             }, platform=data.platform)
 
-        # Step 9 — Return file, then clean up the per-job scratch directory
-        # once it's been streamed to the client (the durable copy is in
-        # object storage from Step 8).
         response = FileResponse(
             output_path,
             media_type=media_type,

@@ -46,13 +46,13 @@ def encrypt(value: str | None) -> str | None:
     if value is None or value == "":
         return value
     if value.startswith(PREFIX):
-        return value                      # already encrypted (e.g. copied between rows)
+        return value
     return PREFIX + _get().encrypt(value.encode()).decode()
 
 
 def decrypt(value: str | None) -> str | None:
     if value is None or not value.startswith(PREFIX):
-        return value                      # empty, or a legacy plain-text row
+        return value
     try:
         return _get().decrypt(value[len(PREFIX):].encode()).decode()
     except InvalidToken:

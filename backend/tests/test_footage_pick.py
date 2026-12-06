@@ -10,8 +10,8 @@ def C(*ids):
 def test_prefer_unused_orders_fresh_clips_first_and_keeps_used_as_last_resort():
     out = sf.prefer_unused(C("a", "b", "c", "d"), skip={"b"}, avoid={"a"})
     assert [c["id"] for c in out] == ["c", "d", "a"]
-    assert sf.prefer_unused(C("a"), skip=set(), avoid={"a"})[0]["id"] == "a"     # a repeat beats nothing
-    assert sf.prefer_unused(C("a"), skip={"a"}, avoid=set()) == []                # an explicit skip is never used
+    assert sf.prefer_unused(C("a"), skip=set(), avoid={"a"})[0]["id"] == "a"
+    assert sf.prefer_unused(C("a"), skip={"a"}, avoid=set()) == []
 
 
 def test_order_by_scores_puts_best_first_and_keeps_unscored_after():

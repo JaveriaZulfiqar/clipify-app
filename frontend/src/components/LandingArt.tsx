@@ -1,8 +1,3 @@
-/**
- * Hand-drawn cartoon scene for the landing page: a waving phone (the video), a clapperboard (the script) and a microphone (the
- * voice) standing on a mint island, with sparkles, notes and squiggles floating around. Navy and mint like the rest of the app.
- * Purely decorative: hidden from screen readers, and the bobbing stops for people who ask their system for less motion.
- */
 const NAVY = "#1e3a8a";
 const INK = "#141c33";
 const MINT = "#34c79a";
@@ -138,7 +133,6 @@ export function LandingArt({ className = "" }: { className?: string }) {
   );
 }
 
-/** A wavy edge between two bands of the landing page. */
 export function Wave({ className = "", fill }: { className?: string; fill: string }) {
   return (
     <svg viewBox="0 0 1440 80" preserveAspectRatio="none" className={className} aria-hidden="true">

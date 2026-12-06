@@ -31,11 +31,11 @@ SAM_DECODER_FILE = "sam_mask_decoder_single.onnx"
 LAMA_SIZE = 512
 SAM_SIZE = 1024
 MAX_POINTS = 8
-MAX_SIDE = 2560          # the Studio never accepts bigger pictures (routers/studio.py)
+MAX_SIDE = 2560
 
 _sessions: dict = {}
 _lock = threading.Lock()
-_embeddings: "OrderedDict[str, tuple]" = OrderedDict()   # a few recent pictures, so a second click costs ~0.1 s, not ~2 s
+_embeddings: "OrderedDict[str, tuple]" = OrderedDict()
 _EMB_KEEP = 4
 
 
@@ -109,12 +109,12 @@ def inpaint(image: Image.Image, mask: Image.Image, grow: int = 6) -> Image.Image
     session = _session(LAMA_FILE)
     out = session.run(None, {"image": arr.transpose(2, 0, 1)[None].astype(np.float32), "mask": msk[None, None]})[0][0]
     out = out.transpose(1, 2, 0)
-    if float(out.max()) <= 1.5:      # the export may return 0..1 or 0..255
+    if float(out.max()) <= 1.5:
         out = out * 255.0
     filled = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8)).resize(crop.size, Image.LANCZOS)
 
     feather = crop_hole.filter(ImageFilter.GaussianBlur(2))
-    patched = Image.composite(filled, crop, feather)      # only inside the painted area; the rest of the window keeps its original sharpness
+    patched = Image.composite(filled, crop, feather)
     result = rgb.copy()
     result.paste(patched, win[:2])
     return result
@@ -127,7 +127,6 @@ def _embedding(image: Image.Image, key: str | None):
     rgb = image.convert("RGB")
     w, h = rgb.size
     scale = SAM_SIZE / max(w, h)
-    # the exported encoder normalises and pads to 1024 x 1024 but does not resize, so the longest side must already be 1024
     small = rgb.resize((max(1, round(w * scale)), max(1, round(h * scale))), Image.BILINEAR)
     emb = _session(SAM_ENCODER_FILE).run(None, {"input_image": np.asarray(small, dtype=np.float32)})[0]
     item = (emb, (h, w))
@@ -146,7 +145,7 @@ def select(image: Image.Image, points: list[tuple[float, float, int]], cache_key
     emb, (h, w) = _embedding(image, cache_key)
     scale = SAM_SIZE / max(h, w)
     coords = np.array([[min(max(x, 0), w - 1) * scale, min(max(y, 0), h - 1) * scale] for x, y, _ in pts] + [[0.0, 0.0]], dtype=np.float32)
-    labels = np.array([float(l) for _, _, l in pts] + [-1.0], dtype=np.float32)      # the trailing "padding" point SAM expects when there is no box
+    labels = np.array([float(l) for _, _, l in pts] + [-1.0], dtype=np.float32)
     masks = _session(SAM_DECODER_FILE).run(None, {
         "image_embeddings": emb,
         "point_coords": coords[None],
@@ -171,7 +170,7 @@ def lift(image: Image.Image, mask: Image.Image, fill: bool = True) -> dict:
     box = m.getbbox()
     if box is None:
         raise ValueError("Nothing is selected")
-    soft = m.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1.0))   # pull in 1 px so the old background does not show as a fringe
+    soft = m.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1.0))
     layer = rgb.convert("RGBA")
     layer.putalpha(soft)
     layer = layer.crop(box)
@@ -186,11 +185,11 @@ def _solid(mask: Image.Image) -> Image.Image:
     """Closes the pin-holes SAM leaves on shiny or patterned surfaces and fills holes fully inside the object,
     so a cut-out object does not come out speckled with see-through dots."""
     m = _binary(mask, mask.size)
-    m = m.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5))          # close small gaps
+    m = m.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5))
     w, h = m.size
     framed = Image.new("L", (w + 2, h + 2), 0)
     framed.paste(m, (1, 1))
-    ImageDraw.floodfill(framed, (0, 0), 128)                                           # everything reachable from outside
+    ImageDraw.floodfill(framed, (0, 0), 128)
     outside = framed.crop((1, 1, w + 1, h + 1)).point(lambda v: 255 if v == 128 else 0)
     return outside.point(lambda v: 0 if v else 255)
 

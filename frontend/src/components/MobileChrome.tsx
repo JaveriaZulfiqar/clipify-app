@@ -3,12 +3,6 @@ import { NavLink, useLocation } from "react-router-dom";
 import { BarChart3, FolderOpen, LayoutDashboard, MoreHorizontal, PlusCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-/**
- * What the page frame shares with the pages inside it, on a phone:
- *  - `actionSlot`: an empty bar that sits just above the tab bar. PageHeader moves a page's main buttons into it, so "Generate",
- *    "Assemble", "Publish" are always under the thumb instead of stranded in a header that scrolled out of reach.
- *  - `openMenu`: opens the full navigation sheet (the "More" tab).
- */
 export interface MobileChromeValue {
   actionSlot: HTMLElement | null;
   openMenu: () => void;
@@ -17,7 +11,6 @@ export interface MobileChromeValue {
 export const MobileChromeContext = createContext<MobileChromeValue>({ actionSlot: null, openMenu: () => {} });
 export const useMobileChrome = () => useContext(MobileChromeContext);
 
-// Every page of the create flow keeps "Create" lit, so the person always knows which tab they are inside.
 const CREATE_PREFIXES = ["/new-project", "/input", "/script", "/voice", "/video", "/export", "/publish", "/studio", "/templates", "/brand-kit", "/repurpose", "/pipeline"];
 
 export function isCreatePath(pathname: string): boolean {
@@ -32,7 +25,6 @@ const tabClass = (active: boolean) =>
   );
 
 function ActiveDot({ active }: { active: boolean }) {
-  // A short bar on the top edge, not a filled pill: readable at a glance without a second colour.
   return <span aria-hidden className={cn("absolute inset-x-5 top-0 h-0.5 rounded-full bg-primary transition-opacity", active ? "opacity-100" : "opacity-0")} />;
 }
 

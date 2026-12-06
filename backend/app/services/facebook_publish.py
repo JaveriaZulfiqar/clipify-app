@@ -22,7 +22,6 @@ async def upload_reel(page_id: str, page_access_token: str, video_path: str, des
     file_size = Path(video_path).stat().st_size
 
     async with httpx.AsyncClient(timeout=120) as client:
-        # 1. Start the upload session.
         start_resp = await client.post(f"{GRAPH_BASE}/{page_id}/video_reels", data={
             "upload_phase": "start",
             "access_token": page_access_token,
@@ -33,7 +32,6 @@ async def upload_reel(page_id: str, page_access_token: str, video_path: str, des
         video_id = start_data["video_id"]
         upload_url = start_data["upload_url"]
 
-        # 2. Transfer the file bytes to the provided upload session URL.
         with open(video_path, "rb") as f:
             file_bytes = f.read()
         transfer_resp = await client.post(
@@ -48,7 +46,6 @@ async def upload_reel(page_id: str, page_access_token: str, video_path: str, des
         if transfer_resp.status_code != 200:
             raise RuntimeError(f"Facebook Reels upload (transfer) failed: {transfer_resp.text}")
 
-        # 3. Finish — publish the uploaded video as a live Reel.
         finish_resp = await client.post(f"{GRAPH_BASE}/{page_id}/video_reels", data={
             "upload_phase": "finish",
             "video_id": video_id,

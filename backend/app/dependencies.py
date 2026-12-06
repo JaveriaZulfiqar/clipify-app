@@ -22,9 +22,6 @@ def get_user_from_token(token: str, db: Session) -> User:
     payload = decode_token(token)
 
     if payload.get("scope") == "pending_2fa":
-        # A create_pending_2fa_token() token — proves Google auth succeeded,
-        # not that 2FA has been completed. Every normal route (including
-        # this one) refuses it; only /auth/2fa/login-verify accepts it.
         raise HTTPException(status_code=401, detail="Two-factor verification required")
 
     jti = payload.get("jti")
@@ -37,8 +34,6 @@ def get_user_from_token(token: str, db: Session) -> User:
 
     user = db.query(User).filter(User.google_sub == google_sub).first()
     if user is None:
-        # /auth/callback creates the row at sign-in, so a valid token with no row means the account was deleted. It must not be
-        # recreated from the token's claims: that would undo "delete my account" and skip the sign-up cap.
         raise HTTPException(status_code=401, detail="This account no longer exists. Sign in again to start a new one.")
 
     return user

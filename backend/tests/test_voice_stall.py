@@ -41,7 +41,7 @@ def test_stalled_request_is_beaten_by_the_backup(tmp_path, monkeypatch):
     out, calls = _run(tmp_path, monkeypatch, ["stall", "ok"])
     assert os.path.getsize(out) == 2000
     assert calls == ["stall", "ok"]
-    assert sorted(os.listdir(tmp_path)) == ["voice.mp3"]          # no leftover racer files
+    assert sorted(os.listdir(tmp_path)) == ["voice.mp3"]
 
 
 def test_fast_request_starts_no_backup(tmp_path, monkeypatch):
@@ -73,10 +73,10 @@ def test_split_keeps_sentences_whole_and_balances_words():
     text = " ".join(f"This is sentence number {i} with a few extra words in it." for i in range(1, 13))
     parts = v.split_for_parallel(text)
     assert 2 <= len(parts) <= v.PARALLEL_PIECES
-    assert " ".join(parts) == text                                # nothing lost, nothing reordered
-    assert all(p.rstrip().endswith(".") for p in parts)           # cut only at sentence ends
+    assert " ".join(parts) == text
+    assert all(p.rstrip().endswith(".") for p in parts)
     sizes = [len(p.split()) for p in parts]
-    assert max(sizes) - min(sizes) <= 2 * 11                      # roughly even (sentences are 11 words)
+    assert max(sizes) - min(sizes) <= 2 * 11
 
 
 def test_short_or_single_sentence_text_is_not_split():
@@ -94,7 +94,7 @@ def test_slow_whole_request_is_beaten_by_the_pieces(tmp_path, monkeypatch):
 
         async def save(self, path):
             state["n"] += 1
-            if len(self.text.split()) > 40:         # the whole script: served at "real-time" speed
+            if len(self.text.split()) > 40:
                 await asyncio.sleep(30)
             with open(path, "wb") as f:
                 f.write(b"x" * 2000)

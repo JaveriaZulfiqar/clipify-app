@@ -13,13 +13,6 @@ const STEPS: { key: PipelineStage; label: string; to: string; icon: typeof FileT
   { key: "publish", label: "Publish",  to: "/publish", icon: Send      },
 ];
 
-// Compact wayfinding row shown in PageHeader on the six pipeline pages so the
-// user always knows where they are in the create → publish flow and can jump
-// stages directly, instead of the flat, undifferentiated sidebar list being
-// the only orientation cue. Every pipeline page already restores its own
-// generated content on mount (Script/Voice/Video's own effects re-fetch the
-// latest artifact for the current project), so jumping back here always
-// lands on real, already-generated content rather than a blank form.
 export function PipelineStepper({ current }: { current: PipelineStage }) {
   const currentIndex = STEPS.findIndex((s) => s.key === current);
   const previous = currentIndex > 0 ? STEPS[currentIndex - 1] : null;

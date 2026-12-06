@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Download, Share, SquarePlus, Smartphone } from "lucide-react";
 
-// Chrome and Edge on Android fire this event when the site can be installed; it has no standard TypeScript type yet.
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
@@ -13,11 +12,9 @@ function isStandalone(): boolean {
 
 function isIos(): boolean {
   const ua = navigator.userAgent;
-  // iPadOS 13+ reports itself as a Mac but has a touch screen.
   return /iPhone|iPad|iPod/.test(ua) || (ua.includes("Mac") && navigator.maxTouchPoints > 1);
 }
 
-/** Lets a person put Clipify on their phone's home screen: a real button on Android, step-by-step on iPhone and iPad. */
 export function InstallApp({ className = "" }: { className?: string }) {
   const [installed, setInstalled] = useState(false);
   const [promptEvent, setPromptEvent] = useState<BeforeInstallPromptEvent | null>(null);

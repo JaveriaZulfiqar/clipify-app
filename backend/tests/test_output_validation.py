@@ -44,7 +44,6 @@ def test_missing_audio_is_critical():
 
 def test_missing_video_and_tiny_file_are_critical():
     r = ov.evaluate_probe({"streams": [GOOD["streams"][1]], "format": {"duration": "0.1"}}, 100)
-    # audio is present, so exactly three of the four critical checks fire
     assert r["critical"] == ["the file has no video stream", "the file has no usable length", "the file is only 100 bytes"]
 
 
@@ -66,11 +65,10 @@ def test_video_shorter_than_voice_is_reported():
 
 def test_audio_video_drift_is_reported():
     r = ov.evaluate_probe(_with(audio__duration="31.5"), 5_000_000)
-    assert any("differ by" in p for p in r["problems"]) and not r["critical"]   # 1.5 s: shown, not fatal
+    assert any("differ by" in p for p in r["problems"]) and not r["critical"]
 
 
 def test_picture_ending_long_before_the_voice_is_fatal():
-    # the bug this guards against: the picture track came out 54.7 s long next to 64.8 s of narration
     r = ov.evaluate_probe(_with(audio__duration="41.0"), 5_000_000)
     assert r["critical"] and "before the voice" in r["critical"][0] and not r["passed"]
 

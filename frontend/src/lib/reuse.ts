@@ -9,8 +9,6 @@ interface ReuseInfo {
   published: PublishedPlace[];
 }
 
-/** Makes an earlier video the current project again, so Video Assembly opens it with its scene editor and Publish can send it
- * to the same account or another one. Edits are saved as new versions: the version that went out before stays in History. */
 export async function openForReuse(projectId: string, preferPlatform?: string): Promise<void> {
   const info = await apiFetch<ReuseInfo>(`/projects/${projectId}/reuse`);
   const active = (info.video_platforms.find((p) => p === preferPlatform) ?? info.video_platforms[0]) as "youtube" | "facebook";
@@ -24,7 +22,6 @@ export async function openForReuse(projectId: string, preferPlatform?: string): 
   });
 }
 
-/** "Channel A (YouTube), Page B (Facebook)" */
 export function describePlaces(places: PublishedPlace[]): string {
   const seen = new Set<string>();
   const parts: string[] = [];
@@ -35,8 +32,6 @@ export function describePlaces(places: PublishedPlace[]): string {
   return parts.join(", ");
 }
 
-/** "Make this next": starts a fresh video from what the audience of an earlier one asked for. The topic goes into Content
- * Studio and the notes into the Script Engine's instructions, both editable; the project itself is created at the first step. */
 export function startNextVideo(opts: { topic: string; notes: string; platform: string }): void {
   const active = opts.platform === "facebook" ? "facebook" : "youtube";
   startNewProject({

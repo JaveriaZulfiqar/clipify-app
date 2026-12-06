@@ -29,29 +29,13 @@ interface ExportTaskStatus {
   error?: string | null;
 }
 
-// Clipify only publishes to YouTube and Facebook (see Publish) — these labels
-// lead with the shape, not a platform, so picking "Square" doesn't read as a
-// promise this exports straight to an Instagram feed. "Instagram-style" is
-// just naming the aspect ratio by its most recognizable convention.
-// "9:16" (the untouched full frame) is listed first and is the default
-// selection — captions are burned in at the top/bottom edges of that full
-// frame, and the 1:1/16:9 crops below cut into those edges (a centered
-// square crop of a 1080x1920 frame only keeps the vertical middle third),
-// so previewing a crop by default was making correctly-applied captions
-// look like they'd vanished. Only "Export & Download" actually re-encodes
-// a cropped variant — picking "Full size" just previews the real output.
 const ASPECT_LABELS: Record<string, string> = {
   "9:16": "Full size (9:16, as generated)",
   "1:1": "Square (1:1, Instagram-style)",
   "16:9": "Landscape (16:9, YouTube)",
 };
-// CSS aspect-ratio values, matching the backend's EXPORT_ASPECT_FILTERS crop targets.
-// Where each preset lands on the full frame (% from top), so the drag handle
-// starts where the burned-in captions actually are.
 const PRESET_Y: Record<"top" | "middle" | "bottom", number> = { top: 8, middle: 50, bottom: 87 };
 const ASPECT_CSS: Record<string, string> = { "9:16": "9 / 16", "1:1": "1 / 1", "16:9": "16 / 9" };
-// Short forms for the three-way button row — ASPECT_LABELS' fuller text is
-// used for the preview heading instead, where there's only one at a time.
 const ASPECT_SHORT_LABELS: Record<string, string> = { "9:16": "Full (9:16)", "1:1": "Square (1:1)", "16:9": "Landscape (16:9)" };
 
 const Export = () => {
@@ -66,8 +50,6 @@ const Export = () => {
   const [prompt, setPrompt] = useState("");
   const [thumbLoading, setThumbLoading] = useState(false);
   const [thumbUrl, setThumbUrl] = useState("");
-  // The thumbnail currently attached to the video preview, and whether the
-  // video has started playing (the cover only shows until then).
   const [activeThumbId, setActiveThumbId] = useState<string | null>(null);
   const [videoStarted, setVideoStarted] = useState(false);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -75,14 +57,9 @@ const Export = () => {
   const [candidates, setCandidates] = useState<{ artifactId: string; url: string; source: string; recommended?: boolean; score?: number | null; relevance?: number | null }[]>([]);
   const [selectingId, setSelectingId] = useState<string | null>(null);
 
-  // Captions editor — loaded from the assembled video's own saved SRT
-  // (assemble_video keeps it in metadata_json specifically for this), edited
-  // per-cue, and re-burned via /export/recaption without re-transcribing.
   const [cues, setCues] = useState<Cue[]>([]);
   const [captionStyle, setCaptionStyle] = useState<"bold" | "classic">("bold");
   const [captionPosition, setCaptionPosition] = useState<"top" | "middle" | "bottom">("bottom");
-  // Dragged vertical position (% from the top of the full frame). null = use
-  // the top/middle/bottom preset; picking a preset button clears it.
   const [captionY, setCaptionY] = useState<number | null>(null);
   const previewFrameRef = useRef<HTMLDivElement>(null);
   const [captionFont, setCaptionFont] = useState("");
@@ -94,9 +71,6 @@ const Export = () => {
   const [captionsSaved, setCaptionsSaved] = useState(false);
   const captionsPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // The actual assembled video, previewed here (not just described) so
-  // choosing a cross-posting format or writing a thumbnail prompt is
-  // informed by what's actually in the reel, not a blind guess.
   const [sourceUrl, setSourceUrl] = useState("");
   const [sourceLoading, setSourceLoading] = useState(true);
   const isDual = project?.projectPlatform === "both";
@@ -123,12 +97,8 @@ const Export = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project?.projectId, platform]);
 
-  // The already-selected thumbnail (from a previous visit), so the preview
-  // below shows the video exactly as it'll be uploaded — poster image and
-  // all — the moment the page loads, not only right after picking one.
   useEffect(() => {
     if (!project?.projectId) { setThumbUrl(""); return; }
-    // The one the server will publish (the last one picked, from any run), not merely the highest version number.
     const q = new URLSearchParams({ project_id: project.projectId, ...(isDual && platform ? { platform } : {}) });
     apiFetch<{ artifact_id: string | null }>(`/export/thumbnail/current?${q}`)
       .then(async (cur) => {
@@ -137,7 +107,7 @@ const Export = () => {
         setThumbUrl(URL.createObjectURL(blob));
         setActiveThumbId(cur.artifact_id);
       })
-      .catch(() => setThumbUrl("")); // no thumbnail generated yet — fine, preview just plays without a poster
+      .catch(() => setThumbUrl(""));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project?.projectId, platform]);
 
@@ -145,11 +115,6 @@ const Export = () => {
     if (!project?.projectId) { setCues([]); return; }
     setCaptionsLoading(true);
     setCaptionsError("");
-    // Deliberately NOT resetting captionsSaved here — this effect also
-    // re-runs right after a successful save (sourceUrl changes to the new
-    // version), and resetting it there would clear the confirmation before
-    // it's even visible. Real edits already clear it via each field's
-    // onChange below.
     apiFetch<{
       srt_text: string; caption_style: "bold" | "classic"; caption_position: "top" | "middle" | "bottom";
       caption_font: string; caption_font_size: number; caption_y: number | null; fonts: string[];
@@ -165,7 +130,7 @@ const Export = () => {
         setCaptionFontSize(res.caption_font_size);
         setCaptionFonts(res.fonts);
       })
-      .catch(() => setCues([])) // no assembled video yet, or it predates caption editing — the empty state below covers both
+      .catch(() => setCues([]))
       .finally(() => setCaptionsLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project?.projectId, platform, sourceUrl]);
@@ -181,8 +146,6 @@ const Export = () => {
           setSavingCaptions(false);
           if (s.status === "SUCCESS") {
             setCaptionsSaved(true);
-            // The corrected video is now the latest "assembly" artifact —
-            // refresh the preview above so it reflects the fix immediately.
             if (project?.projectId && s.artifact_id) {
               const blob = await apiFetchBlob(`/projects/${project.projectId}/versions/${s.artifact_id}/download`);
               setSourceUrl(URL.createObjectURL(blob));
@@ -234,10 +197,6 @@ const Export = () => {
         if (pollRef.current) clearInterval(pollRef.current);
         if (s.status === "SUCCESS" && s.artifact_id && project?.projectId) {
           try {
-            // One click, one result: the user already picked the frame/aspect
-            // ratio in the preview above, so exporting should hand back a
-            // finished download, not a second video player with its own
-            // separate download button to find and click.
             const blob = await apiFetchBlob(`/projects/${project.projectId}/versions/${s.artifact_id}/download`);
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
@@ -297,11 +256,6 @@ const Export = () => {
     setCandidates([]);
     setThumbLoading(true);
     try {
-      // A few real frames from different points in the video, plus one
-      // genuinely AI-generated background — a fixed single frame is a coin
-      // flip on whether it's actually relevant. Leaving the prompt blank
-      // lets the backend write a title from the script itself (Groq); the
-      // resolved title is filled back in so it's visible and editable.
       const res = await apiFetch<{ candidates: { artifact_id: string; storage_url: string; source: string; recommended?: boolean; score?: number | null; relevance?: number | null }[]; title: string }>(
         "/export/thumbnail/candidates",
         { method: "POST", body: JSON.stringify({ project_id: project.projectId, prompt, script_text: project.script ?? "", platform }) }
@@ -314,8 +268,6 @@ const Export = () => {
         })
       );
       setCandidates(loaded);
-      // Attach the first one straight away so it shows on the video above;
-      // tapping another swaps it.
       const first = loaded.find((c) => c.recommended) ?? loaded[0];
       if (first) void selectCandidate(first.artifactId, loaded, false);
     } catch (e: unknown) {
@@ -363,12 +315,10 @@ const Export = () => {
 
   const selectCandidate = async (artifactId: string, list: typeof candidates = candidates, manual = true) => {
     if (!project?.projectId) return;
-    // Show it on the video immediately; the save below makes it stick.
     const picked = list.find((c) => c.artifactId === artifactId);
     if (picked) { setThumbUrl(picked.url); setActiveThumbId(artifactId); setVideoStarted(false); previewVideoRef.current?.pause(); }
     setSelectingId(artifactId);
     setThumbSaved(false);
-    // Picks are sent one after another, so the last click always wins (the automatic first pick could otherwise land after it).
     const send = selectQueue.current.then(() => apiFetch("/export/thumbnail/select", {
       method: "POST",
       body: JSON.stringify({ project_id: project.projectId, artifact_id: artifactId, manual }),
@@ -646,9 +596,6 @@ const Export = () => {
                 value={prompt}
                 onChange={(e) => {
                   setPrompt(e.target.value);
-                  // Otherwise an edited prompt still shows the previous
-                  // generation's image underneath it, reading as "my new
-                  // text didn't do anything" until Generate is clicked again.
                   setThumbUrl("");
                   setCandidates([]);
                 }}

@@ -26,8 +26,6 @@ REAUTH_MESSAGE = (
     "Reconnect the channel on the Accounts page, then publish again."
 )
 
-# Refresh a little before actual expiry so a slow upload doesn't start with
-# a token that dies mid-request.
 REFRESH_MARGIN = timedelta(minutes=5)
 
 

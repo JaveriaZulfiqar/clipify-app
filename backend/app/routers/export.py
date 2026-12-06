@@ -69,8 +69,8 @@ def _video_bytes_for_thumbnail(video_artifact: Artifact) -> bytes:
 
 class ExportVariantRequest(BaseModel):
     project_id: str
-    aspect_ratio: str  # "1:1" | "16:9" | "9:16"
-    platform: str | None = None  # which platform's assembled video, for a "both" project
+    aspect_ratio: str
+    platform: str | None = None
 
 
 class ExportVariantResponse(BaseModel):
@@ -80,19 +80,17 @@ class ExportVariantResponse(BaseModel):
 
 class ExportTaskStatusResponse(BaseModel):
     task_id: str
-    status: str  # PENDING | STARTED | SUCCESS | FAILURE
+    status: str
     artifact_id: str | None = None
     error: str | None = None
-    checks: dict | None = None  # scene-regeneration consistency report
+    checks: dict | None = None
 
 
 class ThumbnailRequest(BaseModel):
     project_id: str
-    # Optional — left blank, the title is auto-written from script_text via
-    # Groq (generate_thumbnail_title). Typing one here always overrides that.
     prompt: str = ""
     script_text: str = ""
-    platform: str | None = None  # which platform this thumbnail is for, for a "both" project
+    platform: str | None = None
 
 
 class ThumbnailResponse(BaseModel):
@@ -104,11 +102,11 @@ class ThumbnailResponse(BaseModel):
 class ThumbnailCandidateItem(BaseModel):
     artifact_id: str
     storage_url: str
-    source: str = "frame"  # "frame", "ai" (generated background) or "template:<split|bignum|beforeafter>"
-    score: float | None = None        # rank score 0-100: technical quality, and topic match when available. Not a click prediction
-    technical: float | None = None    # technical quality alone (sharp, readable at feed size, no critical fault)
-    relevance: float | None = None    # how well the picture matches the video's topic (CLIP), None when that model could not run
-    recommended: bool = False         # the strongest candidate of this batch by `score`
+    source: str = "frame"
+    score: float | None = None
+    technical: float | None = None
+    relevance: float | None = None
+    recommended: bool = False
 
 
 class ThumbnailCandidatesResponse(BaseModel):
@@ -119,7 +117,7 @@ class ThumbnailCandidatesResponse(BaseModel):
 class ThumbnailSelectRequest(BaseModel):
     project_id: str
     artifact_id: str
-    manual: bool = False   # true when the person tapped it; false for the automatic first attach (those are not counted as a choice)
+    manual: bool = False
 
 
 @router.get("/health")
@@ -165,9 +163,6 @@ def export_video(data: ExportVariantRequest, db: Session = Depends(get_db), user
 
 @router.get("/task/{task_id}/status", response_model=ExportTaskStatusResponse)
 def get_export_task_status(task_id: str, user: User = Depends(get_current_user)):
-    # Not project-scoped like other endpoints — a Celery task_id is an
-    # unguessable UUID minted only for the requesting user in the first
-    # place, same trust model as a presigned S3 URL.
     result = AsyncResult(task_id, app=celery_app)
     if result.state == "SUCCESS":
         return ExportTaskStatusResponse(task_id=task_id, status="SUCCESS", artifact_id=result.result.get("artifact_id"), checks=result.result.get("checks"))
@@ -189,9 +184,6 @@ async def create_thumbnail(data: ThumbnailRequest, db: Session = Depends(get_db)
 
     platform = project.platform if project.platform != "both" else data.platform
 
-    # Feeds the FFmpeg fallback (see thumbnail.py) a real frame from this
-    # project's assembled video — only needed when there's no Replicate
-    # token to generate a thumbnail from the prompt text alone.
     video_bytes = None
     job_ids = [j.id for j in db.query(PipelineJob.id).filter(PipelineJob.project_id == project.id).all()]
     video_query = db.query(Artifact).filter(
@@ -217,12 +209,6 @@ async def create_thumbnail(data: ThumbnailRequest, db: Session = Depends(get_db)
     storage_url = storage.upload_fileobj(io.BytesIO(image_bytes), key, content_type="image/png")
     artifact = save_artifact(db, job, "thumbnail", ArtifactType.thumbnail, storage_url, metadata={"prompt": title}, platform=platform)
 
-    # No presigned MinIO/S3 URL handed to the browser here — on a real
-    # deploy that host is only reachable from the server itself (see
-    # storage.download_bytes' docstring), which is exactly why the preview
-    # was rendering blank. The frontend fetches the image the same way it
-    # already fetches the source video preview: through the existing
-    # authenticated /projects/{id}/versions/{artifact_id}/download route.
     return ThumbnailResponse(artifact_id=str(artifact.id), storage_url=storage_url, title=title)
 
 
@@ -264,8 +250,6 @@ async def create_thumbnail_candidates(data: ThumbnailRequest, db: Session = Depe
     brief = await thumbnail_brief.make_brief(script_text, project.title)
     typed = data.prompt.strip()
     title = typed or brief["headline"]
-    # What the person typed is what the AI picture shows, as a real photograph at real size; without it the brief's subject
-    # (from the script). "simple jerrycan" once got a picture planned from the script instead.
     if typed:
         ai_prompt = await image_prompt.prompt_for(typed)
     elif brief["subject"]:
@@ -282,7 +266,6 @@ async def create_thumbnail_candidates(data: ThumbnailRequest, db: Session = Depe
     job = get_or_create_job(db, project)
     storage.ensure_bucket()
     technical = [thumbnail_rank.score_image(b) for _, b in candidates]
-    # measured on the text-free pictures: CLIP reads words burned into an image, which would reward the headline itself
     relevance = await asyncio.to_thread(thumbnail_relevance.relevance, [clean_pics.get(label, b) for label, b in candidates], typed or brief["subject"] or title)
     scores = [thumbnail_relevance.combine(t, relevance[i] if relevance else None) for i, t in enumerate(technical)]
     best = thumbnail_rank.recommended_index(scores)
@@ -307,8 +290,8 @@ async def create_thumbnail_candidates(data: ThumbnailRequest, db: Session = Depe
 
 class StyledThumbnailRequest(BaseModel):
     project_id: str
-    style: str  # a key of thumbnail_styles.STYLES
-    prompt: str = ""  # thumbnail title; blank = written from the script
+    style: str
+    prompt: str = ""
     script_text: str = ""
     platform: str | None = None
 
@@ -388,7 +371,7 @@ def select_thumbnail_candidate(data: ThumbnailSelectRequest, db: Session = Depen
     metadata = dict(candidate.metadata_json or {})
     metadata["candidate"] = False
     if data.manual and "recommended" in metadata:
-        metadata["manual_pick"] = True      # counted in /export/thumbnail/pick-stats: did the person agree with the ranking?
+        metadata["manual_pick"] = True
     artifact = save_artifact(
         db, job, "thumbnail", ArtifactType.thumbnail, candidate.storage_url,
         metadata=metadata, platform=candidate.platform,
@@ -432,7 +415,7 @@ class CaptionsResponse(BaseModel):
     caption_position: str
     caption_font: str
     caption_font_size: int
-    caption_y: float | None = None  # dragged vertical position, % from top; None = use the preset
+    caption_y: float | None = None
     positions: list[str]
     fonts: list[str]
 

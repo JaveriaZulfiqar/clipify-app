@@ -62,7 +62,7 @@ def test_the_photo_is_laid_out_whole_on_a_9_16_frame(tmp_path):
     img = Image.open(out)
     assert img.size == (1080, 1920)
     r, g, b = img.getpixel((540, 960))
-    assert r > 150 and g < 80                                     # the photo itself sits in the middle, uncropped
+    assert r > 150 and g < 80
 
 
 def test_nothing_is_fetched_for_an_empty_subject(tmp_path):

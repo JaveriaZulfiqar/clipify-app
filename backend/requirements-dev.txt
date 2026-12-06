@@ -1,4 +1,4 @@
-# Just enough to run the backend tests (`pytest backend/tests`) without installing the whole media stack.
+# Just enough to run the backend tests (`cd backend && pytest tests`) without installing the whole media stack.
 # Tests that need a missing package skip themselves; the video-file tests also need `ffmpeg` on PATH.
 pytest>=8
 httpx==0.27.0
@@ -15,3 +15,7 @@ sqlalchemy
 cryptography
 psycopg2-binary
 redis
+beautifulsoup4==4.12.3
+edge-tts==7.3.1
+alembic==1.19.0
+gradio_client

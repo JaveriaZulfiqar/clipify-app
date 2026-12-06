@@ -2,14 +2,40 @@
 AI-assisted short-form video creation platform: topic → script → voiceover → footage → captions → render → thumbnail →
 policy check → YouTube / Facebook.
 
-## Team & Module Ownership
-- Javeria Zulfiqar (SP23-BCS-034)
-  - Module 2: Multimedia Input Ingestion
-  - Module 4: Voice and Audio Production
+## Team & Work Division
 
-- Ahsan Ali Abbas (SP23-BCS-009)
-  - Module 1: User Authentication and Workspace Management
-  - Module 3: Script Generation Engine
+| | Javeria Zulfiqar (CIIT/SP23-BCS-034/ISB) | Ahsan Ali Abbas (CIIT/SP23-BCS-009/ISB) |
+|---|---|---|
+| Role | Backend, AI pipeline and integration lead | Video, frontend and quality lead |
+| Modules | 1, 2, 3, 4, 9, 10 | 5, 6, 7, 8, 11 |
+| Also | Deployment (EC2, Nginx, Docker), security, publishing | Repurpose, testing, UI |
+
+Supervisor: Dr. Najmun Nisa.
+
+### Javeria: Modules 1, 2, 3, 4, 9, 10
+Authentication and workspaces, input ingestion, script generation, voice and audio, publishing, analytics, plus deployment and security.
+Key backend files: `routers/script.py`, `consistency.py`, `hooks.py`, `script_shapes.py`, `topic_safety.py`, `url_safety.py`, `article_extract.py`, `youtube_publish.py`, `facebook_publish.py`, `token_refresh.py`, `secret_box.py`, `analytics.py`, insights.
+
+Feature trace (publishing, screen to database):
+`Publish.tsx` -> `/publish/compliance-check` -> `POST /publish` (`routers/publish.py`) -> `publish_jobs` row -> Celery `publish_video` (`tasks.py`, atomic claim) -> `youtube_publish.py` upload with the token decrypted by `secret_box.py` -> thumbnail JPEG under 2 MB -> status written to `publish_jobs` -> `/publish/{id}/status` polling -> hourly `video_metrics`.
+
+### Ahsan: Modules 5, 6, 7, 8, 11
+Video assembly, scene rendering, captions and transitions, thumbnails, templates, plus Repurpose, testing and UI.
+Key backend files: `video_assembly.py`, `scene_render.py`, `video_editing.py`, `transitions.py`, `output_validation.py`, `thumbnail_layers.py`, `thumbnail_checks.py`, `magic_edit.py`, `highlight_detection.py`.
+
+Feature trace (video assembly, screen to database):
+`Video.tsx` -> `POST /video/assemble` (rate limit 20/hour, `routers/video.py`) -> `pipeline_jobs` row + Celery `assemble_video` (`tasks.py`) -> `transcription.py` -> `video_editing.plan_scenes` -> `scene_plan.plan_visuals` -> `scene_render.py` per scene, joined -> one caption pass -> `output_validation.py` -> versioned row in `artifacts` -> progress over WebSocket (`routers/ws.py`) or `/video/{job_id}/status` -> player.
+
+Both authors share the integration of the whole pipeline and the final testing.
+
+## AI assistance
+Claude Code (Anthropic) was used as a coding assistant while building this project: for drafting and refactoring code, writing tests and reviewing changes. Each author reviewed the code for their own modules and is responsible for it. The result was checked by:
+- 481 backend tests and 20 frontend tests (`cd backend && SECRET_KEY=x venv/bin/python -m pytest tests -q`, `cd frontend && npx vitest run`);
+- live end-to-end runs on the deployed site, including a real Facebook Reel publish;
+- the 14-check deployment verification (`deploy/verify_live.sh`);
+- blind evaluations of caption match and audio/video drift.
+
+The pre-trained models and external services the app uses are listed in [`docs/AI_PIPELINE_AND_PROMPTS.md`](docs/AI_PIPELINE_AND_PROMPTS.md).
 
 ## Documentation (code-verified, 2026-10)
 | File | What it holds |
